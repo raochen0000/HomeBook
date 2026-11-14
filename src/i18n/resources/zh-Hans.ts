@@ -947,6 +947,8 @@ const zhHans = {
   },
   summary: {
     title: '月度总结',
+    networkErrorMessage: '网络连接不稳定，请稍后重试',
+    networkErrorIllustration: '日历和家庭图标，表示网络连接中断',
     noTxnsCurrent: '本月还没有记账',
     noTxnsPast: '{{period}}还没有记账',
     balanceUntilToday: '本月结余 · 截至今日',

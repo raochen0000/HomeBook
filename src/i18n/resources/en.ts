@@ -958,6 +958,8 @@ const en = {
   },
   summary: {
     title: 'Monthly recap',
+    networkErrorMessage: 'The connection is unstable. Please try again shortly.',
+    networkErrorIllustration: 'Calendar and home icons representing a lost network connection',
     noTxnsCurrent: 'No entries this month yet',
     noTxnsPast: 'No entries in {{period}}',
     balanceUntilToday: 'Balance this month · to date',

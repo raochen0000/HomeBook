@@ -9,16 +9,18 @@
  * 使用服务端实时聚合；不依赖 monthly_summaries 快照表，也不从客户端的有限流水缓存累计。
  */
 import { SymbolView } from 'expo-symbols';
-import { useMemo, useState } from 'react';
+import { Image } from 'expo-image';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { onlineManager } from '@tanstack/react-query';
 
 import { useAllCategories, useFamilyMembers, useMonthlySummary, useMyFamily, useMyProfile } from '@/api';
 import { Radius, Space, usePalette } from '@/constants/design';
 import { displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { currentPeriod, currentPeriodInTimeZone, formatAmount, formatMonthDay, signForNet } from '@/lib/format';
 import { memberDisplayName } from '@/lib/member-name';
-import { isNetworkAvailable } from '@/lib/query-network';
+import { isNetworkAvailable, requestNetworkRecovery } from '@/lib/query-network';
 
 const WARM_KEYS_SETTLED = [
   'summary.warmCount',
@@ -68,6 +70,14 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
   const cur = currentPeriodInTimeZone(familyQ.data?.timezone);
   const [period, setPeriod] = useState(initialPeriod && initialPeriod <= cur ? initialPeriod : cur);
   const summaryQ = useMonthlySummary(period);
+
+  const identityUnavailable = !isNetworkAvailable() || familyQ.isError || profileQ.isError;
+  const loadFailed =
+    (!familyQ.data && (familyQ.isError || (familyQ.fetchStatus === 'paused' && identityUnavailable))) ||
+    (!profileQ.data && (profileQ.isError || (profileQ.fetchStatus === 'paused' && identityUnavailable))) ||
+    (!catsQ.data && (catsQ.isError || (catsQ.fetchStatus === 'paused' && identityUnavailable))) ||
+    (!membersQ.data && (membersQ.isError || (membersQ.fetchStatus === 'paused' && identityUnavailable))) ||
+    (!summaryQ.data && (summaryQ.isError || (summaryQ.fetchStatus === 'paused' && identityUnavailable)));
 
   // 翻月下界：最早一笔流水所在月（无数据时为本月）。
   const minPeriod = summaryQ.data?.earliest_period ?? cur;
@@ -189,22 +199,26 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
           <View style={styles.center}>
             <ActivityIndicator color={palette.accent} />
           </View>
-        ) : !summaryQ.data && (summaryQ.isError || summaryQ.fetchStatus === 'paused') ? (
-          <View style={styles.center}>
-            <SymbolView name="exclamationmark.triangle" tintColor={palette.textTertiary} size={40} />
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                void familyQ.refetch();
-                void profileQ.refetch();
-                void summaryQ.refetch();
-              }}
-            >
-              <Text style={{ color: palette.textSecondary }}>
-                {t(isNetworkAvailable() ? 'common.loadFailed' : 'common.noCachedData')} · {t('common.retry')}
-              </Text>
-            </Pressable>
-          </View>
+        ) : loadFailed ? (
+          <SummaryLoadErrorState
+            palette={palette}
+            offline={!isNetworkAvailable()}
+            onRetry={async () => {
+              if (!(await requestNetworkRecovery())) return;
+              if (!onlineManager.isOnline() || familyQ.isError || profileQ.isError) {
+                await Promise.allSettled([
+                  familyQ.refetch({ cancelRefetch: false }),
+                  profileQ.refetch({ cancelRefetch: false }),
+                ]);
+              }
+              if (!onlineManager.isOnline()) return;
+              await Promise.allSettled([
+                catsQ.refetch({ cancelRefetch: false }),
+                membersQ.refetch({ cancelRefetch: false }),
+                summaryQ.refetch({ cancelRefetch: false }),
+              ]);
+            }}
+          />
         ) : !summary ? (
           <View style={styles.center} {...pan.panHandlers}>
             <SymbolView name="doc.text" tintColor={palette.textTertiary} size={48} />
@@ -309,6 +323,81 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
   );
 }
 
+function SummaryLoadErrorState({
+  palette,
+  offline,
+  onRetry,
+}: {
+  palette: ReturnType<typeof usePalette>;
+  offline: boolean;
+  onRetry: () => Promise<unknown>;
+}) {
+  const [retrying, setRetrying] = useState(false);
+  const retryInFlight = useRef(false);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const retry = async () => {
+    if (retryInFlight.current) return;
+    retryInFlight.current = true;
+    setRetrying(true);
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const minimumDisplay = new Promise<void>((resolve) => setTimeout(resolve, 300));
+    try {
+      await Promise.race([
+        Promise.resolve().then(onRetry),
+        new Promise<void>((resolve) => {
+          timeout = setTimeout(resolve, 8_000);
+        }),
+      ]).catch(() => {});
+      await minimumDisplay;
+    } finally {
+      if (timeout) clearTimeout(timeout);
+      retryInFlight.current = false;
+      if (mounted.current) setRetrying(false);
+    }
+  };
+
+  return (
+    <View style={styles.errorState}>
+      <Image
+        source={require('@/assets/images/monthly-summary-network-error.svg')}
+        style={styles.errorIllustration}
+        tintColor={palette.info}
+        contentFit="contain"
+        accessible={false}
+      />
+      <Text accessibilityLiveRegion="polite" style={[styles.errorTitle, { color: palette.textPrimary }]}>
+        {t('common.loadFailed')}
+      </Text>
+      <Text style={[styles.errorMessage, { color: palette.textSecondary }]}>
+        {offline ? t('common.noCachedData') : t('summary.networkErrorMessage')}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('common.retry')}
+        accessibilityState={{ disabled: retrying, busy: retrying }}
+        disabled={retrying}
+        onPress={() => void retry()}
+        style={({ pressed }) => [styles.retryAction, { opacity: pressed ? 0.65 : 1 }]}
+      >
+        {retrying ? (
+          <ActivityIndicator color={palette.accent} size="small" />
+        ) : (
+          <SymbolView name="arrow.clockwise" tintColor={palette.accent} size={18} />
+        )}
+        <Text style={[styles.retryText, { color: palette.accent }]}>{t('common.retry')}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function HeroStat({
   label,
   value,
@@ -373,6 +462,20 @@ const styles = StyleSheet.create({
   },
   periodLabel: { fontSize: 17, fontWeight: '600', minWidth: 180, textAlign: 'center' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Space[2] },
+  errorState: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Space[4], paddingHorizontal: Space[6] },
+  errorIllustration: { width: 88, height: 88 },
+  errorTitle: { fontSize: 20, lineHeight: 26, fontWeight: '600' },
+  errorMessage: { fontSize: 16, lineHeight: 22, textAlign: 'center' },
+  retryAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Space[3],
+    minHeight: 44,
+    marginTop: Space[2],
+    paddingHorizontal: Space[4],
+  },
+  retryText: { fontSize: 17, lineHeight: 22, fontWeight: '500' },
   content: { paddingHorizontal: Space[4], paddingBottom: Space[12], gap: Space[3] },
   hero: { padding: Space[5], borderRadius: Radius.lg, alignItems: 'center', gap: Space[1] },
   balance: { fontSize: 36, fontWeight: '700', fontVariant: ['tabular-nums'] },
