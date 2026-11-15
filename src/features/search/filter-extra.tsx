@@ -28,7 +28,7 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { Radius, Space, Typography, useSheetPalette } from '@/constants/design';
 import { INTL_LOCALE, t, useLocalePreference } from '@/i18n';
 import { supabase } from '@/lib/supabase';
-import { validateFilters, type SearchFilters, type TxnType } from '@/lib/search';
+import { displayedDateRange, validateFilters, type SearchFilters, type TxnType } from '@/lib/search';
 import { compactAmountFilterLabel, customDateFilterLabel, DATE_PRESET_LABELS } from '@/lib/search-labels';
 import { AMOUNT_SLIDER_STEP, isValidAmountInput, moveAmountBound, SEARCH_DATE_PRESETS } from './filter-logic';
 import { createAmountSliderSession, type AmountSliderDraft } from './amount-slider-session';
@@ -162,6 +162,7 @@ export function DateFilterCard({
 }) {
   const palette = useSheetPalette();
   const invalid = validateFilters(filters).date;
+  const { from, to } = displayedDateRange(filters);
   return (
     <Card
       title={t('dates.date')}
@@ -186,13 +187,13 @@ export function DateFilterCard({
       <View style={styles.row}>
         <DateField
           label={t('dates.startDate')}
-          value={filters.customFrom}
-          onChange={(date) => onChange({ ...filters, customFrom: date, datePreset: 'custom' })}
+          value={from}
+          onChange={(date) => onChange({ ...filters, customFrom: date, customTo: to, datePreset: 'custom' })}
         />
         <DateField
           label={t('dates.endDate')}
-          value={filters.customTo}
-          onChange={(date) => onChange({ ...filters, customTo: date, datePreset: 'custom' })}
+          value={to}
+          onChange={(date) => onChange({ ...filters, customFrom: from, customTo: date, datePreset: 'custom' })}
         />
       </View>
       {invalid && (

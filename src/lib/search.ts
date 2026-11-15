@@ -121,6 +121,16 @@ export function resolveDateRange(
   }
 }
 
+/** 日期控件使用闭区间，转换查询范围的排他上界。 */
+export function displayedDateRange(filters: SearchFilters, now = new Date()): { from: Date | null; to: Date | null } {
+  if (filters.datePreset === 'custom') return { from: filters.customFrom, to: filters.customTo };
+  const { fromMs, toMs } = resolveDateRange(filters, now);
+  return {
+    from: fromMs == null ? null : new Date(fromMs),
+    to: toMs == null ? null : addDays(new Date(toMs), -1),
+  };
+}
+
 /** 即时校验：金额 min>max、自定义日期 起>止（PRD §16.7）。 */
 export function validateFilters(filters: SearchFilters): ValidationError {
   const { minCents, maxCents } = resolveAmountRange(filters);

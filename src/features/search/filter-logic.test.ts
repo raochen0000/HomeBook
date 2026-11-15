@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Category } from '@/api';
 import { buildCategoryHierarchy } from '@/lib/category-hierarchy';
+import { displayedDateRange, EMPTY_FILTERS } from '@/lib/search';
 import { categoriesForType, isValidAmountInput, moveAmountBound, SEARCH_DATE_PRESETS } from './filter-logic';
 
 function category(id: string, type: 'expense' | 'income'): Category {
@@ -56,5 +57,26 @@ describe('search amount slider', () => {
 describe('search date presets', () => {
   it('places this year first and leaves unrestricted dates to the reset action', () => {
     expect(SEARCH_DATE_PRESETS).toEqual(['thisYear', 'thisMonth', 'lastMonth', 'last7', 'last30']);
+  });
+});
+
+describe('displayed search date ranges', () => {
+  it('matches each preset using inclusive calendar dates, including year boundaries', () => {
+    const now = new Date(2026, 0, 3, 12);
+    const cases = [
+      ['thisYear', new Date(2026, 0, 1), new Date(2026, 11, 31)],
+      ['thisMonth', new Date(2026, 0, 1), new Date(2026, 0, 31)],
+      ['lastMonth', new Date(2025, 11, 1), new Date(2025, 11, 31)],
+      ['last7', new Date(2025, 11, 28), new Date(2026, 0, 3)],
+      ['last30', new Date(2025, 11, 5), new Date(2026, 0, 3)],
+    ] as const;
+    for (const [datePreset, from, to] of cases) {
+      expect(displayedDateRange({ ...EMPTY_FILTERS, datePreset }, now)).toEqual({ from, to });
+    }
+    expect(displayedDateRange(EMPTY_FILTERS, now)).toEqual({ from: null, to: null });
+    expect(displayedDateRange({ ...EMPTY_FILTERS, datePreset: 'custom', customFrom: now }, now)).toEqual({
+      from: now,
+      to: null,
+    });
   });
 });
