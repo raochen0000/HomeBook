@@ -4,7 +4,10 @@
 import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import { Pressable, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+
+import { HeaderGlassSurface } from '@/components/header-glass-surface';
+import { t } from '@/i18n';
 
 import { usePalette } from '@/constants/design';
 
@@ -27,8 +30,18 @@ export function HeaderSearchButton({ style }: { style?: StyleProp<ViewStyle> }) 
   const palette = usePalette();
   const { openSearch } = useSearch();
   return (
-    <Pressable hitSlop={12} onPress={openSearch} style={style}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('search.placeholder')}
+      onPress={openSearch}
+      style={[styles.button, style]}
+    >
+      <HeaderGlassSurface />
       <SymbolView name="magnifyingglass" tintColor={palette.textPrimary} size={22} />
     </Pressable>
   );
 }
+
+const styles = StyleSheet.create({
+  button: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+});

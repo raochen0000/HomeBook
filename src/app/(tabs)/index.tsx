@@ -68,7 +68,7 @@ import { useAvatarFiles } from '@/features/home/use-avatar-files';
 import { FirstRecordCelebration } from '@/features/record/first-record-celebration';
 import { RecordSheet } from '@/features/record/record-sheet';
 import { HeaderSearchButton } from '@/features/search/search-provider';
-import { useManualCollapsibleHeader } from '@/features/shared/use-collapsible-header';
+import { HOME_HEADER_ESTIMATED_HEIGHT, useManualCollapsibleHeader } from '@/features/shared/use-collapsible-header';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { useSession } from '@/lib/auth';
 import { daysToMonthEnd } from '@/lib/budget';
@@ -198,7 +198,7 @@ export default function HomeScreen() {
     };
   }, [now]);
   const { scrollGeometry, headerHeight, headerStyle, onHeaderLayout } = useManualCollapsibleHeader(
-    insets.top + 84,
+    insets.top + HOME_HEADER_ESTIMATED_HEIGHT,
     insets.top,
   );
   const { session } = useSession();
@@ -632,7 +632,7 @@ export default function HomeScreen() {
                   : t('home.greetingSolo', { greeting: greetingForHour(now) })}
               </ThemedText>
             </View>
-            <HeaderSearchButton style={styles.searchBtn} />
+            <HeaderSearchButton />
           </Animated.View>
         </View>
       </View>
@@ -697,9 +697,8 @@ const styles = StyleSheet.create({
     paddingBottom: Space[3],
   },
   headerText: { flex: 1, gap: Space[2] },
-  title: { fontSize: 34, lineHeight: 41, fontWeight: '700' },
+  title: { fontSize: 34, lineHeight: 44, fontWeight: '700' },
   subtitle: { fontSize: 14, lineHeight: 18 },
-  searchBtn: { paddingTop: Space[2] },
   emptyLedger: {
     position: 'absolute',
     left: Space[6],

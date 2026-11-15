@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { HeaderGlassSurface } from '@/components/header-glass-surface';
 import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
 import { UserAvatar } from '@/components/user-avatar';
 import { Radius, Space, usePalette, useSheetPalette } from '@/constants/design';
@@ -91,6 +92,7 @@ export function ReportFilterButton({
       onPress={onPress}
       style={({ pressed }) => [styles.filterButton, { opacity: disabled || pressed ? 0.55 : 1 }]}
     >
+      <HeaderGlassSurface />
       <View
         pointerEvents="none"
         accessibilityElementsHidden
@@ -255,7 +257,6 @@ const styles = StyleSheet.create({
     minWidth: 44,
     minHeight: 44,
     paddingHorizontal: 6,
-    marginRight: -6,
     justifyContent: 'center',
     alignItems: 'center',
   },

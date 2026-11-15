@@ -32,6 +32,7 @@ import {
   type SavingsGoal,
   type Transaction,
 } from '@/api';
+import { HeaderGlassSurface } from '@/components/header-glass-surface';
 import { ThemedText } from '@/components/themed-text';
 import { toast } from '@/components/toast';
 import { UserAvatar } from '@/components/user-avatar';
@@ -48,7 +49,7 @@ import { TransactionDetailSheet } from '@/features/home/transaction-detail-sheet
 import { NotificationCenterSheet } from '@/features/notifications/center-sheet';
 import { RecordSheet } from '@/features/record/record-sheet';
 import { SavingsSheet } from '@/features/savings/savings-sheet';
-import { useCollapsibleHeader } from '@/features/shared/use-collapsible-header';
+import { TAB_HEADER_ESTIMATED_HEIGHT, useCollapsibleHeader } from '@/features/shared/use-collapsible-header';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { budgetLevel, daysToMonthEnd } from '@/lib/budget';
 import { currentPeriodInTimeZone, formatAmount } from '@/lib/format';
@@ -64,7 +65,9 @@ export default function FamilyScreen() {
   const palette = usePalette();
   useLocalePreference();
   const insets = useSafeAreaInsets();
-  const { scrollRef, headerHeight, headerStyle, onHeaderLayout } = useCollapsibleHeader(insets.top + 69);
+  const { scrollRef, headerHeight, headerStyle, onHeaderLayout } = useCollapsibleHeader(
+    insets.top + TAB_HEADER_ESTIMATED_HEIGHT,
+  );
   const profileQ = useMyProfile();
   const familyQ = useMyFamily();
   const period = currentPeriodInTimeZone(familyQ.data?.timezone);
@@ -504,17 +507,25 @@ export default function FamilyScreen() {
         {/* 标题：绝对覆盖层，随滚动上移淡出 */}
         <View style={[styles.headerClip, { height: headerHeight }]} pointerEvents="box-none">
           <Animated.View
-            style={[styles.header, { backgroundColor: palette.base, paddingTop: insets.top + Space[4] }, headerStyle]}
+            style={[
+              styles.header,
+              {
+                backgroundColor: palette.base,
+                paddingTop: insets.top + Space[2],
+              },
+              headerStyle,
+            ]}
             onLayout={onHeaderLayout}
           >
             <ThemedText style={[styles.title, { color: palette.textPrimary }]}>{t('family.title')}</ThemedText>
             <Pressable
-              hitSlop={12}
+              style={styles.notificationButton}
               onPress={() => setNotifyOpen(true)}
               accessibilityRole="button"
               accessibilityLabel={t('family.notifications')}
               accessibilityHint={unreadCount > 0 ? t('common.unreadCount', { count: unreadCount }) : undefined}
             >
+              <HeaderGlassSurface />
               <SymbolView name="bell.fill" tintColor={palette.textPrimary} size={22} />
               {unreadCount > 0 ? (
                 <View
@@ -1073,13 +1084,13 @@ const styles = StyleSheet.create({
   headerClip: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden', zIndex: 10 },
   header: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     paddingHorizontal: Space[4],
-    paddingTop: Space[4],
+    paddingTop: Space[2],
     paddingBottom: Space[3],
   },
-  title: { fontSize: 34, lineHeight: 41, fontWeight: '700' },
+  title: { fontSize: 34, lineHeight: 44, fontWeight: '700' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Space[3], paddingHorizontal: Space[6] },
   emptyActions: { width: '100%', gap: Space[3], marginTop: Space[4] },
   primary: { height: 50, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
@@ -1269,10 +1280,11 @@ const styles = StyleSheet.create({
   },
   quickTitle: { fontSize: 13, lineHeight: 16, fontWeight: '600', marginTop: 2, textAlign: 'center' },
   quickSub: { fontSize: 11, lineHeight: 14 },
+  notificationButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   notificationDot: {
     position: 'absolute',
-    top: -2,
-    right: -2,
+    top: 7,
+    right: 7,
     width: 10,
     height: 10,
     borderRadius: Radius.full,

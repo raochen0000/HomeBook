@@ -33,6 +33,10 @@ import Animated, {
  */
 const FADE_RATIO = 0.45;
 
+/** 首页含问候语；其余主页面仅需容纳 44pt 标题行和上下间距。 */
+export const HOME_HEADER_ESTIMATED_HEIGHT = 84;
+export const TAB_HEADER_ESTIMATED_HEIGHT = 60;
+
 function useHeaderStyle(offset: SharedValue<number>, estimatedHeight: number, topInset = 0) {
   // headerHeight（state）既供内容 paddingTop / 裁切容器高度，也被 useAnimatedStyle 闭包捕获，
   // 量到真实高度后（仅一次）触发 worklet 重建；per-frame 由 offset 驱动。

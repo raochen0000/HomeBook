@@ -100,7 +100,7 @@ import { filterRequests, prepareFilterResults } from '@/features/report/filter-l
 import { MoreStatsEntryCard, MoreStatsSheet } from '@/features/report/more-stats-ui';
 import { isOfflinePeriodUnavailable } from '@/features/report/period-availability';
 import { SavingsSheet } from '@/features/savings/savings-sheet';
-import { useCollapsibleHeader } from '@/features/shared/use-collapsible-header';
+import { TAB_HEADER_ESTIMATED_HEIGHT, useCollapsibleHeader } from '@/features/shared/use-collapsible-header';
 import { hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { displayCategoryName, i18n, INTL_LOCALE, t, useLocalePreference } from '@/i18n';
 import { fromI18nLanguage } from '@/i18n/locale';
@@ -296,9 +296,9 @@ export default function ReportScreen() {
   const { locale } = useLocalePreference();
   const catColors = useCategoryColors();
   const insets = useSafeAreaInsets();
-  // estimate 必须等于实测头高（paddingTop 6 + 按钮 44 + paddingBottom 10），否则裁切框（overflow:hidden）
-  // 偏小会在首帧切掉标题底部。
-  const { scrollRef, headerHeight, headerStyle, onHeaderLayout } = useCollapsibleHeader(insets.top + 60);
+  const { scrollRef, headerHeight, headerStyle, onHeaderLayout } = useCollapsibleHeader(
+    insets.top + TAB_HEADER_ESTIMATED_HEIGHT,
+  );
   const catsQ = useAllCategories();
   const layoutQ = useCategoryLayout();
   const hierarchy = useMemo(
@@ -1623,7 +1623,14 @@ export default function ReportScreen() {
         {/* 标题：绝对覆盖层，随滚动上移淡出 */}
         <View style={[styles.headerClip, { height: headerHeight }]} pointerEvents="box-none">
           <Animated.View
-            style={[styles.header, { backgroundColor: palette.base, paddingTop: insets.top + Space[2] }, headerStyle]}
+            style={[
+              styles.header,
+              {
+                backgroundColor: palette.base,
+                paddingTop: insets.top + Space[2],
+              },
+              headerStyle,
+            ]}
             onLayout={onHeaderLayout}
           >
             <ThemedText style={[styles.title, { color: palette.textPrimary }]}>{t('tabs.report')}</ThemedText>
@@ -4394,13 +4401,13 @@ const styles = StyleSheet.create({
   headerClip: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden', zIndex: 10 },
   header: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     paddingHorizontal: Space[4],
     paddingTop: Space[2],
     paddingBottom: Space[3],
   },
-  title: { fontSize: 34, lineHeight: 41, fontWeight: '700' },
+  title: { fontSize: 34, lineHeight: 44, fontWeight: '700' },
   filterSheetAnchor: { width: 1, height: 1 },
   segmentHost: { height: 44, justifyContent: 'center' },
   dimensionSegmentFrame: { flex: 1, height: 44, justifyContent: 'center', minWidth: 0 },
