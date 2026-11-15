@@ -22,6 +22,7 @@ export const queryKeys = {
   analytics: ['analytics'] as const,
   budgetProgress: (period: string) => ['analytics', 'budget-progress', period] as const,
   monthlySummary: (period: string) => ['analytics', 'monthly-summary', period] as const,
+  monthlySummaryStory: (period: string) => ['analytics', 'monthly-summary-story', period] as const,
   familyActivity: ['analytics', 'family-activity'] as const,
   reportAnalytics: (input: {
     start: string;

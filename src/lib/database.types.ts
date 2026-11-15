@@ -1279,6 +1279,10 @@ export type Database = {
           transaction_count: number;
         }[];
       };
+      get_monthly_summary_story: {
+        Args: { p_period: string };
+        Returns: Json;
+      };
       get_report_analytics: {
         Args: {
           p_category_ids?: string[];

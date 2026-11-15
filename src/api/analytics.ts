@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 import type { Database, Json } from '@/lib/database.types';
 import { supabase } from '@/lib/supabase';
+import { parseMonthlySummaryStory, type MonthlySummaryStory } from '@/lib/monthly-summary-story';
 
 import { queryKeys } from './keys';
 
@@ -171,14 +172,35 @@ function parseCategoryUsage(value: Json): Map<string, number> {
 
 export type BudgetProgress = { usedAmount: number; byCategory: Map<string, number> };
 
-export async function fetchMonthlySummary(period: string): Promise<MonthlySummaryAnalytics | null> {
-  const { data, error } = await supabase.rpc('get_monthly_summary', { p_period: period }).maybeSingle();
+export async function fetchMonthlySummary(
+  period: string,
+  signal?: AbortSignal,
+): Promise<MonthlySummaryAnalytics | null> {
+  const request = supabase.rpc('get_monthly_summary', { p_period: period });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request).maybeSingle();
   if (error) throw error;
   return data;
 }
 
 export function useMonthlySummary(period: string) {
-  return useQuery({ queryKey: queryKeys.monthlySummary(period), queryFn: () => fetchMonthlySummary(period) });
+  return useQuery({
+    queryKey: queryKeys.monthlySummary(period),
+    queryFn: ({ signal }) => fetchMonthlySummary(period, signal),
+  });
+}
+
+export async function fetchMonthlySummaryStory(period: string, signal?: AbortSignal): Promise<MonthlySummaryStory> {
+  const request = supabase.rpc('get_monthly_summary_story', { p_period: period });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) throw error;
+  return parseMonthlySummaryStory(data);
+}
+
+export function useMonthlySummaryStory(period: string) {
+  return useQuery({
+    queryKey: queryKeys.monthlySummaryStory(period),
+    queryFn: ({ signal }) => fetchMonthlySummaryStory(period, signal),
+  });
 }
 
 export async function fetchBudgetProgress(period: string): Promise<BudgetProgress> {

@@ -4,50 +4,53 @@
  * 左上角返回键与账号与安全等设置页相同，由根栈 `headerBackButtonDisplayMode: 'minimal'` 绘制。
  * 入口＝首页 hero「本月脉搏卡」整卡点击，默认落地「本月至今」实例（实时计算，
  * 进行中语气、不提供保存图片）；左右翻月（chevron / 横滑）看历史，上月及更早为
- * 「已结算」仪式实例（保留全部字段 + 暖心文案，保存图片发布前补齐）。
+ * 完整月回顾；保存图片后续独立交付。
  * 口径：总收支结余含储蓄类（对账）；最大单笔 / 最高分类按日常消费（排除储蓄类）。
  * 使用服务端实时聚合；不依赖 monthly_summaries 快照表，也不从客户端的有限流水缓存累计。
  */
 import { SymbolView } from 'expo-symbols';
 import { Image } from 'expo-image';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useColorScheme,
+  useWindowDimensions,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { onlineManager } from '@tanstack/react-query';
 
-import { useAllCategories, useFamilyMembers, useMonthlySummary, useMyFamily, useMyProfile } from '@/api';
-import { Radius, Space, usePalette } from '@/constants/design';
+import {
+  useAccountingPrefs,
+  useAllCategories,
+  useBudget,
+  useBudgetProgress,
+  useMonthlySummary,
+  useMonthlySummaryStory,
+  useMyFamily,
+  useMyProfile,
+  useTransaction,
+} from '@/api';
+import { Space, usePalette } from '@/constants/design';
+import { TransactionDetailSheet } from '@/features/home/transaction-detail-sheet';
+import {
+  budgetStatus,
+  remainingCategoryAmount,
+  initialSummaryPeriod,
+  shiftSummaryPeriod,
+  selectAttentionBudget,
+} from '@/features/report/monthly-summary-logic';
+import { StatementProgress, SummaryLoadErrorState } from '@/features/report/monthly-summary-ui';
+import { SummaryStat } from '@/features/report/summary-stat';
 import { displayCategoryName, t, useLocalePreference } from '@/i18n';
-import { currentPeriod, currentPeriodInTimeZone, formatAmount, formatMonthDay, signForNet } from '@/lib/format';
-import { memberDisplayName } from '@/lib/member-name';
+import { currentPeriodInTimeZone, formatAmount } from '@/lib/format';
 import { isNetworkAvailable, requestNetworkRecovery } from '@/lib/query-network';
-
-const WARM_KEYS_SETTLED = [
-  'summary.warmCount',
-  'summary.warmTop',
-  'summary.warmDays',
-  'summary.warmRecorder',
-  'summary.warmSee',
-] as const;
-const WARM_KEYS_PROGRESS = [
-  'summary.warmCountNow',
-  'summary.warmTopNow',
-  'summary.warmKeep',
-  'summary.warmRecorderNow',
-  'summary.warmSurprise',
-] as const;
-
-/** YYYY-MM → 上一个月 YYYY-MM。 */
-function prevPeriod(period: string): string {
-  const [y, m] = period.split('-').map(Number);
-  return currentPeriod(new Date(y, m - 2, 1));
-}
-
-/** YYYY-MM → 下一个月 YYYY-MM。 */
-function nextPeriod(period: string): string {
-  const [y, m] = period.split('-').map(Number);
-  return currentPeriod(new Date(y, m, 1));
-}
 
 /** 「YYYY 年 M 月」基础标题；进行中实例在外层追加「· 截至今日」。 */
 function periodLabel(period: string): string {
@@ -60,23 +63,35 @@ export function MonthlySummaryScreen({ initialPeriod }: { initialPeriod?: string
 }
 
 function Screen({ initialPeriod }: { initialPeriod?: string }) {
+  const router = useRouter();
   const palette = usePalette();
   const { locale } = useLocalePreference();
   const catsQ = useAllCategories();
   const familyQ = useMyFamily();
-  const membersQ = useFamilyMembers();
   const profileQ = useMyProfile();
 
   const cur = currentPeriodInTimeZone(familyQ.data?.timezone);
-  const [period, setPeriod] = useState(initialPeriod && initialPeriod <= cur ? initialPeriod : cur);
+  const [period, setPeriod] = useState(() => initialSummaryPeriod(initialPeriod, cur));
   const summaryQ = useMonthlySummary(period);
+  const storyQ = useMonthlySummaryStory(period);
+  const budgetQ = useBudget(period);
+  const budgetProgressQ = useBudgetProgress(period, !!budgetQ.data?.budget);
+  const prefsQ = useAccountingPrefs();
+  const hidden = !prefsQ.data || prefsQ.data.amount_privacy;
+  const [selection, setSelection] = useState<{ id: string; period: string } | null>(null);
+  const selectedId = !hidden && selection?.period === period ? selection.id : null;
+  const transactionQ = useTransaction(selectedId);
+  const detailTransaction = transactionQ.data && !transactionQ.data.is_deleted ? transactionQ.data : null;
+  const budgetLevel =
+    budgetQ.data?.budget && budgetProgressQ.data
+      ? budgetStatus(budgetProgressQ.data.usedAmount, budgetQ.data.budget.total_amount)
+      : null;
 
   const identityUnavailable = !isNetworkAvailable() || familyQ.isError || profileQ.isError;
   const loadFailed =
     (!familyQ.data && (familyQ.isError || (familyQ.fetchStatus === 'paused' && identityUnavailable))) ||
     (!profileQ.data && (profileQ.isError || (profileQ.fetchStatus === 'paused' && identityUnavailable))) ||
     (!catsQ.data && (catsQ.isError || (catsQ.fetchStatus === 'paused' && identityUnavailable))) ||
-    (!membersQ.data && (membersQ.isError || (membersQ.fetchStatus === 'paused' && identityUnavailable))) ||
     (!summaryQ.data && (summaryQ.isError || (summaryQ.fetchStatus === 'paused' && identityUnavailable)));
 
   // 翻月下界：最早一笔流水所在月（无数据时为本月）。
@@ -87,8 +102,14 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
   const canNext = period < cur;
 
   // 翻月：函数式更新里自带边界判断，无需把 period 放进依赖。
-  const goPrev = () => setPeriod((p) => (p > minPeriod ? prevPeriod(p) : p));
-  const goNext = () => setPeriod((p) => (p < cur ? nextPeriod(p) : p));
+  const goPrev = () => {
+    setSelection(null);
+    setPeriod((p) => (p > minPeriod ? shiftSummaryPeriod(p, -1) : p));
+  };
+  const goNext = () => {
+    setSelection(null);
+    setPeriod((p) => (p < cur ? shiftSummaryPeriod(p, 1) : p));
+  };
 
   // 横滑翻月：仅在「横向位移占主导」时接管，纵向滚动交给内部 ScrollView。
   // 用 useMemo（普通值，非 ref）随边界重建，避免 render 期访问 ref。
@@ -98,94 +119,145 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
         onStartShouldSetPanResponder: () => false,
         onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 20 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
         onPanResponderRelease: (_e, g) => {
-          if (g.dx > 50) setPeriod((p) => (p > minPeriod ? prevPeriod(p) : p));
-          else if (g.dx < -50) setPeriod((p) => (p < cur ? nextPeriod(p) : p));
+          if (Math.abs(g.dx) > 50) setSelection(null);
+          if (g.dx > 50) setPeriod((p) => (p > minPeriod ? shiftSummaryPeriod(p, -1) : p));
+          else if (g.dx < -50) setPeriod((p) => (p < cur ? shiftSummaryPeriod(p, 1) : p));
         },
       }),
     [minPeriod, cur],
   );
 
-  const summary = useMemo(() => {
-    void locale;
-    const catById = new Map((catsQ.data ?? []).map((c) => [c.id, c]));
-    const memById = new Map(
-      (membersQ.data ?? []).map((member) => [member.id, memberDisplayName(member.nickname, member.departed)]),
-    );
-    const myId = profileQ.data?.id;
-    const data = summaryQ.data;
-    if (!data || data.transaction_count === 0) return null;
-    const topCategory = data.top_category_id
+  const data = summaryQ.data;
+  const summary =
+    data && data.transaction_count > 0
       ? {
-          name: (() => {
-            const cat = catById.get(data.top_category_id as string);
-            return cat ? displayCategoryName(cat.name, cat.is_system) : t('common.uncategorized');
-          })(),
-          amount: data.top_category_amount ?? 0,
-          pct:
-            data.consumption_expense_amount > 0
-              ? Math.round(((data.top_category_amount ?? 0) / data.consumption_expense_amount) * 100)
-              : 0,
+          count: data.transaction_count,
+          totalIncome: data.income_amount,
+          totalExpense: data.expense_amount,
+          balance: data.income_amount - data.expense_amount,
         }
       : null;
-    const maxExpense = data.max_expense_id
-      ? {
-          amount: data.max_expense_amount ?? 0,
-          category: (() => {
-            const cat = data.max_expense_category_id ? catById.get(data.max_expense_category_id) : undefined;
-            return cat ? displayCategoryName(cat.name, cat.is_system) : t('common.uncategorized');
-          })(),
-          date: data.max_expense_occurred_at ? formatMonthDay(data.max_expense_occurred_at) : '',
-        }
-      : null;
-    const topRecorder = data.top_recorder_user_id
-      ? {
-          name:
-            data.top_recorder_user_id === myId
-              ? t('common.me')
-              : (memById.get(data.top_recorder_user_id) ?? t('common.member')),
-          count: data.top_recorder_count ?? 0,
-        }
-      : null;
-    const mom = (value: number, previous: number): number | null =>
-      previous > 0 ? Math.round(((value - previous) / previous) * 100) : null;
-    const pool = isCurrent ? WARM_KEYS_PROGRESS : WARM_KEYS_SETTLED;
-    const warmKey = pool[(Number(period.slice(0, 4)) + Number(period.slice(5))) % pool.length];
-    return {
-      count: data.transaction_count,
-      totalExpense: data.expense_amount,
-      totalIncome: data.income_amount,
-      balance: data.income_amount - data.expense_amount,
-      maxExpense,
-      topCategory,
-      topRecorder,
-      momExpense: mom(data.expense_amount, data.previous_expense_amount),
-      momIncome: mom(data.income_amount, data.previous_income_amount),
-      warm: t(warmKey, {
-        count: data.transaction_count,
-        top: topCategory?.name ?? t('summary.life'),
-        recorder: topRecorder?.name ?? t('summary.youAll'),
+  const dark = useColorScheme() === 'dark';
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width < 380 || fontScale > 1.2;
+  const colors = {
+    paper: dark ? palette.base : '#FEFCFA',
+    ink: dark ? palette.textPrimary : '#10213B',
+    secondary: dark ? palette.textSecondary : '#596271',
+    line: dark ? palette.separator : '#E3E4E8',
+    blue: dark ? '#77B9EA' : '#68AADD',
+    blueInk: dark ? '#8AC7F2' : '#2869A0',
+    tint: dark ? '#172B3E' : '#E6F1FA',
+    track: dark ? '#2D3743' : '#E9EBEE',
+    progress: dark ? '#245B85' : '#68AADD',
+    overBudget: dark ? '#8E342E' : '#F1ADA0',
+  };
+  const categoriesById = useMemo(
+    () => new Map((catsQ.data ?? []).map((category) => [category.id, category])),
+    [catsQ.data],
+  );
+  const categoryName = (id: string) => {
+    const cat = categoriesById.get(id);
+    return cat ? displayCategoryName(cat.name, cat.is_system) : t('common.uncategorized');
+  };
+  const categoryIcon = (id: string): 'house' | 'fork.knife' | 'bag' | 'tram' | 'heart' | 'tag' => {
+    const name = categoriesById.get(id)?.name;
+    switch (name) {
+      case '居家':
+        return 'house';
+      case '餐饮':
+        return 'fork.knife';
+      case '购物':
+        return 'bag';
+      case '交通':
+        return 'tram';
+      case '人情':
+        return 'heart';
+      default:
+        return 'tag';
+    }
+  };
+  const budget = budgetQ.data?.budget;
+  const budgetUsage = budgetProgressQ.data;
+  const budgetRatio =
+    budget && budgetUsage && budget.total_amount > 0 ? budgetUsage.usedAmount / budget.total_amount : 0;
+  const attentionBudget = selectAttentionBudget(budgetQ.data?.categories ?? [], budgetUsage?.byCategory);
+  const showBudgetInsight =
+    !!budgetUsage && (!!attentionBudget || budgetLevel === 'warning' || budgetLevel === 'danger');
+  const insightUsed = attentionBudget?.used ?? budgetUsage?.usedAmount ?? 0;
+  const insightTotal = attentionBudget?.total ?? budget?.total_amount ?? 0;
+  const insightPct = insightTotal > 0 ? Math.round((insightUsed / insightTotal) * 100) : 0;
+  const showGrowth =
+    !!storyQ.data?.growth && storyQ.data.previousCount > 0 && storyQ.data.growth.categoryId !== attentionBudget?.id;
+  const dateFormatter = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'zh-CN', {
+        timeZone: familyQ.data?.timezone || 'UTC',
+        month: 'long',
+        day: 'numeric',
       }),
-    };
-  }, [summaryQ.data, catsQ.data, membersQ.data, profileQ.data, period, isCurrent, locale]);
-
-  const title = isCurrent ? `${periodLabel(period)} · ${t('dates.untilToday')}` : periodLabel(period);
-  const momText = (v: number | null) =>
-    v == null ? '—' : v === 0 ? t('report.flat') : v > 0 ? `↑ ${v}%` : `↓ ${Math.abs(v)}%`;
+    [locale, familyQ.data?.timezone],
+  );
+  const title = periodLabel(period);
+  const displayAmount = (amount: number) => (hidden ? '••••' : formatAmount(amount, ''));
+  const balanceText = summary ? (hidden ? '••••' : formatAmount(summary.balance, summary.balance < 0 ? '-' : '')) : '';
+  // Keep all three amounts at the same size, allowing long amounts on narrow screens.
+  const amountSize = summary
+    ? Math.max(
+        11,
+        Math.min(
+          19,
+          Math.floor(
+            (width - 90) /
+              3 /
+              (Math.max(
+                displayAmount(summary.totalIncome).length,
+                displayAmount(summary.totalExpense).length,
+                balanceText.length,
+              ) *
+                0.65),
+          ),
+        ),
+      )
+    : 19;
+  const comparison =
+    summary && data && storyQ.data && storyQ.data.previousCount > 0
+      ? data.expense_amount === data.previous_expense_amount
+        ? t('summary.expenseUnchanged')
+        : t(isCurrent ? 'summary.expenseComparisonCurrent' : 'summary.expenseComparisonPast', {
+            amount: formatAmount(Math.abs(data.expense_amount - data.previous_expense_amount), ''),
+            direction: t(data.expense_amount > data.previous_expense_amount ? 'summary.more' : 'summary.less'),
+          })
+      : !storyQ.data
+        ? t(storyQ.isError || storyQ.fetchStatus === 'paused' ? 'common.loadFailed' : 'common.loading')
+        : t('summary.noComparison');
 
   return (
-    <View style={[styles.root, { backgroundColor: palette.base }]}>
+    <View style={[styles.root, { backgroundColor: colors.paper }]}>
       <SafeAreaView edges={['left', 'right']} style={styles.flex}>
         {/* 翻月条：‹ 标题 ›（横滑亦可）。返回与页面标题由系统导航栏承担。 */}
-        <View style={styles.periodBar} {...pan.panHandlers}>
-          <Pressable hitSlop={10} onPress={goPrev} disabled={!canPrev}>
+        <View style={[styles.periodBar, { backgroundColor: colors.tint }]}>
+          <Pressable
+            style={styles.periodButton}
+            accessibilityRole="button"
+            accessibilityLabel={t('summary.previousMonth')}
+            onPress={goPrev}
+            disabled={!canPrev}
+          >
             <SymbolView
               name="chevron.left"
               tintColor={canPrev ? palette.textSecondary : palette.textTertiary}
               size={18}
             />
           </Pressable>
-          <Text style={[styles.periodLabel, { color: palette.textPrimary }]}>{title}</Text>
-          <Pressable hitSlop={10} onPress={goNext} disabled={!canNext}>
+          <Text style={[styles.periodLabel, { color: colors.ink }]}>{title}</Text>
+          <Pressable
+            style={styles.periodButton}
+            accessibilityRole="button"
+            accessibilityLabel={t('summary.nextMonth')}
+            onPress={goNext}
+            disabled={!canNext}
+          >
             <SymbolView
               name="chevron.right"
               tintColor={canNext ? palette.textSecondary : palette.textTertiary}
@@ -214,7 +286,6 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
               if (!onlineManager.isOnline()) return;
               await Promise.allSettled([
                 catsQ.refetch({ cancelRefetch: false }),
-                membersQ.refetch({ cancelRefetch: false }),
                 summaryQ.refetch({ cancelRefetch: false }),
               ]);
             }}
@@ -231,220 +302,369 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
           </View>
         ) : (
           <View style={styles.flex} {...pan.panHandlers}>
-            <ScrollView contentContainerStyle={styles.content}>
-              <View style={[styles.hero, { backgroundColor: palette.card }]}>
-                <Text style={[styles.balance, { color: palette.textPrimary }]}>
-                  {formatAmount(summary.balance, signForNet(summary.balance))}
-                </Text>
-                <Text style={{ color: palette.textSecondary }}>
-                  {isCurrent ? t('summary.balanceUntilToday') : t('summary.balanceMonth')}
-                </Text>
-                <View style={styles.heroRow}>
-                  <HeroStat
-                    label={t('record.expense')}
-                    value={formatAmount(summary.totalExpense, '')}
-                    color={palette.expense}
-                    palette={palette}
-                  />
-                  <HeroStat
-                    label={t('record.income')}
-                    value={formatAmount(summary.totalIncome, '')}
-                    color={palette.income}
-                    palette={palette}
-                  />
-                  <HeroStat
-                    label={t('summary.recordStat')}
-                    value={t('report.countWithUnit', { count: summary.count })}
-                    color={palette.textPrimary}
-                    palette={palette}
-                  />
+            <ScrollView key={period} contentContainerStyle={styles.content}>
+              <View
+                style={[
+                  styles.coverBox,
+                  { minHeight: Math.max(width / 3, compact ? 132 : 124), backgroundColor: '#FEFCFA' },
+                ]}
+              >
+                <Image
+                  source={require('@/assets/images/monthly-summary-cover-v2.png')}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="contain"
+                  contentPosition="right center"
+                  accessible={false}
+                />
+                <View style={styles.coverText}>
+                  <Text style={[styles.coverTitle, { color: '#10213B' }]}>
+                    {t('summary.coverTitle', { period: Number(period.slice(5)) })}
+                  </Text>
+                  <Text style={[styles.coverSubtitle, { color: '#46576B' }]}>
+                    {isCurrent ? t('summary.untilDate', { date: dateFormatter.format(new Date()) }) + ' · ' : ''}
+                    {t('summary.recordedSoFar', { count: summary.count })}
+                  </Text>
                 </View>
               </View>
 
-              <View style={[styles.card, { backgroundColor: palette.card }]}>
-                {summary.maxExpense ? (
-                  <StatRow
-                    icon="arrow.up.right"
-                    label={t('summary.topExpense')}
-                    value={`${formatAmount(summary.maxExpense.amount, '')}`}
-                    sub={`${summary.maxExpense.category} · ${summary.maxExpense.date}`}
-                    palette={palette}
+              <View style={[styles.hero, { borderColor: colors.line, backgroundColor: palette.card }]}>
+                <View style={styles.heroRow}>
+                  <SummaryStat
+                    fontSize={amountSize}
+                    label={t('record.income')}
+                    value={displayAmount(summary.totalIncome)}
+                    color={colors.ink}
+                    labelColor={colors.secondary}
                   />
-                ) : null}
-                {summary.topCategory ? (
-                  <StatRow
-                    icon="chart.pie.fill"
-                    label={t('summary.topCategory')}
-                    value={`${summary.topCategory.name} ${formatAmount(summary.topCategory.amount, '')}`}
-                    sub={t('summary.topShare', { pct: summary.topCategory.pct })}
-                    palette={palette}
+                  <View style={[styles.statDivider, { backgroundColor: colors.line }]} />
+                  <SummaryStat
+                    fontSize={amountSize}
+                    label={t('record.expense')}
+                    value={displayAmount(summary.totalExpense)}
+                    color={colors.ink}
+                    labelColor={colors.secondary}
                   />
-                ) : null}
-                {summary.topRecorder ? (
-                  <StatRow
-                    icon="pencil.circle.fill"
-                    label={t('summary.topRecorder')}
-                    value={summary.topRecorder.name}
-                    sub={
-                      isCurrent
-                        ? t('summary.recordedSoFar', { count: summary.topRecorder.count })
-                        : t('summary.recordedCount', { count: summary.topRecorder.count })
-                    }
-                    palette={palette}
+                  <View style={[styles.statDivider, { backgroundColor: colors.line }]} />
+                  <SummaryStat
+                    fontSize={amountSize}
+                    label={t('summary.balanceLabel')}
+                    value={balanceText}
+                    color={colors.ink}
+                    labelColor={colors.secondary}
+                    highlight={colors.tint}
                   />
-                ) : null}
-                <StatRow
-                  icon="arrow.left.arrow.right"
-                  label={t('summary.vsLastMonth')}
-                  value={t('summary.vsExpense', { delta: momText(summary.momExpense) })}
-                  sub={
-                    isCurrent
-                      ? t('summary.vsIncomeSame', { delta: momText(summary.momIncome) })
-                      : t('summary.vsIncome', { delta: momText(summary.momIncome) })
-                  }
-                  palette={palette}
-                  last
+                </View>
+                <View style={[styles.comparison, { backgroundColor: colors.tint }]}>
+                  <SymbolView name="info.circle" size={17} tintColor={colors.blueInk} />
+                  <Text style={[styles.comparisonText, { color: colors.ink }]}>
+                    {hidden ? t('summary.amountsHidden') : comparison}
+                  </Text>
+                </View>
+              </View>
+
+              {storyQ.data ? (
+                <>
+                  {!hidden && (showBudgetInsight || showGrowth || storyQ.data.categories.length > 0) && (
+                    <View style={styles.section}>
+                      <Text style={[styles.sectionTitle, { color: colors.ink }]}>{t('summary.highlights')}</Text>
+                      {showBudgetInsight && (
+                        <View style={[styles.insight, { backgroundColor: colors.tint }]}>
+                          <View style={[styles.insightIcon, { backgroundColor: palette.card }]}>
+                            <SymbolView
+                              name={attentionBudget ? categoryIcon(attentionBudget.id) : 'chart.bar'}
+                              size={28}
+                              tintColor={colors.blueInk}
+                            />
+                          </View>
+                          <View style={[styles.insightDivider, { backgroundColor: colors.blue }]} />
+                          <View style={styles.insightBody}>
+                            <Text style={[styles.insightTitle, { color: colors.ink }]}>
+                              {t('summary.budgetInsight', {
+                                name: attentionBudget ? categoryName(attentionBudget.id) : t('summary.familyBudget'),
+                                pct: insightPct,
+                              })}
+                            </Text>
+                            <View style={styles.insightProgress}>
+                              <StatementProgress
+                                value={insightPct / 100}
+                                color={
+                                  budgetStatus(insightUsed, insightTotal) === 'danger'
+                                    ? colors.overBudget
+                                    : colors.progress
+                                }
+                                track={colors.track}
+                                textColor={colors.ink}
+                                label={t('summary.budgetUsed', {
+                                  used: displayAmount(insightUsed),
+                                  total: displayAmount(insightTotal),
+                                })}
+                              />
+                            </View>
+                          </View>
+                        </View>
+                      )}
+                      {showGrowth && storyQ.data.growth && (
+                        <View style={[styles.insight, { backgroundColor: colors.tint }]}>
+                          <View style={[styles.insightIcon, { backgroundColor: palette.card }]}>
+                            <SymbolView
+                              name={categoryIcon(storyQ.data.growth.categoryId)}
+                              size={28}
+                              tintColor={colors.blueInk}
+                            />
+                          </View>
+                          <View style={[styles.insightDivider, { backgroundColor: colors.blue }]} />
+                          <View style={styles.insightBody}>
+                            <Text style={[styles.insightTitle, { color: colors.ink }]}>
+                              {t(isCurrent ? 'summary.categoryGrowthCurrent' : 'summary.categoryGrowth', {
+                                category: categoryName(storyQ.data.growth.categoryId),
+                                amount: displayAmount(storyQ.data.growth.amount - storyQ.data.growth.previousAmount),
+                              })}
+                            </Text>
+                            <Text style={[styles.bodyText, { color: colors.secondary }]}>
+                              {t('summary.categoryThisMonth', { amount: displayAmount(storyQ.data.growth.amount) })}
+                            </Text>
+                          </View>
+                        </View>
+                      )}
+                      {!showBudgetInsight && !showGrowth && storyQ.data.categories[0] && (
+                        <View style={[styles.insight, { backgroundColor: colors.tint }]}>
+                          <View style={[styles.insightIcon, { backgroundColor: palette.card }]}>
+                            <SymbolView
+                              name={categoryIcon(storyQ.data.categories[0].categoryId)}
+                              size={28}
+                              tintColor={colors.blueInk}
+                            />
+                          </View>
+                          <View style={styles.insightBody}>
+                            <Text style={[styles.insightTitle, { color: colors.ink }]}>
+                              {categoryName(storyQ.data.categories[0].categoryId)}
+                            </Text>
+                            <Text style={[styles.bodyText, { color: colors.secondary }]}>
+                              {t('summary.categoryThisMonth', {
+                                amount: displayAmount(storyQ.data.categories[0].amount),
+                              })}
+                            </Text>
+                          </View>
+                        </View>
+                      )}
+                    </View>
+                  )}
+
+                  <View style={styles.section}>
+                    <View style={[styles.sectionHeading, compact && styles.stack]}>
+                      <Text style={[styles.sectionTitle, { color: colors.ink }]}>{t('summary.spendingStory')}</Text>
+                      <Text style={[styles.caption, { color: colors.secondary }]}>{t('summary.dailySpending')}</Text>
+                    </View>
+                    {storyQ.data.categories.map((item) => {
+                      const ratio =
+                        data && data.consumption_expense_amount > 0 ? item.amount / data.consumption_expense_amount : 0;
+                      return (
+                        <View key={item.categoryId} style={[styles.categoryRow, { borderBottomColor: colors.line }]}>
+                          <SymbolView name={categoryIcon(item.categoryId)} size={22} tintColor={colors.ink} />
+                          <View style={styles.categoryLabel}>
+                            <Text style={[styles.bodyText, { color: colors.ink }]}>
+                              {categoryName(item.categoryId)}
+                            </Text>
+                            <Text style={[styles.caption, { color: colors.secondary }]}>
+                              {displayAmount(item.amount)}
+                            </Text>
+                          </View>
+                          {!hidden && (
+                            <View style={styles.categoryProgress}>
+                              <StatementProgress
+                                value={ratio}
+                                color={colors.progress}
+                                track={colors.track}
+                                textColor={colors.ink}
+                                label={`${Math.round(ratio * 100)}%`}
+                              />
+                            </View>
+                          )}
+                          {hidden && <Text style={[styles.share, { color: colors.secondary }]}>••••</Text>}
+                        </View>
+                      );
+                    })}
+                    {storyQ.data.categories.length === 0 ? (
+                      <Text style={[styles.bodyText, { color: colors.secondary }]}>{t('summary.noDailySpending')}</Text>
+                    ) : (
+                      <View style={[styles.sectionHeading, compact && styles.stack]}>
+                        <Text style={[styles.caption, { color: colors.secondary }]}>
+                          {hidden
+                            ? '••••'
+                            : t('summary.otherSpending', {
+                                amount: displayAmount(
+                                  remainingCategoryAmount(
+                                    data?.consumption_expense_amount ?? 0,
+                                    storyQ.data.categories,
+                                  ),
+                                ),
+                              })}
+                        </Text>
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => router.push('/(tabs)/report')}
+                          style={styles.reportLink}
+                        >
+                          <Text style={[styles.caption, { color: colors.blueInk }]}>{t('summary.viewReport')}</Text>
+                          <SymbolView name="chevron.right" size={10} tintColor={colors.blueInk} />
+                        </Pressable>
+                      </View>
+                    )}
+                  </View>
+                </>
+              ) : (
+                <View style={styles.section}>
+                  <Text style={[styles.sectionTitle, { color: colors.ink }]}>{t('summary.spendingStory')}</Text>
+                  {storyQ.isError || storyQ.fetchStatus === 'paused' ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => void storyQ.refetch()}
+                      style={styles.reportLink}
+                    >
+                      <Text style={{ color: colors.blueInk }}>
+                        {t('common.loadFailed')} · {t('common.retry')}
+                      </Text>
+                    </Pressable>
+                  ) : (
+                    <ActivityIndicator color={colors.blue} />
+                  )}
+                </View>
+              )}
+
+              <View style={styles.section}>
+                <Text style={[styles.sectionTitle, { color: colors.ink }]}>{t('summary.ourBudget')}</Text>
+                <View style={[styles.budgetCard, { borderColor: colors.line, backgroundColor: palette.card }]}>
+                  {budgetQ.isError ||
+                  budgetProgressQ.isError ||
+                  (!budgetQ.data && budgetQ.fetchStatus === 'paused') ||
+                  (!!budget && !budgetUsage && budgetProgressQ.fetchStatus === 'paused') ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        void budgetQ.refetch();
+                        if (budget) void budgetProgressQ.refetch();
+                      }}
+                    >
+                      <Text style={{ color: colors.blueInk }}>
+                        {t('common.loadFailed')} · {t('common.retry')}
+                      </Text>
+                    </Pressable>
+                  ) : !budgetQ.data || (!!budget && !budgetUsage) ? (
+                    <ActivityIndicator color={colors.blue} />
+                  ) : !budget ? (
+                    <Text style={[styles.bodyText, { color: colors.secondary }]}>{t('summary.noBudget')}</Text>
+                  ) : (
+                    <>
+                      <View style={[styles.budgetNumbers, compact && styles.stack]}>
+                        <Text style={[styles.bodyText, { color: colors.ink }]}>
+                          {hidden
+                            ? '••••'
+                            : t('summary.budgetUsed', {
+                                used: displayAmount(budgetUsage?.usedAmount ?? 0),
+                                total: displayAmount(budget.total_amount),
+                              })}
+                        </Text>
+                        <Text
+                          style={[styles.bodyText, { color: budgetLevel === 'danger' ? palette.danger : colors.ink }]}
+                        >
+                          {hidden
+                            ? '••••'
+                            : t(budgetLevel === 'danger' ? 'summary.budgetOver' : 'summary.budgetRemaining', {
+                                amount: displayAmount(Math.abs(budget.total_amount - (budgetUsage?.usedAmount ?? 0))),
+                              })}
+                        </Text>
+                      </View>
+                      {!hidden && budget.total_amount > 0 && (
+                        <View style={styles.budgetProgress}>
+                          <View style={styles.flex}>
+                            <StatementProgress
+                              value={budgetRatio}
+                              color={budgetLevel === 'danger' ? colors.overBudget : colors.progress}
+                              track={colors.track}
+                              textColor={colors.ink}
+                              label={`${Math.round(budgetRatio * 100)}%`}
+                            />
+                          </View>
+                        </View>
+                      )}
+                    </>
+                  )}
+                </View>
+              </View>
+
+              {storyQ.data && (
+                <View style={styles.section}>
+                  <Text style={[styles.sectionTitle, { color: colors.ink }]}>{t('summary.largeExpenses')}</Text>
+                  <View style={[styles.expenseCard, { borderColor: colors.line, backgroundColor: palette.card }]}>
+                    {storyQ.data.expenses.length === 0 ? (
+                      <Text style={[styles.bodyText, { color: colors.secondary, padding: 14 }]}>
+                        {t('summary.noDailySpending')}
+                      </Text>
+                    ) : (
+                      storyQ.data.expenses.map((item, index) => (
+                        <Pressable
+                          key={item.id}
+                          accessibilityRole="button"
+                          disabled={hidden}
+                          onPress={() => setSelection({ id: item.id, period })}
+                          style={[
+                            styles.expenseRow,
+                            index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+                          ]}
+                        >
+                          <Text style={[styles.expenseDate, { color: colors.secondary }]}>
+                            {dateFormatter.format(new Date(item.occurredAt))}
+                          </Text>
+                          <Text style={[styles.expenseCategory, { color: colors.ink }]}>
+                            {categoryName(item.categoryId)}
+                          </Text>
+                          <Text style={[styles.expenseAmount, { color: colors.ink }]}>
+                            {displayAmount(item.amount)}
+                          </Text>
+                        </Pressable>
+                      ))
+                    )}
+                  </View>
+                  <Text style={[styles.participants, { color: colors.secondary }]}>
+                    {t('summary.participants', { count: storyQ.data.participantCount })}
+                  </Text>
+                </View>
+              )}
+              {selectedId && !detailTransaction && (
+                <View style={styles.section}>
+                  {transactionQ.isError || transactionQ.fetchStatus === 'paused' ? (
+                    <Pressable accessibilityRole="button" onPress={() => void transactionQ.refetch()}>
+                      <Text style={{ color: colors.blueInk }}>
+                        {t('common.loadFailed')} · {t('common.retry')}
+                      </Text>
+                    </Pressable>
+                  ) : transactionQ.isSuccess ? (
+                    <Text style={{ color: colors.secondary }}>{t('summary.entryUnavailable')}</Text>
+                  ) : (
+                    <ActivityIndicator color={colors.blue} />
+                  )}
+                </View>
+              )}
+              <View style={styles.closing}>
+                <Image
+                  source={require('@/assets/images/monthly-summary-divider.svg')}
+                  style={styles.closingDivider}
+                  contentFit="contain"
+                  accessible={false}
                 />
+                <Text style={[styles.closingText, { color: colors.ink }]}>
+                  {t(isCurrent ? 'summary.progressFootnote' : 'summary.warmCount', { count: summary.count })}
+                </Text>
               </View>
-
-              <View style={[styles.warmCard, { backgroundColor: palette.bannerTint }]}>
-                <SymbolView name="sparkles" tintColor={palette.textSecondary} size={18} />
-                <Text style={[styles.warmText, { color: palette.textPrimary }]}>{summary.warm}</Text>
-              </View>
-
-              {isCurrent ? (
-                <Text style={[styles.footnote, { color: palette.textTertiary }]}>{t('summary.inProgressHint')}</Text>
-              ) : null}
             </ScrollView>
           </View>
         )}
       </SafeAreaView>
-    </View>
-  );
-}
-
-function SummaryLoadErrorState({
-  palette,
-  offline,
-  onRetry,
-}: {
-  palette: ReturnType<typeof usePalette>;
-  offline: boolean;
-  onRetry: () => Promise<unknown>;
-}) {
-  const [retrying, setRetrying] = useState(false);
-  const retryInFlight = useRef(false);
-  const mounted = useRef(true);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  const retry = async () => {
-    if (retryInFlight.current) return;
-    retryInFlight.current = true;
-    setRetrying(true);
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    const minimumDisplay = new Promise<void>((resolve) => setTimeout(resolve, 300));
-    try {
-      await Promise.race([
-        Promise.resolve().then(onRetry),
-        new Promise<void>((resolve) => {
-          timeout = setTimeout(resolve, 8_000);
-        }),
-      ]).catch(() => {});
-      await minimumDisplay;
-    } finally {
-      if (timeout) clearTimeout(timeout);
-      retryInFlight.current = false;
-      if (mounted.current) setRetrying(false);
-    }
-  };
-
-  return (
-    <View style={styles.errorState}>
-      <Image
-        source={require('@/assets/images/monthly-summary-network-error.svg')}
-        style={styles.errorIllustration}
-        tintColor={palette.info}
-        contentFit="contain"
-        accessible={false}
+      <TransactionDetailSheet
+        visible={!hidden && !!selectedId && !!detailTransaction}
+        transaction={detailTransaction}
+        onClose={() => setSelection(null)}
       />
-      <Text accessibilityLiveRegion="polite" style={[styles.errorTitle, { color: palette.textPrimary }]}>
-        {t('common.loadFailed')}
-      </Text>
-      <Text style={[styles.errorMessage, { color: palette.textSecondary }]}>
-        {offline ? t('common.noCachedData') : t('summary.networkErrorMessage')}
-      </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('common.retry')}
-        accessibilityState={{ disabled: retrying, busy: retrying }}
-        disabled={retrying}
-        onPress={() => void retry()}
-        style={({ pressed }) => [styles.retryAction, { opacity: pressed ? 0.65 : 1 }]}
-      >
-        {retrying ? (
-          <ActivityIndicator color={palette.accent} size="small" />
-        ) : (
-          <SymbolView name="arrow.clockwise" tintColor={palette.accent} size={18} />
-        )}
-        <Text style={[styles.retryText, { color: palette.accent }]}>{t('common.retry')}</Text>
-      </Pressable>
-    </View>
-  );
-}
-
-function HeroStat({
-  label,
-  value,
-  color,
-  palette,
-}: {
-  label: string;
-  value: string;
-  color: string;
-  palette: ReturnType<typeof usePalette>;
-}) {
-  return (
-    <View style={styles.heroStat}>
-      <Text style={{ color: palette.textSecondary, fontSize: 12 }}>{label}</Text>
-      <Text style={{ color, fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{value}</Text>
-    </View>
-  );
-}
-
-function StatRow({
-  icon,
-  label,
-  value,
-  sub,
-  palette,
-  last,
-}: {
-  icon: Parameters<typeof SymbolView>[0]['name'];
-  label: string;
-  value: string;
-  sub: string;
-  palette: ReturnType<typeof usePalette>;
-  last?: boolean;
-}) {
-  return (
-    <View
-      style={[
-        styles.statRow,
-        !last && { borderBottomColor: palette.separator, borderBottomWidth: StyleSheet.hairlineWidth },
-      ]}
-    >
-      <SymbolView name={icon} tintColor={palette.accent} size={20} />
-      <View style={styles.flex}>
-        <Text style={{ color: palette.textSecondary, fontSize: 13 }}>{label}</Text>
-        <Text style={{ color: palette.textPrimary, fontSize: 16, fontWeight: '600' }}>{value}</Text>
-      </View>
-      <Text style={{ color: palette.textTertiary, fontSize: 12, maxWidth: 120, textAlign: 'right' }}>{sub}</Text>
     </View>
   );
 }
@@ -455,35 +675,71 @@ const styles = StyleSheet.create({
   periodBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: Space[6],
-    paddingTop: Space[4],
-    paddingBottom: Space[4],
+    alignSelf: 'center',
+    borderRadius: 24,
+    marginVertical: 10,
+    maxWidth: '90%',
   },
-  periodLabel: { fontSize: 17, fontWeight: '600', minWidth: 180, textAlign: 'center' },
+  periodLabel: { fontSize: 17, fontWeight: '500', textAlign: 'center', flexShrink: 1, paddingHorizontal: 6 },
+  periodButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Space[2] },
-  errorState: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Space[4], paddingHorizontal: Space[6] },
-  errorIllustration: { width: 88, height: 88 },
-  errorTitle: { fontSize: 20, lineHeight: 26, fontWeight: '600' },
-  errorMessage: { fontSize: 16, lineHeight: 22, textAlign: 'center' },
-  retryAction: {
+  content: { paddingHorizontal: 16, paddingBottom: 40, gap: 24 },
+  coverBox: {
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    overflow: 'hidden',
+    backgroundColor: '#FCF6EC',
+  },
+  coverText: { width: '66%', gap: 10, paddingVertical: 16 },
+  coverTitle: { fontSize: 23, lineHeight: 30, fontWeight: '400' },
+  coverSubtitle: { fontSize: 13, lineHeight: 20 },
+  hero: { padding: 10, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, gap: 14 },
+  heroRow: { flexDirection: 'row', alignItems: 'center' },
+  statDivider: { width: StyleSheet.hairlineWidth, height: 42, marginHorizontal: 4 },
+  comparison: {
+    borderRadius: 9,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    gap: 8,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Space[3],
-    minHeight: 44,
-    marginTop: Space[2],
-    paddingHorizontal: Space[4],
   },
-  retryText: { fontSize: 17, lineHeight: 22, fontWeight: '500' },
-  content: { paddingHorizontal: Space[4], paddingBottom: Space[12], gap: Space[3] },
-  hero: { padding: Space[5], borderRadius: Radius.lg, alignItems: 'center', gap: Space[1] },
-  balance: { fontSize: 36, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  heroRow: { flexDirection: 'row', justifyContent: 'space-around', alignSelf: 'stretch', marginTop: Space[3] },
-  heroStat: { alignItems: 'center', gap: 2 },
-  card: { borderRadius: Radius.lg, paddingHorizontal: Space[4] },
-  statRow: { flexDirection: 'row', alignItems: 'center', gap: Space[3], paddingVertical: Space[3] },
-  warmCard: { flexDirection: 'row', alignItems: 'center', gap: Space[2], padding: Space[4], borderRadius: Radius.lg },
-  warmText: { flex: 1, fontSize: 14, lineHeight: 20 },
-  footnote: { fontSize: 12, textAlign: 'center', paddingTop: Space[1] },
+  comparisonText: { fontSize: 14, lineHeight: 20, flexShrink: 1 },
+  section: { gap: 12 },
+  sectionTitle: { fontSize: 21, lineHeight: 28, fontWeight: '400', flexShrink: 1 },
+  sectionHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
+  stack: { flexDirection: 'column', alignItems: 'flex-start', gap: 6 },
+  caption: { fontSize: 12, lineHeight: 18 },
+  bodyText: { fontSize: 14, lineHeight: 21, flexShrink: 1 },
+  insight: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 14, padding: 14 },
+  insightIcon: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
+  insightDivider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch' },
+  insightBody: { flex: 1, gap: 6 },
+  insightTitle: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
+  insightProgress: { alignSelf: 'stretch' },
+  categoryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 10,
+  },
+  categoryLabel: { width: '25%', gap: 2 },
+  categoryProgress: { flex: 1 },
+  share: { minWidth: 36, textAlign: 'right', fontSize: 14 },
+  reportLink: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44 },
+  budgetCard: { padding: 14, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, gap: 12 },
+  budgetNumbers: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
+  budgetProgress: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  expenseCard: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12 },
+  expenseRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 14, minHeight: 48 },
+  expenseDate: { width: '24%', fontSize: 13, flexShrink: 1 },
+  expenseCategory: { flex: 1, fontSize: 14 },
+  expenseAmount: { fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'], flexShrink: 1 },
+  participants: { fontSize: 12, lineHeight: 18, textAlign: 'center' },
+  closing: { alignItems: 'center', gap: 16, paddingVertical: 6 },
+  closingDivider: { width: '80%', height: 24 },
+  closingText: { fontSize: 16, lineHeight: 25, textAlign: 'center' },
 });
