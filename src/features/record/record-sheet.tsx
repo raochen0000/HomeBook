@@ -110,8 +110,7 @@ const KEY_ROWS = [
   ['.', '0', '⌫'],
 ] as const;
 
-// 固定触发区域，使日期 / 时间文字变化时 Popover 锚点保持不变。
-const DATE_TRIGGER_WIDTH = 132;
+// 固定时间触发区域，使时间文字变化时 Popover 锚点保持不变。
 const TIME_TRIGGER_WIDTH = 96;
 
 /** 把正在输入的金额字符串拆为「整数（含千分位） + 小数」用于展示。 */
@@ -602,7 +601,7 @@ function RecordForm({
           <UIScrollView axes="horizontal" showsIndicators>
             <HStack spacing={Space[1]} alignment="center">
               <HStack>
-                <Popover isPresented={dateOpen} onIsPresentedChange={setDateOpen}>
+                <Popover isPresented={dateOpen} onIsPresentedChange={setDateOpen} arrowEdge="bottom">
                   <Popover.Trigger>
                     <UIButton
                       label={dateLabel}
@@ -614,7 +613,6 @@ function RecordForm({
                       }}
                       modifiers={[
                         padding({ horizontal: 8, vertical: 4 }),
-                        frame({ width: Math.ceil(DATE_TRIGGER_WIDTH * Math.max(1, fontScale)) }),
                         background(palette.cardPill, shapes.capsule()),
                         frame({ minHeight: 44 }),
                         tint(palette.accent),
