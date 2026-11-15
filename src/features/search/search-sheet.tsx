@@ -9,6 +9,7 @@ import {
   buttonStyle,
   controlSize,
   foregroundColor,
+  font,
   frame,
   glassEffect,
   labelStyle,
@@ -17,6 +18,7 @@ import {
   listRowSeparator,
   listSectionSpacing,
   listStyle,
+  onAppear,
 } from '@expo/ui/swift-ui/modifiers';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
@@ -458,6 +460,7 @@ function SearchBody({ onClose }: { onClose: () => void }) {
             onDelete={confirmDelete}
             hasNextPage={searchQ.hasNextPage}
             isFetchingNextPage={searchQ.isFetchingNextPage}
+            isFetchNextPageError={searchQ.isFetchNextPageError}
             onLoadMore={() => searchQ.fetchNextPage()}
           />
         )}
@@ -583,6 +586,7 @@ const SearchResults = memo(function SearchResults({
   onDelete,
   hasNextPage,
   isFetchingNextPage,
+  isFetchNextPageError,
   onLoadMore,
 }: {
   groups: ResultGroup[];
@@ -592,6 +596,7 @@ const SearchResults = memo(function SearchResults({
   onDelete: (id: string) => void;
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
   onLoadMore: () => void;
 }) {
   return (
@@ -612,15 +617,26 @@ const SearchResults = memo(function SearchResults({
         ))}
         <Section modifiers={[listRowBackground(palette.base), listRowSeparator('hidden')]}>
           <VStack
-            modifiers={[listRowInsets({ top: Space[2], bottom: Space[6], leading: Space[4], trailing: Space[4] })]}
+            modifiers={[
+              listRowInsets({ top: Space[2], bottom: Space[6], leading: Space[4], trailing: Space[4] }),
+              frame({ maxWidth: 9999 }),
+              onAppear(() => {
+                if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError && isNetworkAvailable()) onLoadMore();
+              }),
+            ]}
           >
-            {hasNextPage ? (
+            {!hasNextPage ? (
+              <EndOfListHint />
+            ) : !isNetworkAvailable() ? (
+              <EndOfListHint text={t('common.connectForMore')} />
+            ) : isFetchNextPageError ? (
               <Button
-                label={isFetchingNextPage ? t('common.loading') : t('common.loadMore')}
-                onPress={isFetchingNextPage ? undefined : onLoadMore}
+                label={t('common.retry')}
+                onPress={onLoadMore}
+                modifiers={[buttonStyle('bordered'), controlSize('large')]}
               />
             ) : (
-              <EndOfListHint />
+              <EndOfListHint text={t('common.loadingMore')} />
             )}
           </VStack>
         </Section>
@@ -787,6 +803,7 @@ function SearchFilterButton({ active, onPress }: { active: boolean; onPress: () 
             modifiers={[
               labelStyle('iconOnly'),
               controlSize('large'),
+              font({ size: 23 }),
               frame({ width: 40, height: 40 }),
               buttonStyle('plain'),
               foregroundColor(palette.textPrimary),
