@@ -30,9 +30,11 @@ import { onlineManager } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Platform, Pressable, StyleSheet, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { Alert, AppState, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import {
   DEFAULT_ACCOUNTING_PREFS,
@@ -89,6 +91,8 @@ type Group = { key: string; label: string; totalCents: number; rows: RowData[] }
 
 /** 常驻 FAB 的 SF Symbol 尺寸；调大 / 调小此值不会改变 56pt 触控面。 */
 const RECORD_FAB_ICON_SIZE = 28;
+const RECORD_FAB_SIDE_KEY = 'homebook:record-fab-side';
+type RecordFabSide = 'left' | 'right';
 
 /**
  * 首页内容间距：在这里统一微调 Hero、日期汇总行与流水 Item，避免三处各自维护数值。
@@ -118,6 +122,60 @@ function RecordFloatingActionButton({
   surfaceColor: string;
   iconColor: string;
 }) {
+  const { width } = useWindowDimensions();
+  const travel = Math.max(0, width - 56 - Space[4] * 2);
+  const [side, setSide] = useState<RecordFabSide>('right');
+  const [ready, setReady] = useState(false);
+  const position = useSharedValue(0);
+  const start = useSharedValue(0);
+  const dragging = useSharedValue(false);
+
+  useEffect(() => {
+    let mounted = true;
+    void AsyncStorage.getItem(RECORD_FAB_SIDE_KEY)
+      .then((value) => {
+        if (mounted && value === 'left') {
+          setSide('left');
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (mounted) setReady(true);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (ready) position.set(withSpring(side === 'left' ? -travel : 0, { duration: 300, dampingRatio: 1 }));
+  }, [position, ready, side, travel]);
+
+  const saveSide = useCallback((next: RecordFabSide) => {
+    setSide(next);
+    void AsyncStorage.setItem(RECORD_FAB_SIDE_KEY, next).catch(() => {});
+  }, []);
+
+  const pan = Gesture.Pan()
+    .activateAfterLongPress(350)
+    .onStart(() => {
+      cancelAnimation(position);
+      start.set(position.get());
+      dragging.set(true);
+    })
+    .onUpdate((event) => position.set(Math.max(-travel, Math.min(0, start.get() + event.translationX))))
+    .onEnd(() => {
+      const next = position.get() < -travel / 2 ? 'left' : 'right';
+      position.set(withSpring(next === 'left' ? -travel : 0, { duration: 300, dampingRatio: 1 }));
+      scheduleOnRN(saveSide, next);
+    })
+    .onFinalize((_event, success) => {
+      if (!success && dragging.get()) position.set(withSpring(start.get(), { duration: 300, dampingRatio: 1 }));
+      dragging.set(false);
+    });
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ translateX: position.get() }] }));
+
+  let button;
   if (Platform.OS === 'ios') {
     const supportsLiquidGlass = Number.parseInt(String(Platform.Version), 10) >= 26;
     const surfaceModifiers = supportsLiquidGlass
@@ -135,8 +193,8 @@ function RecordFloatingActionButton({
           shadow({ color: '#29000000', radius: 10, x: 0, y: 3 }),
         ];
 
-    return (
-      <Host matchContents style={styles.fabHost}>
+    button = (
+      <Host matchContents>
         <Button
           label={t('home.recordCta')}
           systemImage="plus"
@@ -155,22 +213,50 @@ function RecordFloatingActionButton({
         />
       </Host>
     );
+  } else {
+    button = (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('home.recordCta')}
+        accessibilityHint={t('home.recordA11yHint')}
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.fabFallback,
+          { backgroundColor: surfaceColor, shadowColor: '#000' },
+          pressed ? styles.fabPressed : null,
+        ]}
+      >
+        <SymbolView name="plus" tintColor={iconColor} size={RECORD_FAB_ICON_SIZE} weight="medium" />
+      </Pressable>
+    );
   }
 
+  if (!ready) return null;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={t('home.recordCta')}
-      accessibilityHint={t('home.recordA11yHint')}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.fabFallback,
-        { backgroundColor: surfaceColor, shadowColor: '#000' },
-        pressed ? styles.fabPressed : null,
-      ]}
-    >
-      <SymbolView name="plus" tintColor={iconColor} size={RECORD_FAB_ICON_SIZE} weight="medium" />
-    </Pressable>
+    <GestureHandlerRootView style={styles.fabLayer} pointerEvents="box-none">
+      <GestureDetector gesture={pan}>
+        <Animated.View
+          style={[styles.fabHost, animatedStyle]}
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={t('home.recordCta')}
+          accessibilityHint={t('home.recordDragA11yHint')}
+          accessibilityActions={[
+            { name: 'move', label: t(side === 'left' ? 'home.moveRecordRight' : 'home.moveRecordLeft') },
+          ]}
+          onAccessibilityAction={(event) => {
+            if (event.nativeEvent.actionName === 'move') {
+              const next = side === 'left' ? 'right' : 'left';
+              position.set(withSpring(next === 'left' ? -travel : 0, { duration: 300, dampingRatio: 1 }));
+              saveSide(next);
+            }
+          }}
+          onAccessibilityTap={onPress}
+        >
+          {button}
+        </Animated.View>
+      </GestureDetector>
+    </GestureHandlerRootView>
   );
 }
 
@@ -712,15 +798,9 @@ const styles = StyleSheet.create({
   emptyCopy: { alignItems: 'center', gap: Space[1] },
   emptyTitle: { fontSize: 17, lineHeight: 22, fontWeight: '600', textAlign: 'center' },
   emptyHint: { fontSize: 15, lineHeight: 20, textAlign: 'center' },
-  fabHost: {
-    position: 'absolute',
-    right: Space[4],
-    bottom: 96,
-  },
+  fabLayer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+  fabHost: { position: 'absolute', right: Space[4], bottom: 96, width: 56, height: 56 },
   fabFallback: {
-    position: 'absolute',
-    right: Space[4],
-    bottom: 96,
     width: 56,
     height: 56,
     borderRadius: Radius.full,
