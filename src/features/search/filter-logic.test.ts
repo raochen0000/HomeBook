@@ -46,11 +46,11 @@ describe('search amount slider', () => {
     expect(moveAmountBound('min', 0.9, 1000, '', '500')).toEqual({ min: '500', max: '500' });
     expect(moveAmountBound('max', 0.1, 1000, '200', '')).toEqual({ min: '200', max: '200' });
   });
-  it('snaps both handles to multiples of ten without crossing manually entered bounds', () => {
-    expect(moveAmountBound('min', 0.156, 1000, '', '')).toEqual({ min: '160', max: '' });
-    expect(moveAmountBound('max', 0.144, 1000, '', '')).toEqual({ min: '', max: '140' });
+  it('snaps both handles to multiples of one hundred without crossing manually entered bounds', () => {
+    expect(moveAmountBound('min', 0.156, 1000, '', '')).toEqual({ min: '200', max: '' });
+    expect(moveAmountBound('max', 0.144, 1000, '', '')).toEqual({ min: '', max: '100' });
     expect(moveAmountBound('min', 0.5, 1000, '', '103.50')).toEqual({ min: '100', max: '103.50' });
-    expect(moveAmountBound('max', 0.01, 1000, '101.50', '')).toEqual({ min: '101.50', max: '110' });
+    expect(moveAmountBound('max', 0.01, 1000, '101.50', '')).toEqual({ min: '101.50', max: '200' });
   });
 });
 

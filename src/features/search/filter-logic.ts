@@ -1,7 +1,7 @@
 import type { CategoryHierarchy } from '@/lib/category-hierarchy';
 import type { DatePresetKey, TxnType } from '@/lib/search';
 
-export const AMOUNT_SLIDER_STEP = 10;
+export const AMOUNT_SLIDER_STEP = 100;
 export const SEARCH_DATE_PRESETS: DatePresetKey[] = ['thisYear', 'thisMonth', 'lastMonth', 'last7', 'last30'];
 
 export function isValidAmountInput(value: string): boolean {
