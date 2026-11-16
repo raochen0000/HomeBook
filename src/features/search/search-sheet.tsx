@@ -478,6 +478,8 @@ function SearchBody({ onClose }: { onClose: () => void }) {
           }))}
           categories={categories}
           hierarchy={hierarchy}
+          categoryUnavailable={!catsQ.data || !layoutQ.data}
+          onRetryCategories={() => Promise.all([catsQ.refetch(), layoutQ.refetch()])}
           pending={null}
           error={false}
           onChange={(value) =>

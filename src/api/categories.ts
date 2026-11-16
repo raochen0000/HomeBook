@@ -27,9 +27,15 @@ export async function fetchCategories(type?: 'expense' | 'income'): Promise<Cate
 }
 
 export function useCategories(type?: 'expense' | 'income') {
+  const client = useQueryClient();
   return useQuery({
     queryKey: queryKeys.categories(type),
     queryFn: () => fetchCategories(type),
+    initialData: () => {
+      const all = client.getQueryData<Category[]>(['categories', 'including-archived']);
+      return all?.filter((category) => category.status === 'active' && (!type || category.type === type));
+    },
+    initialDataUpdatedAt: () => client.getQueryState(['categories', 'including-archived'])?.dataUpdatedAt,
   });
 }
 

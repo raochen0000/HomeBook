@@ -31,6 +31,7 @@ import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-heade
 import { UserAvatar } from '@/components/user-avatar';
 import { Radius, Space, useCategoryColors, useSheetPalette } from '@/constants/design';
 import { displayCategoryName, t } from '@/i18n';
+import { CategoryLoadError } from '@/components/category-load-error';
 import { categoryDescendantIds, type CategoryHierarchy } from '@/lib/category-hierarchy';
 import { selectedCategoryCount } from './filter-logic';
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
@@ -62,6 +63,8 @@ export function ReportFilterSheet({
   members,
   categories,
   hierarchy,
+  categoryUnavailable,
+  onRetryCategories,
   pending,
   error,
   onChange,
@@ -74,6 +77,8 @@ export function ReportFilterSheet({
   members: Member[];
   categories: Category[];
   hierarchy: CategoryHierarchy;
+  categoryUnavailable?: boolean;
+  onRetryCategories?: () => Promise<unknown>;
   pending: Action | null;
   error: boolean;
   onChange: (value: ReportFilters) => void;
@@ -369,7 +374,9 @@ export function ReportFilterSheet({
                 ) : null}
               </View>,
             )}
-            {(!search || search.showExpense) &&
+            {categoryUnavailable && onRetryCategories ? <CategoryLoadError onRetry={onRetryCategories} /> : null}
+            {!categoryUnavailable &&
+              (!search || search.showExpense) &&
               section(
                 t('report.filterExpenseCats'),
                 open.expense,
@@ -377,7 +384,8 @@ export function ReportFilterSheet({
                 categorySummary('expense'),
                 renderCategories('expense'),
               )}
-            {(!search || search.showIncome) &&
+            {!categoryUnavailable &&
+              (!search || search.showIncome) &&
               section(
                 t('report.filterIncomeCats'),
                 open.income,
@@ -434,7 +442,7 @@ export function ReportFilterSheet({
                 : t(action === 'reset' ? 'common.reset' : 'common.confirm');
               const isLoading = pending === action || (!!search && action === 'confirm' && search.loading);
               const primary = action === 'confirm';
-              const disabled = !!pending || (!!search && primary && search.invalid);
+              const disabled = !!pending || isLoading || (!!search && primary && search.invalid);
               return nativeGlass && buttonWidth > 0 ? (
                 <View key={action} style={styles.buttonHost}>
                   <Host style={styles.nativeButtonHost} ignoreSafeArea="all">

@@ -64,6 +64,8 @@ import {
   type Transaction,
 } from '@/api';
 import { PageSheet } from '@/components/page-sheet';
+import { CategoryLoadError } from '@/components/category-load-error';
+import { useCategoryLoadTimeout } from '@/components/use-category-load-timeout';
 import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { playToastHaptic, toast, ToastNotice, type ToastItem } from '@/components/toast';
 import { Radius, Space, useCategoryColors, useSheetPalette } from '@/constants/design';
@@ -293,6 +295,10 @@ function RecordForm({
 
   const cents = rawToCents(raw);
   const categoriesReady = categoriesQ.data !== undefined && layoutQ.data !== undefined && hiddenQ.data !== undefined;
+  const categoriesTimedOut = useCategoryLoadTimeout(
+    categoriesReady,
+    categoriesQ.isError || layoutQ.isError || hiddenQ.isError,
+  );
   const canSave =
     cents > 0 && !!effectiveCategoryId && !!familyId && !saving && categoriesReady && (!!editing || recentLoaded);
   const amountColor = type === 'expense' ? palette.expense : palette.income;
@@ -534,6 +540,7 @@ function RecordForm({
           />
         ) : null}
         {(!categoriesReady &&
+          !categoriesTimedOut &&
           (categoriesQ.isLoading ||
             layoutQ.isLoading ||
             hiddenQ.isLoading ||
@@ -546,19 +553,17 @@ function RecordForm({
             <ActivityIndicator />
           </View>
         ) : !categoriesReady ? (
-          <Pressable
-            onPress={() => {
-              void familyQ.refetch();
-              void profileQ.refetch();
-              void categoriesQ.refetch();
-              void layoutQ.refetch();
-              void hiddenQ.refetch();
-            }}
-          >
-            <Text style={{ color: palette.textSecondary }}>
-              {t(isNetworkAvailable() ? 'common.loadFailed' : 'common.noCachedData')} · {t('common.retry')}
-            </Text>
-          </Pressable>
+          <CategoryLoadError
+            onRetry={() =>
+              Promise.all([
+                familyQ.refetch(),
+                profileQ.refetch(),
+                categoriesQ.refetch(),
+                layoutQ.refetch(),
+                hiddenQ.refetch(),
+              ])
+            }
+          />
         ) : (
           <ScrollView style={styles.catScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {keepingOriginalGroup ? (

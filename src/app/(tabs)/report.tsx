@@ -1724,6 +1724,8 @@ export default function ReportScreen() {
         members={ledgerMembers}
         categories={catsQ.data ?? []}
         hierarchy={hierarchy}
+        categoryUnavailable={filterUnavailable}
+        onRetryCategories={() => Promise.all([catsQ.refetch(), layoutQ.refetch()])}
         pending={filterPending}
         error={filterError}
         onChange={setFilterDraft}

@@ -33,6 +33,8 @@ import {
   type CategoryType,
 } from '@/api';
 import { PageSheet } from '@/components/page-sheet';
+import { CategoryLoadError } from '@/components/category-load-error';
+import { useCategoryLoadTimeout } from '@/components/use-category-load-timeout';
 import { SHEET_CONTENT_TOP_PADDING, SHEET_HEADER_HEIGHT, SheetHeader } from '@/components/sheet-header';
 import { Radius, Space, useCategoryColors, usePalette, useSheetPalette } from '@/constants/design';
 import { isLikelyNetworkError } from '@/features/record/save-attempt';
@@ -333,6 +335,10 @@ function List({ palette, setView }: { palette: ReturnType<typeof usePalette>; se
   const catsQ = useCategories();
   const layoutQ = useCategoryLayout();
   const hiddenQ = useHiddenCategoryIds();
+  const categoriesTimedOut = useCategoryLoadTimeout(
+    !!catsQ.data && !!layoutQ.data && !!hiddenQ.data,
+    catsQ.isError || layoutQ.isError || hiddenQ.isError,
+  );
   const archiveM = useArchiveCategory();
   const hideM = useHideSystemCategory();
   const unhideM = useUnhideSystemCategory();
@@ -591,6 +597,7 @@ function List({ palette, setView }: { palette: ReturnType<typeof usePalette>; se
 
   if (
     (!catsQ.data || !layoutQ.data || !hiddenQ.data) &&
+    !categoriesTimedOut &&
     (catsQ.isLoading ||
       layoutQ.isLoading ||
       hiddenQ.isLoading ||
@@ -604,20 +611,11 @@ function List({ palette, setView }: { palette: ReturnType<typeof usePalette>; se
     return (
       <View style={styles.root}>
         <SheetHeader title={t('category.title')} />
-        <Pressable
-          style={styles.content}
-          onPress={() => {
-            void familyQ.refetch();
-            void profileQ.refetch();
-            void catsQ.refetch();
-            void layoutQ.refetch();
-            void hiddenQ.refetch();
-          }}
-        >
-          <Text style={{ color: palette.accent }}>
-            {t(isNetworkAvailable() ? 'common.loadFailed' : 'common.noCachedData')} · {t('common.retry')}
-          </Text>
-        </Pressable>
+        <CategoryLoadError
+          onRetry={() =>
+            Promise.all([familyQ.refetch(), profileQ.refetch(), catsQ.refetch(), layoutQ.refetch(), hiddenQ.refetch()])
+          }
+        />
       </View>
     );
 

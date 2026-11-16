@@ -1025,6 +1025,8 @@ const en = {
     warmSurprise: 'Write down each day’s care. Month end will have a surprise.',
   },
   category: {
+    loadErrorTitle: 'Categories could not load',
+    loadErrorMessage: 'Check your connection and try again',
     title: 'Categories',
     addGroup: 'New primary category',
     addChild: 'New subcategory',

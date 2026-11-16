@@ -1014,6 +1014,8 @@ const zhHans = {
     warmSurprise: '把每一天的用心都记下来，月末会有惊喜。',
   },
   category: {
+    loadErrorTitle: '分类暂时加载不了',
+    loadErrorMessage: '检查网络后再试试',
     title: '分类管理',
     addGroup: '新增一级分类',
     addChild: '新增二级分类',
