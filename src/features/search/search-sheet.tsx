@@ -620,7 +620,7 @@ const SearchResults = memo(function SearchResults({
         <Section modifiers={[listRowBackground(palette.base), listRowSeparator('hidden')]}>
           <VStack
             modifiers={[
-              listRowInsets({ top: Space[2], bottom: Space[6], leading: Space[4], trailing: Space[4] }),
+              listRowInsets({ top: Space[2], bottom: 0, leading: Space[4], trailing: Space[4] }),
               frame({ maxWidth: 9999 }),
               onAppear(() => {
                 if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError && isNetworkAvailable()) onLoadMore();

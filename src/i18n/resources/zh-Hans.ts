@@ -56,7 +56,7 @@ const zhHans = {
     imageTooLarge: '图片过大，压缩后仍超过 2MB',
     loadingMore: '正在加载更多…',
     loadMore: '继续加载…',
-    noMore: '暂无更多数据',
+    noMore: '账单已经到底啦',
     pleaseLogin: '请先登录',
     goLogin: '去「我的」登录',
     latestCount: '最新 {{count}} 条',
