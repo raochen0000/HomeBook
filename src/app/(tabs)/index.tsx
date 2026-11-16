@@ -180,9 +180,9 @@ function RecordFloatingActionButton({
     const supportsLiquidGlass = Number.parseInt(String(Platform.Version), 10) >= 26;
     const surfaceModifiers = supportsLiquidGlass
       ? [
-          // iOS 26+：交给 SwiftUI 绘制系统 Liquid Glass；tint 保留浅白 / 深 pageSheet 的主题意图。
+          // iOS 26+：使用不叠加色调的系统 Liquid Glass。
           glassEffect({
-            glass: { variant: 'regular', interactive: true, tint: surfaceColor },
+            glass: { variant: 'regular', interactive: true },
             shape: 'circle',
           }),
         ]

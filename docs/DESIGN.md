@@ -126,7 +126,7 @@ PRD §2.4 的配色仅用于**流程图（Mermaid）绘制**，与界面视觉�
 >
 > **边界（必须守住）**：蓝仍是链接与系统交互色——可点文字、《用户协议》一类链接、列表「＋ 添加 / 新建」行、列表选中态与 `checkmark`、开关 on、进度、聚焦框——这些**不要**改墨。破坏性动作走红（`state/danger`），不走墨。
 >
-> **例外 ④ · 常驻「记一笔」FAB（v0.6.9）**：这是高频创建入口，不采用大面积的 `ink` 反相，以免在暗色首页成为刺眼白点。圆形 56×56 使用独立中性表面：Light = `#FFFFFF` + `#1C1C1E` `plus`；Night = `bg/sheet` `#1C1C1E` + 白色 `plus`。iOS 26+ 必须用原生 `glassEffect(.regular, interactive: true)`，并以该表面色 tint；**不加人工描边或阴影**，由系统 Liquid Glass 自行提供边缘、折射与悬浮层级。旧系统及非 iOS 的纯色回退也不画边框，只留轻投影。
+> **例外 ④ · 常驻「记一笔」FAB（v0.6.9）**：这是高频创建入口，不采用大面积的 `ink` 反相，以免在暗色首页成为刺眼白点。圆形 56×56 的 `plus` 在 Light 为 `#1C1C1E`、Night 为白色。iOS 26+ 必须用不叠加色调的原生 `glassEffect(.regular, interactive: true)`；**不加人工描边或阴影**，由系统 Liquid Glass 自行提供边缘、折射与悬浮层级。旧系统及非 iOS 的纯色回退也不画边框，只留轻投影。
 >
 > ⚠️ **与本节开头历史决议的关系**：本节开头曾把交互色由更早的「近黑 / 近白」整体改为系统蓝；v0.6.5 只把其中「**按钮 / 确认动作**」这一类拨回墨色，**选中 / 链接 / 系统交互仍是蓝**，并非整体回退到近黑近白管一切。
 
@@ -350,7 +350,7 @@ _豁免（唯一判据：**该颜色所在的表面本身就是主题无关的�
 ### 9.2 Tab Bar + 记一笔 FAB
 
 - **四 Tab**：首页(`house`) / 报表(`chart.pie`) / 家庭(`person.2`) / 我的(`person.crop.circle`)。非当前项用描边图标 + `tab/inactive` 11pt Regular 标签；当前项切为对应实心图标 + `tab/active` 12pt Semibold 标签。顺应系统材质。
-- **➕ FAB**：圆形 56×56，Light 为白色表面 + `#1C1C1E` `plus`，Night 为 `bg/sheet` `#1C1C1E` 表面 + 白色 `plus`。iOS 26+ 使用原生 `glassEffect(.regular, interactive: true)` 与同色 tint，系统负责材质边缘、折射、按压和层级；**禁止额外画 border / shadow**。旧系统与非 iOS 回退为无边框中性实底 + `elevation/1`。仅首页显示，位于 Tab Bar 上方，默认右侧，左右边距均为 16。点击 → 弹记账面板（§10.3）；长按后可水平拖动，松手吸附最近的左侧或右侧，本机记住位置；辅助功能操作可切换位置。
+- **➕ FAB**：圆形 56×56，Light 为 `#1C1C1E` `plus`，Night 为白色 `plus`。iOS 26+ 使用不叠加色调的原生 `glassEffect(.regular, interactive: true)`，系统负责材质边缘、折射、按压和层级；**禁止额外画 border / shadow**。旧系统与非 iOS 回退为无边框中性实底（Light 白色、Night `bg/sheet`）+ `elevation/1`。仅首页显示，位于 Tab Bar 上方，默认右侧，左右边距均为 16。点击 → 弹记账面板（§10.3）；长按后可水平拖动，松手吸附最近的左侧或右侧，本机记住位置；辅助功能操作可切换位置。
 
 ### 9.3 分组卡 / Section
 
@@ -378,7 +378,7 @@ _豁免（唯一判据：**该颜色所在的表面本身就是主题无关的�
 | ③ Sheet 确认文字动作 | 完成 / 保存 / 应用 / 获取验证码 = `text/primary` **加粗**；`取消` = `text/secondary`；禁用 = `text/tertiary`                                                         |
 | ④ 文字按钮 / 链接    | 无底，`accent/primary`（**蓝**）文字——可点文字、链接、列表「＋ 添加 / 新建」行                                                                                       |
 | ⑤ 破坏性             | `state/danger`（红）文字 / 底                                                                                                                                        |
-| ⑥ 常驻创建 FAB       | 按 §9.2：白色 / `bg/sheet` 中性表面 + 反差 `plus`，不是 `ink` CTA；iOS 26+ 用系统 Liquid Glass（无人工边框 / 阴影），回退态无边框轻投影，必须维持 56×56 与按压反馈。 |
+| ⑥ 常驻创建 FAB       | 按 §9.2：反差 `plus`；iOS 26+ 用无色调的系统 Liquid Glass（无人工边框 / 阴影），回退态无边框轻投影，必须维持 56×56 与按压反馈。 |
 
 ### 9.6 分段控件（Segmented）
 
@@ -658,7 +658,7 @@ font PingFang SC + SF Pro；金额=Tabular 等宽，两位小数恒定
 // —— 墨(ink)用在(v0.6.5) —— 墨=确认动作，蓝=跳转/链接，红=破坏
 主CTA实底 / Sheet确认文字动作(完成/保存/应用/获取验证码,加粗) / 勾选态 / 滑动确认(非破坏)
 // —— 例外④ 高常用创建 FAB ——
-白色(Light) / bg-sheet(Night) 表面 + 反差 plus；iOS 26+ 原生 Liquid Glass（无人工边框 / 阴影），回退态无边框轻投影（不使用 ink）
+反差 plus；iOS 26+ 使用无色调的原生 Liquid Glass（无人工边框 / 阴影），回退态为白色(Light) / bg-sheet(Night) 实底与无边框轻投影
 // —— 交互蓝用在 ——
 列表选中行 / Menu勾选 / 链接与可点文字(含列表「＋添加/新建」行) / 开关on / 进度常态 / 聚焦框 / 同步态(info)
 // 例外: 分段控件=iOS原生默认(白滑块,非蓝)；记账分类选中使用蓝色外环和勾选
