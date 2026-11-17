@@ -10,6 +10,7 @@ import { useNotificationObserver } from '@/features/notifications/use-notificati
 import { usePushRegistration } from '@/features/notifications/use-push-registration';
 import { useRecurringCatchup } from '@/features/record/use-recurring-catchup';
 import { SearchProvider } from '@/features/search/search-provider';
+import { ReportInsightsProvider } from '@/features/report/insights-context';
 import { ThemePreferenceProvider, useThemePreference } from '@/features/settings/theme-preference';
 import { FamilyLiveSyncHost } from '@/features/sync/use-family-live-sync';
 import { QueryCacheProvider } from '@/features/sync/query-cache-provider';
@@ -78,36 +79,39 @@ function AppShell() {
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       {/* 搜索入口上下文：各 Tab 顶栏 🔍 共用跳转逻辑（流程 14）。 */}
       <SearchProvider>
-        {/*
-         * 根导航栈：已登录页用 Stack.Protected 守住。注销后账号与安全等原生页会从栈里摘掉，
-         * 落到 login（覆盖层无法盖住 Native Stack，这是停留在账号页的根因）。
-         * 目前仍有全局 t() 调用的原生页面；key=locale 让整棵已挂载原生树同步更新。
-         */}
-        <Stack key={locale} screenOptions={{ headerShown: false, headerBackButtonDisplayMode: 'minimal' }}>
-          <Stack.Protected guard={signedIn}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="search" />
-            <Stack.Screen name="summary" />
-            <Stack.Screen name="about" />
-            <Stack.Screen name="export" />
-            <Stack.Screen name="feedback" />
-            <Stack.Screen name="help" />
-            <Stack.Screen name="settings/notifications" />
-            <Stack.Screen name="settings/record" />
-            <Stack.Screen name="settings/recurring" />
-            <Stack.Screen name="settings/report-cards" />
-          </Stack.Protected>
-          <Stack.Protected guard={signedIn && !offline}>
-            <Stack.Screen name="account/index" />
-            <Stack.Screen name="account/email" />
-            <Stack.Screen name="account/apple" />
-            <Stack.Screen name="account/password" />
-          </Stack.Protected>
-          <Stack.Protected guard={signedOut}>
-            <Stack.Screen name="login" />
-          </Stack.Protected>
-        </Stack>
-        <RestoreLocaleRoute />
+        <ReportInsightsProvider key={session?.user.id ?? 'signed-out'}>
+          {/*
+           * 根导航栈：已登录页用 Stack.Protected 守住。注销后账号与安全等原生页会从栈里摘掉，
+           * 落到 login（覆盖层无法盖住 Native Stack，这是停留在账号页的根因）。
+           * 目前仍有全局 t() 调用的原生页面；key=locale 让整棵已挂载原生树同步更新。
+           */}
+          <Stack key={locale} screenOptions={{ headerShown: false, headerBackButtonDisplayMode: 'minimal' }}>
+            <Stack.Protected guard={signedIn}>
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="search" />
+              <Stack.Screen name="summary" />
+              <Stack.Screen name="report/[view]" />
+              <Stack.Screen name="about" />
+              <Stack.Screen name="export" />
+              <Stack.Screen name="feedback" />
+              <Stack.Screen name="help" />
+              <Stack.Screen name="settings/notifications" />
+              <Stack.Screen name="settings/record" />
+              <Stack.Screen name="settings/recurring" />
+              <Stack.Screen name="settings/report-cards" />
+            </Stack.Protected>
+            <Stack.Protected guard={signedIn && !offline}>
+              <Stack.Screen name="account/index" />
+              <Stack.Screen name="account/email" />
+              <Stack.Screen name="account/apple" />
+              <Stack.Screen name="account/password" />
+            </Stack.Protected>
+            <Stack.Protected guard={signedOut}>
+              <Stack.Screen name="login" />
+            </Stack.Protected>
+          </Stack>
+          <RestoreLocaleRoute />
+        </ReportInsightsProvider>
       </SearchProvider>
       {/* 已登录：家庭协作同步（Realtime 门铃 + 回前台重拉）与关键通知兜底。 */}
       {session && !offline ? <FamilyLiveSyncHost /> : null}

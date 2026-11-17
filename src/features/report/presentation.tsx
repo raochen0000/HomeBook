@@ -180,12 +180,15 @@ export function ReportDisclosure({
   color,
   title,
   children,
+  onPress,
 }: {
   label: string;
   value?: string;
   color?: string;
   title: string;
   children: ReactNode;
+  /** 主要分析内容已迁到独立页时，复用同一行样式而不再打开说明 Sheet。 */
+  onPress?: () => void;
 }) {
   const palette = usePalette();
   const [open, setOpen] = useState(false);
@@ -194,16 +197,18 @@ export function ReportDisclosure({
       <Pressable
         accessibilityRole="button"
         accessibilityHint={t('report.viewDetails')}
-        onPress={() => setOpen(true)}
+        onPress={onPress ?? (() => setOpen(true))}
         style={({ pressed }) => [styles.disclosure, { borderTopColor: palette.separator, opacity: pressed ? 0.65 : 1 }]}
       >
         <Text style={[styles.rowLabel, { color: palette.textSecondary }]}>{label}</Text>
         {value ? <Text style={[styles.value, { color: color ?? palette.textPrimary }]}>{value}</Text> : null}
         <SymbolView name="chevron.right" size={13} tintColor={palette.textSecondary} />
       </Pressable>
-      <ReportDetailsSheet visible={open} title={title} onClose={() => setOpen(false)}>
-        {children}
-      </ReportDetailsSheet>
+      {!onPress ? (
+        <ReportDetailsSheet visible={open} title={title} onClose={() => setOpen(false)}>
+          {children}
+        </ReportDetailsSheet>
+      ) : null}
     </View>
   );
 }

@@ -286,12 +286,14 @@ export function IncomeExpenseCard({
   palette,
   hidden,
   currentPeriod,
+  onOpen,
 }: {
   series: PeriodFlow[];
   palette: Palette;
   hidden?: boolean;
   /** 当前期进行中时，末位柱形使用斜纹，并补充口径说明。 */
   currentPeriod?: boolean;
+  onOpen?: () => void;
 }) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const W = 320;
@@ -511,6 +513,7 @@ export function IncomeExpenseCard({
           </ThemedText>
         </>
       )}
+      {onOpen ? <AnalysisFooter palette={palette} onPress={onOpen} /> : null}
     </View>
   );
 }
@@ -525,6 +528,7 @@ export function CategoryMomCard({
   loading,
   failed,
   onRetry,
+  onOpen,
 }: {
   header?: ReactNode;
   items: MomItem[];
@@ -535,6 +539,7 @@ export function CategoryMomCard({
   loading: boolean;
   failed: boolean;
   onRetry: () => void;
+  onOpen?: () => void;
 }) {
   return (
     <View style={[styles.card, { backgroundColor: palette.card }]}>
@@ -606,6 +611,7 @@ export function CategoryMomCard({
           })}
         </View>
       )}
+      {onOpen ? <AnalysisFooter palette={palette} onPress={onOpen} /> : null}
     </View>
   );
 }
@@ -616,17 +622,20 @@ export function TopExpensesCard({
   items,
   palette,
   hidden,
+  onOpen,
 }: {
   header?: ReactNode;
   items: TopItem[];
   palette: Palette;
   hidden?: boolean;
+  onOpen?: () => void;
 }) {
   if (items.length === 0) {
     return (
       <View style={[styles.card, { backgroundColor: palette.card }]}>
         {header ?? <ReportCardHeader title={t('report.topExpenses')} />}
         <Text style={{ color: palette.textSecondary }}>{t('report.emptyTopicExpense')}</Text>
+        {onOpen ? <AnalysisFooter palette={palette} onPress={onOpen} /> : null}
       </View>
     );
   }
@@ -660,6 +669,7 @@ export function TopExpensesCard({
           </View>
         ))}
       </View>
+      {onOpen ? <AnalysisFooter palette={palette} onPress={onOpen} /> : null}
     </View>
   );
 }
@@ -671,12 +681,14 @@ export function IncomeStructureCard({
   palette,
   hidden,
   onOpenCategory,
+  onOpenAnalysis,
 }: {
   header?: ReactNode;
   slices: IncomeSlice[];
   palette: Palette;
   hidden?: boolean;
   onOpenCategory?: (slice: IncomeSlice) => void;
+  onOpenAnalysis?: () => void;
 }) {
   if (slices.length === 0) {
     return (
@@ -723,7 +735,24 @@ export function IncomeStructureCard({
           );
         })}
       </View>
+      {onOpenAnalysis ? <AnalysisFooter palette={palette} onPress={onOpenAnalysis} /> : null}
     </View>
+  );
+}
+
+function AnalysisFooter({ palette, onPress }: { palette: Palette; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.analysisFooter,
+        { borderTopColor: palette.separator, opacity: pressed ? 0.65 : 1 },
+      ]}
+    >
+      <Text style={{ color: palette.accent }}>{t('report.viewAnalysis')}</Text>
+      <SymbolView name="chevron.right" tintColor={palette.textSecondary} size={13} />
+    </Pressable>
   );
 }
 
@@ -738,6 +767,15 @@ const styles = StyleSheet.create({
   itemName: { fontSize: 16, fontWeight: '500' },
   itemAmount: { fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
   pct: { fontSize: 13, fontVariant: ['tabular-nums'], marginLeft: Space[2] },
+  analysisFooter: {
+    minHeight: 44,
+    marginTop: Space[3],
+    paddingTop: Space[2],
+    borderTopWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   // 仪表
   gaugeWrap: { alignItems: 'center', justifyContent: 'center', minHeight: 160 },
   gaugeCenter: { position: 'absolute', left: Space[2], right: Space[2], top: 74, alignItems: 'center' },

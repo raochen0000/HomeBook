@@ -97,7 +97,9 @@ import { compactReportCards, reportComparisonChange, reportComparisonRangeLabel 
 import { Donut } from '@/features/report/donut';
 import { ReportFilterSheet } from '@/features/report/filter-sheet';
 import { filterRequests, prepareFilterResults } from '@/features/report/filter-logic';
-import { MoreStatsEntryCard, MoreStatsSheet } from '@/features/report/more-stats-ui';
+import { MoreStatsEntryCard } from '@/features/report/more-stats-ui';
+import type { ReportAnalysisView } from '@/features/report/analysis-pages';
+import { useReportInsights, type FinancialInsight } from '@/features/report/insights-context';
 import { isOfflinePeriodUnavailable } from '@/features/report/period-availability';
 import { SavingsSheet } from '@/features/savings/savings-sheet';
 import { TAB_HEADER_ESTIMATED_HEIGHT, useCollapsibleHeader } from '@/features/shared/use-collapsible-header';
@@ -139,7 +141,6 @@ const EXPENSE_CATEGORY_TOP_COUNT = 5;
 const EXPENSE_CATEGORY_OTHER_ID = '__other__';
 type ReportFilters = { memberIds: string[]; categoryIds: string[] };
 type IncomeTargets = { annual: number; custom: number; activeRatio: number };
-type FinancialInsight = { title: string; body: string; action: string; tone: 'ok' | 'warn' | 'danger' };
 type FamilyComparison = {
   label: string;
   shortLabel: string;
@@ -265,6 +266,7 @@ function previousEqualRange(start: Date, end: Date): { start: Date; end: Date; l
 }
 
 export default function ReportScreen() {
+  const { setInsights } = useReportInsights();
   const router = useRouter();
   const queryClient = useQueryClient();
   const familyQ = useMyFamily();
@@ -386,10 +388,6 @@ export default function ReportScreen() {
   const customEnd = customEndOverride ?? defaultCustomEnd;
   const customStart = customStartOverride ?? defaultCustomStart;
   const [customOpen, setCustomOpen] = useState(false);
-  const [detail, setDetail] = useState<CategoryDetail | null>(null);
-  const [memberAnalysisOpen, setMemberAnalysisOpen] = useState(false);
-  const [insightsOpen, setInsightsOpen] = useState(false);
-  const [moreStatsOpen, setMoreStatsOpen] = useState(false);
   const [savingsOpen, setSavingsOpen] = useState(false);
   const [budgetOpen, setBudgetOpen] = useState(false);
 
@@ -462,11 +460,11 @@ export default function ReportScreen() {
   const reportQ = useReportAnalytics(familyInput, prerequisitesReady && !futurePeriod);
   const expenseQ = useReportAnalytics(
     expenseInput,
-    prerequisitesReady && !futurePeriod && hasExpenseFilters && (scope === 'expense' || memberAnalysisOpen),
+    prerequisitesReady && !futurePeriod && hasExpenseFilters && scope === 'expense',
   );
   const incomeQ = useReportAnalytics(
     incomeInput,
-    prerequisitesReady && !futurePeriod && hasIncomeFilters && (scope === 'income' || memberAnalysisOpen),
+    prerequisitesReady && !futurePeriod && hasIncomeFilters && scope === 'income',
   );
   const switchDimension = async (next: Dimension) => {
     requestNetworkRecovery();
@@ -938,6 +936,52 @@ export default function ReportScreen() {
   const activeIncome = Math.max(0, normalIncome - passiveIncome);
   const periodText = isCurrent ? periodName(dimension) : range.label;
   const customToolbarEnd = dimension === 'custom' ? addDays(range.end, -1) : range.start;
+  const openAnalysis = (
+    view: ReportAnalysisView,
+    input: ReportAnalyticsInput,
+    nextScope: ReportScope = scope,
+    categoryId?: string,
+    type?: 'expense' | 'income',
+    extraParams?: Record<string, string>,
+  ) => {
+    router.push({
+      pathname: '/report/[view]',
+      params: {
+        view,
+        scope: nextScope,
+        dimension,
+        start: input.start,
+        end: input.end,
+        previousStart: input.previousStart,
+        historyStart: input.historyStart,
+        members: input.memberIds.join(','),
+        categories: input.categoryIds.join(','),
+        incomeCategories: incomeCategoryIds.join(','),
+        rangeEnd: localDateKey(range.end),
+        period: periodText,
+        current: isCurrent ? '1' : '0',
+        ...(categoryId ? { categoryId } : {}),
+        ...(type ? { type } : {}),
+        ...extraParams,
+      },
+    });
+  };
+  const comparisonParams = comparison
+    ? {
+        comparisonCurrentStart: localDateKey(comparison.current.start),
+        comparisonCurrentEnd: localDateKey(comparison.current.end),
+        comparisonPreviousStart: localDateKey(comparison.previous.start),
+        comparisonPreviousEnd: localDateKey(comparison.previous.end),
+      }
+    : null;
+  const openComparisonAnalysis = (nextScope: ReportScope) => {
+    if (!comparisonParams) return;
+    openAnalysis('comparison', familyInput, nextScope, undefined, undefined, comparisonParams);
+  };
+  const openCategoryChangeAnalysis = () => {
+    if (!comparisonParams) return;
+    openAnalysis('category-change', expenseInput, 'expense', undefined, undefined, comparisonParams);
+  };
   const scopeLayout = resolveScopeCardLayout(scope, prefs.report_card_order, prefs.report_card_hidden);
   const cardOrder = scopeLayout.visible;
   const hiddenCards = scopeLayout.hidden;
@@ -1045,7 +1089,10 @@ export default function ReportScreen() {
       incomeTarget={incomeTarget}
       palette={palette}
       hidden={privacy}
-      onPress={() => setInsightsOpen(true)}
+      onPress={(insights) => {
+        setInsights(insights);
+        openAnalysis('insights', familyInput);
+      }}
     />
   );
   const commonStatsCard = (
@@ -1055,7 +1102,7 @@ export default function ReportScreen() {
       today={todayInFamilyTimeZone}
       palette={palette}
       hidden={privacy}
-      onPress={() => setMoreStatsOpen(true)}
+      onPress={() => openAnalysis('rhythm', expenseInput, 'expense')}
     />
   );
   const addCardEntry =
@@ -1078,6 +1125,7 @@ export default function ReportScreen() {
         comparison={familyComparison}
         palette={palette}
         hidden={privacy}
+        onOpenComparison={comparisonParams ? () => openComparisonAnalysis('expense') : undefined}
       />
     ),
     ...(isMonthlyView
@@ -1122,6 +1170,7 @@ export default function ReportScreen() {
         palette={palette}
         hidden={privacy}
         currentPeriod={isCurrent}
+        onOpen={() => openAnalysis('trend', expenseInput, 'expense')}
       />
     ),
     expense_category: (
@@ -1131,7 +1180,12 @@ export default function ReportScreen() {
         total={expenseTotal}
         palette={palette}
         hidden={privacy}
-        onOpenDetail={setDetail}
+        onOpenAnalysis={() => openAnalysis('category', expenseInput, 'expense')}
+        onOpenDetail={(item) =>
+          item.id === EXPENSE_CATEGORY_OTHER_ID
+            ? openAnalysis('category-detail', expenseInput, 'expense')
+            : openAnalysis('category-detail', expenseInput, 'expense', item.id, 'expense')
+        }
         emptyText={
           topicFiltersApplied
             ? t('report.emptyTopicExpense')
@@ -1168,6 +1222,7 @@ export default function ReportScreen() {
           void currentComparisonQ.refetch();
           void previousComparisonQ.refetch();
         }}
+        onOpen={comparisonParams ? openCategoryChangeAnalysis : undefined}
       />
     ),
     top_expenses: (
@@ -1176,6 +1231,7 @@ export default function ReportScreen() {
         items={topItems}
         palette={palette}
         hidden={privacy}
+        onOpen={() => openAnalysis('top-expenses', expenseInput, 'expense')}
       />
     ),
     member: (
@@ -1186,7 +1242,7 @@ export default function ReportScreen() {
         periodText={periodText}
         palette={palette}
         hidden={privacy}
-        onOpen={() => setMemberAnalysisOpen(true)}
+        onOpen={() => openAnalysis('member', expenseInput, 'expense')}
       />
     ),
     more_stats: commonStatsCard,
@@ -1208,6 +1264,7 @@ export default function ReportScreen() {
         comparison={familyComparison}
         palette={palette}
         hidden={privacy}
+        onOpenComparison={comparisonParams ? () => openComparisonAnalysis('income') : undefined}
       />
     ),
     income_target: (
@@ -1233,6 +1290,7 @@ export default function ReportScreen() {
         palette={palette}
         hidden={privacy}
         currentPeriod={isCurrent}
+        onOpen={() => openAnalysis('trend', incomeInput, 'income')}
       />
     ),
     income_structure: (
@@ -1242,7 +1300,8 @@ export default function ReportScreen() {
         slices={incomeSlices}
         palette={palette}
         hidden={privacy}
-        onOpenCategory={(item) => setDetail({ id: item.id, name: item.name, type: 'income' })}
+        onOpenAnalysis={() => openAnalysis('category', incomeInput, 'income')}
+        onOpenCategory={(item) => openAnalysis('category-detail', incomeInput, 'income', item.id, 'income')}
       />
     ),
     more_stats: null,
@@ -1264,6 +1323,7 @@ export default function ReportScreen() {
         comparison={familyComparison}
         palette={palette}
         hidden={privacy}
+        onOpenComparison={comparisonParams ? () => openComparisonAnalysis('balance') : undefined}
       />
     ),
     insights: commonInsightCard,
@@ -1274,6 +1334,7 @@ export default function ReportScreen() {
         palette={palette}
         hidden={privacy}
         currentPeriod={isCurrent}
+        onOpen={() => openAnalysis('balance', familyInput, 'balance')}
       />
     ),
     balance_waterfall: (
@@ -1286,6 +1347,7 @@ export default function ReportScreen() {
         categories={familyByCat}
         palette={palette}
         hidden={privacy}
+        onOpen={() => openAnalysis('balance', familyInput, 'balance')}
       />
     ),
     savings_rate: (
@@ -1294,6 +1356,7 @@ export default function ReportScreen() {
         series={incomeExpense}
         palette={palette}
         currentPeriod={isCurrent}
+        onOpen={() => openAnalysis('balance', familyInput, 'balance')}
       />
     ),
     savings_goals: (
@@ -1366,7 +1429,7 @@ export default function ReportScreen() {
           {block.ids.includes('more_stats') ? (
             <Pressable
               accessibilityRole="button"
-              onPress={() => setMoreStatsOpen(true)}
+              onPress={() => openAnalysis('rhythm', expenseInput, 'expense')}
               style={({ pressed }) => [styles.compactStats, { opacity: pressed ? 0.65 : 1 }]}
             >
               <Text style={{ color: palette.textPrimary }}>{t('report.moreStats')}</Text>
@@ -1645,70 +1708,6 @@ export default function ReportScreen() {
         </View>
       </View>
 
-      {/* 分类流水明细下钻 */}
-      <CategoryDetailSheet
-        key={detail?.id ?? 'closed'}
-        detail={detail}
-        hierarchy={hierarchy}
-        analytics={reportData ?? EMPTY_REPORT_ANALYTICS}
-        range={range}
-        today={todayInFamilyTimeZone}
-        familyTimeZone={familyQ.data?.timezone ?? undefined}
-        dimension={dimension}
-        analyticsInput={analyticsInput}
-        totalExpense={expenseTotal}
-        totalIncome={incomeSlices.reduce((sum, item) => sum + item.amount, 0)}
-        hidden={privacy}
-        onClose={() => setDetail(null)}
-      />
-      <MemberAnalysisSheet
-        visible={memberAnalysisOpen}
-        periodText={periodText}
-        analytics={expenseData ?? null}
-        incomeAnalytics={incomeData ?? null}
-        failed={
-          (!expenseData && (expenseQ.isError || expenseQ.fetchStatus === 'paused')) ||
-          (!incomeData && (incomeQ.isError || incomeQ.fetchStatus === 'paused'))
-        }
-        onRetry={() => {
-          if (!expenseData) void expenseQ.refetch();
-          if (!incomeData) void incomeQ.refetch();
-        }}
-        members={
-          filters.memberIds.length > 0
-            ? ledgerMembers.filter((member) => filters.memberIds.includes(member.id))
-            : ledgerMembers
-        }
-        categories={catsQ.data ?? []}
-        hidden={privacy}
-        onClose={() => setMemberAnalysisOpen(false)}
-      />
-      <FinancialInsightsDetailSheet
-        visible={insightsOpen}
-        income={income}
-        expense={expense}
-        expenseTotal={familyExpenseTotal}
-        projectedExpense={projectedExpense}
-        projectedIncome={projectedIncome}
-        budgetScopeDiffers={budgetScopeDiffers}
-        budgetTotal={budgetQ.data?.budget?.total_amount ?? null}
-        topCategory={familyByCat[0] ?? null}
-        topExpense={familyTopItems[0] ?? null}
-        goals={savingsQ.data ?? []}
-        incomeTarget={incomeTarget}
-        hidden={privacy}
-        onClose={() => setInsightsOpen(false)}
-      />
-      <MoreStatsSheet
-        key={topicSelectionKey}
-        visible={moreStatsOpen}
-        range={range}
-        days={reportData?.days ?? []}
-        dimension={dimension}
-        today={todayInFamilyTimeZone}
-        hidden={privacy}
-        onClose={() => setMoreStatsOpen(false)}
-      />
       <CustomRangeSheet
         visible={customOpen}
         start={customStart}
@@ -2245,7 +2244,7 @@ function FinancialInsightsCard({
   incomeTarget: number;
   palette: ReturnType<typeof usePalette>;
   hidden: boolean;
-  onPress: () => void;
+  onPress: (insights: FinancialInsight[]) => void;
 }) {
   const [nowMs] = useState(() => Date.now());
   const insights = buildFinancialInsights({
@@ -2269,7 +2268,7 @@ function FinancialInsightsCard({
   return (
     <Pressable
       style={[styles.card, styles.insightsCard, { backgroundColor: palette.card }]}
-      onPress={onPress}
+      onPress={() => onPress(insights)}
       accessibilityRole="button"
       accessibilityHint={t('report.insightHint')}
     >
@@ -2421,6 +2420,7 @@ function MonthlyOverviewCard({
   comparison,
   palette,
   hidden,
+  onOpenComparison,
 }: {
   income: number;
   expense: number;
@@ -2432,6 +2432,7 @@ function MonthlyOverviewCard({
   comparison: FamilyComparison | null;
   palette: ReturnType<typeof usePalette>;
   hidden: boolean;
+  onOpenComparison?: () => void;
 }) {
   return (
     <ScopeOverviewCard
@@ -2447,6 +2448,7 @@ function MonthlyOverviewCard({
       comparison={comparison}
       palette={palette}
       hidden={hidden}
+      onOpenComparison={onOpenComparison}
     />
   );
 }
@@ -2463,6 +2465,7 @@ function MonthlyIncomeOverviewCard({
   comparison,
   palette,
   hidden,
+  onOpenComparison,
 }: {
   income: number;
   expense: number;
@@ -2475,6 +2478,7 @@ function MonthlyIncomeOverviewCard({
   comparison: FamilyComparison | null;
   palette: ReturnType<typeof usePalette>;
   hidden: boolean;
+  onOpenComparison?: () => void;
 }) {
   return (
     <ScopeOverviewCard
@@ -2490,6 +2494,7 @@ function MonthlyIncomeOverviewCard({
       comparison={comparison}
       palette={palette}
       hidden={hidden}
+      onOpenComparison={onOpenComparison}
     />
   );
 }
@@ -2506,6 +2511,7 @@ function MonthlyBalanceOverviewCard({
   comparison,
   palette,
   hidden,
+  onOpenComparison,
 }: {
   income: number;
   expense: number;
@@ -2518,6 +2524,7 @@ function MonthlyBalanceOverviewCard({
   comparison: FamilyComparison | null;
   palette: ReturnType<typeof usePalette>;
   hidden: boolean;
+  onOpenComparison?: () => void;
 }) {
   return (
     <ScopeOverviewCard
@@ -2533,6 +2540,7 @@ function MonthlyBalanceOverviewCard({
       comparison={comparison}
       palette={palette}
       hidden={hidden}
+      onOpenComparison={onOpenComparison}
     />
   );
 }
@@ -2550,6 +2558,7 @@ function ScopeOverviewCard({
   comparison,
   palette,
   hidden,
+  onOpenComparison,
 }: {
   scope: ReportScope;
   income: number;
@@ -2563,6 +2572,7 @@ function ScopeOverviewCard({
   comparison: FamilyComparison | null;
   palette: ReturnType<typeof usePalette>;
   hidden: boolean;
+  onOpenComparison?: () => void;
 }) {
   const { width, fontScale } = useWindowDimensions();
   const rateText = rate == null ? '—' : `${Math.round(rate * 100)}%`;
@@ -2704,6 +2714,7 @@ function ScopeOverviewCard({
         }
         value={comparison ? comparisonChangeText(scope, comparison, hidden) : undefined}
         title={t('report.comparisonDetails')}
+        onPress={comparison ? onOpenComparison : undefined}
       >
         <ReportDetailText>{comparison?.label ?? t('report.noComparableData')}</ReportDetailText>
         {comparison?.inProgress ? <ReportDetailText>{t('report.comparisonPartialHint')}</ReportDetailText> : null}
@@ -2800,6 +2811,7 @@ type AmountTrendProps = {
   hidden: boolean;
   currentPeriod: boolean;
   scopeDescription?: string;
+  onOpen?: () => void;
 };
 function AmountTrendCard({
   series,
@@ -2807,6 +2819,7 @@ function AmountTrendCard({
   hidden,
   currentPeriod,
   scopeDescription,
+  onOpen,
   metric,
 }: AmountTrendProps & { metric: 'income' | 'expense' }) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
@@ -2953,6 +2966,7 @@ function AmountTrendCard({
       ) : (
         <Text style={[styles.chartSelection, { color: palette.textSecondary }]}>{t('report.noTrendRecords')}</Text>
       )}
+      {onOpen ? <AnalysisFooter onPress={onOpen} /> : null}
     </View>
   );
 }
@@ -2976,6 +2990,23 @@ function TrendFallback({
   );
 }
 
+function AnalysisFooter({ onPress }: { onPress: () => void }) {
+  const palette = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.analysisFooter,
+        { borderTopColor: palette.separator, opacity: pressed ? 0.65 : 1 },
+      ]}
+    >
+      <Text style={{ color: palette.accent }}>{t('report.viewAnalysis')}</Text>
+      <SymbolView name="chevron.right" tintColor={palette.textSecondary} size={13} />
+    </Pressable>
+  );
+}
+
 function BalanceWaterfallCard({
   normalIncome,
   normalExpense,
@@ -2985,6 +3016,7 @@ function BalanceWaterfallCard({
   categories,
   palette,
   hidden,
+  onOpen,
 }: {
   normalIncome: number;
   normalExpense: number;
@@ -2994,6 +3026,7 @@ function BalanceWaterfallCard({
   categories: CatSlice[];
   palette: ReturnType<typeof usePalette>;
   hidden: boolean;
+  onOpen?: () => void;
 }) {
   const { locale } = useLocalePreference();
   const topCategories = categories.slice(0, 4);
@@ -3060,6 +3093,7 @@ function BalanceWaterfallCard({
           </View>
         ))}
       </View>
+      {onOpen ? <AnalysisFooter onPress={onOpen} /> : null}
     </View>
   );
 }
@@ -3068,10 +3102,12 @@ function SavingsRateTrendCard({
   series,
   palette,
   currentPeriod,
+  onOpen,
 }: {
   series: { label: string; income: number; expense: number }[];
   palette: ReturnType<typeof usePalette>;
   currentPeriod: boolean;
+  onOpen?: () => void;
 }) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const rates = series.map((item) => ({
@@ -3186,6 +3222,7 @@ function SavingsRateTrendCard({
           </ThemedText>
         </>
       )}
+      {onOpen ? <AnalysisFooter onPress={onOpen} /> : null}
     </View>
   );
 }
@@ -3317,6 +3354,7 @@ function MonthlyExpenseCategoryCard({
   total,
   palette,
   hidden,
+  onOpenAnalysis,
   onOpenDetail,
   emptyText = t('report.emptyMonthExpense'),
 }: {
@@ -3324,6 +3362,7 @@ function MonthlyExpenseCategoryCard({
   total: number;
   palette: ReturnType<typeof usePalette>;
   hidden: boolean;
+  onOpenAnalysis: () => void;
   onOpenDetail: (detail: CategoryDetail) => void;
   emptyText?: string;
 }) {
@@ -3453,6 +3492,7 @@ function MonthlyExpenseCategoryCard({
           {selected.name} {selectedPercent}% · {maskAmount(formatAmount(selected.amount, '-'), hidden)}
         </ThemedText>
       ) : null}
+      <AnalysisFooter onPress={onOpenAnalysis} />
     </View>
   );
 }
@@ -4387,6 +4427,9 @@ function MemberAnalysisSheet({
   );
 }
 
+// 旧 Sheet 细节组件暂保留为内部回退实现；主报表流程已改由独立分析页承载。
+const _legacyReportSheets = [FinancialInsightsDetailSheet, CategoryDetailSheet, MemberAnalysisSheet];
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
   reportSkeleton: { gap: Space[4] },
@@ -4471,6 +4514,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: Space[2],
+  },
+  analysisFooter: {
+    minHeight: 44,
+    marginTop: Space[3],
+    paddingTop: Space[2],
+    borderTopWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   scopeNote: { fontSize: 12, lineHeight: 17, marginBottom: Space[1], marginHorizontal: Space[1] },
   overviewComparison: { marginTop: Space[3], gap: Space[1] },
