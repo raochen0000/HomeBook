@@ -1,5 +1,5 @@
 /**
- * 家账 HomeBook · 手机号 OTP 短信下发（阿里云函数计算 FC 3.0 · Web 函数）
+ * HomeBook · 手机号 OTP 短信下发（阿里云函数计算 FC 3.0 · Web 函数）
  *
  * 它是 Supabase Auth(GoTrue)的 **Send SMS Hook** 的落地实现。整条链路：
  *   客户端 signInWithOtp({ phone })

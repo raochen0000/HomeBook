@@ -1,5 +1,5 @@
 /**
- * G17 关于家账（PRD §18.3.8 / DESIGN §10.5）。原生 SwiftUI List/Section 实现。
+ * G17 关于 HomeBook（PRD §18.3.8 / DESIGN §10.5）。原生 SwiftUI List/Section 实现。
  * Logo + 版本 + 检查更新；用户协议 / 隐私政策 = 内置页 + 底部 Sheet（右上角 X 关闭，复用 B2 · RN Modal）；
  * 给我们评分 / 分享给朋友 / 版权。评分依赖 expo-store-review（未安装）→ 暂以提示兜底。
  */
@@ -38,7 +38,7 @@ export default function AboutScreen() {
             <VStack spacing={Space[2]}>
               <RNHostView matchContents>
                 <Image
-                  source={require('@/assets/expo.icon/Assets/homebook-Icon-appstore-1024.png')}
+                  source={require('@/assets/images/icon.png')}
                   style={{ width: 84, height: 84, borderRadius: 18 }}
                   contentFit="contain"
                 />

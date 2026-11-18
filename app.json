@@ -9,7 +9,7 @@
     "platforms": ["ios"],
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
+      "icon": "./assets/images/icon.png",
       "bundleIdentifier": "com.raochen.homebook-app",
       "appleTeamId": "K47Q5Y7ANG",
       "usesAppleSignIn": true,
@@ -66,21 +66,21 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "允许「家账」使用相机以扫描邀请二维码加入家庭"
+          "cameraPermission": "允许 HomeBook 使用相机以扫描邀请二维码加入家庭"
         }
       ],
       [
         "expo-media-library",
         {
-          "photosPermission": "允许「家账」访问相册，以选择头像 / 家庭封面或保存邀请二维码",
-          "savePhotosPermission": "允许「家账」将邀请二维码保存到相册",
+          "photosPermission": "允许 HomeBook 访问相册，以选择头像 / 家庭封面或保存邀请二维码",
+          "savePhotosPermission": "允许 HomeBook 将邀请二维码保存到相册",
           "isAccessMediaLocationEnabled": false
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "允许「家账」访问相册，以选择头像 / 家庭封面或保存邀请二维码"
+          "photosPermission": "允许 HomeBook 访问相册，以选择头像 / 家庭封面或保存邀请二维码"
         }
       ],
       [
@@ -100,7 +100,8 @@
         }
       ],
       "./plugins/with-expo-precompiled-modules",
-      "./plugins/with-ios-scene-lifecycle"
+      "./plugins/with-ios-scene-lifecycle",
+      "./plugins/with-ios-app-icon"
     ],
     "experiments": {
       "typedRoutes": true,

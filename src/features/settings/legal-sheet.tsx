@@ -1,7 +1,7 @@
 /**
  * 用户协议 / 隐私政策 内容 Sheet（B2，PRD §3.6 / §18.3.8；DESIGN §9.9「内容型 Sheet」）。
  * 系统 pageSheet（下滑关 + 系统抓手）承载纯阅读内容（不外链）；顶部右上角保留 X 关闭按钮。
- * 登录页与「关于家账」共用本组件（单一信源）。公开网页发布时须与本正文同步，并由运营者完成法律审核。
+ * 登录页与「关于 HomeBook」共用本组件（单一信源）。公开网页发布时须与本正文同步，并由运营者完成法律审核。
  */
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';

@@ -4,7 +4,7 @@
  * 登录成功后随 session 变化切回已登录栈（见 _layout.tsx）。
  *
  * 设计取舍（2026-06-26 与用户确认）：纯品牌头无插画；忘记密码先占位（toast）；
- * 用户协议 / 隐私政策复用 settings/legal-sheet（与「关于家账」同一信源）。
+ * 用户协议 / 隐私政策复用 settings/legal-sheet（与「关于 HomeBook」同一信源）。
  * 走设计令牌、适配 Light/Night。
  *
  * 协议勾选（2026-07-17 改）：默认不勾选，且是硬闸门——未勾选时全部登录入口（邮箱 / Apple）
@@ -260,11 +260,7 @@ export function LoginScreen() {
           <View style={styles.content}>
             {/* 品牌头 */}
             <View style={styles.brand}>
-              <Image
-                source={require('@/assets/expo.icon/Assets/homebook-Icon-appstore-1024.png')}
-                style={styles.logo}
-                contentFit="contain"
-              />
+              <Image source={require('@/assets/images/icon.png')} style={styles.logo} contentFit="contain" />
               <Text style={[styles.logoText, { color: palette.textPrimary }]}>{t('appName')}</Text>
               <Text style={[styles.tagline, { color: palette.textSecondary }]}>{t('auth.tagline1')}</Text>
               <Text style={[styles.tagline, { color: palette.textSecondary }]}>{t('auth.tagline2')}</Text>

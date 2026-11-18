@@ -25,7 +25,7 @@ fi
 count="${#migrations[@]}"
 
 {
-  printf -- '-- 家账 HomeBook · 全量建库脚本（%s 个迁移按序合并）\n' "$count"
+  printf -- '-- HomeBook · 全量建库脚本（%s 个迁移按序合并）\n' "$count"
   printf -- '-- 用法：在自托管实例的 Studio → SQL Editor 整段粘贴执行一次。\n'
   printf -- '-- 全程包在一个事务里，任一步出错整体回滚，便于安全重试。\n'
   printf -- '-- 注意：表无 IF NOT EXISTS，仅供首次建库；重复执行会因对象已存在而报错（属预期）。\n'

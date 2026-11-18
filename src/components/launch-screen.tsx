@@ -11,15 +11,15 @@ export function LaunchScreenOverlay() {
     <View accessibilityViewIsModal style={[styles.root, { backgroundColor: palette.base }]}>
       <View style={[styles.brand, { transform: [{ translateY: -height * 0.095 }] }]}>
         <Image
-          accessibilityLabel="家账图标"
+          accessibilityLabel="HomeBook app icon"
           resizeMode="contain"
           source={require('@/assets/images/splash-icon.png')}
           style={styles.logo}
         />
         <Text accessibilityRole="header" style={[styles.name, { color: palette.textPrimary }]}>
-          家账
+          HomeBook
         </Text>
-        <Text style={[styles.slogan, { color: palette.textSecondary }]}>一家人的账，共同记录</Text>
+        <Text style={[styles.slogan, { color: palette.textSecondary }]}>One home. One shared ledger.</Text>
       </View>
     </View>
   );

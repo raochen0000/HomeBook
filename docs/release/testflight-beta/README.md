@@ -4,7 +4,7 @@
 
 ## 适用范围
 
-- iOS App：HomeBook（App Store Connect 中显示为“家账·家庭记账”）
+- iOS App：HomeBook（App Store Connect 中显示为“HomeBook·家庭记账”）
 - Bundle Identifier：`com.raochen.homebook-app`
 - 构建方式：EAS production profile
 - 分发方式：App Store Connect → TestFlight → 内部测试组 `Team (Expo)`
@@ -65,7 +65,7 @@ pnpm exec eas submit --platform ios
 
 1. 在 iPhone 安装 Apple 的 **TestFlight** App；
 2. 使用收到邀请的 Apple Account 登录；
-3. 接受邀请后，安装“家账·家庭记账”；
+3. 接受邀请后，安装“HomeBook·家庭记账”；
 4. 在 TestFlight 中记录本次测试的 `版本号（构建号）`，例如 `1.0.0 (1)`。
 
 ## 每轮 Beta 真机测试清单
