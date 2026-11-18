@@ -1,7 +1,18 @@
+import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Polyline, Rect } from 'react-native-svg';
 
@@ -13,6 +24,8 @@ import {
   useFamilyMembers,
   useMyFamily,
   useReportAnalytics,
+  useReportExpenseRanking,
+  useReportExpenseRankingSummary,
   type Category,
   type CategoryLayout,
   type ReportAnalytics,
@@ -24,8 +37,9 @@ import { ComparisonChart, TrendChart } from '@/features/report/analysis-charts';
 import { Donut } from '@/features/report/donut';
 import { useReportInsights } from '@/features/report/insights-context';
 import { buildExpensePeriodStats } from '@/features/report/more-stats';
+import { ReportInfoButton } from '@/features/report/presentation';
 import { displayCategoryName, i18n, t, useLocalePreference } from '@/i18n';
-import { categoryColorKey } from '@/lib/category-style';
+import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { buildCategoryHierarchy, categoryDescendantIds } from '@/lib/category-hierarchy';
 import { calendarDateInTimeZone, formatAmount, maskAmount, signForNet } from '@/lib/format';
 import { memberDisplayName } from '@/lib/member-name';
@@ -238,6 +252,115 @@ function categoriesFor(
   return rows.filter((item) => item.amount > 0).sort((a, b) => b.amount - a.amount);
 }
 
+function ExpenseMixSummary({
+  rows,
+  total,
+  hidden,
+  formatShare,
+}: {
+  rows: DisplayCategory[];
+  total: number;
+  hidden: boolean;
+  formatShare: (amount: number) => string;
+}) {
+  const palette = usePalette();
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const title = t('report.expenseMixPeriodTotal');
+  const info = t('report.expenseMixDetailsInfo');
+  const chartRows = rows.slice(0, 5);
+  const remaining = rows.slice(5);
+  if (remaining.length) {
+    chartRows.push({
+      id: '__remaining__',
+      name: t('report.expenseMixRemaining', { count: remaining.length }),
+      color: palette.separator,
+      amount: remaining.reduce((sum, row) => sum + row.amount, 0),
+    });
+  }
+  const selectedIndex = Math.max(
+    0,
+    chartRows.findIndex((row) => row.id === selectedId),
+  );
+  const selected = chartRows[selectedIndex];
+  const topThree = rows.slice(0, 3).reduce((sum, row) => sum + row.amount, 0);
+  return (
+    <SectionCard>
+      <View style={styles.expenseMixHeading}>
+        <Text accessibilityRole="header" style={[styles.cardTitle, { color: palette.textPrimary }]}>
+          {title}
+        </Text>
+        <ReportInfoButton title={title} message={info} open={infoOpen} onOpenChange={setInfoOpen} />
+      </View>
+      {Platform.OS !== 'ios' && infoOpen ? (
+        <Text style={[styles.caption, { color: palette.textSecondary }]}>{info}</Text>
+      ) : null}
+      <Text selectable style={[styles.heroAmount, { color: palette.textPrimary }]}>
+        {currency(total, '', hidden)}
+      </Text>
+      {selected ? (
+        <>
+          <Text style={[styles.caption, { color: palette.textSecondary }]}>
+            {t('report.expenseMixCategoryCount', { count: rows.length })}
+          </Text>
+          <View style={styles.donutRow}>
+            <Donut
+              slices={hidden ? [] : chartRows.map((row) => ({ value: row.amount, color: row.color }))}
+              size={152}
+              strokeWidth={24}
+              segmentGap={2}
+              trackColor={palette.base}
+              accessibilityLabel={t('report.expenseCategory')}
+              accessibilityValue={`${selected.name} · ${formatShare(selected.amount)} · ${currency(selected.amount, '', hidden)}`}
+              selectedSlice={hidden ? undefined : selectedIndex}
+              onSlicePress={hidden ? undefined : (index) => setSelectedId(chartRows[index]?.id ?? null)}
+            >
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                style={[styles.expenseMixDonutValue, { color: palette.textPrimary }]}
+              >
+                {formatShare(selected.amount)}
+              </Text>
+            </Donut>
+            <View
+              style={[styles.expenseMixFocus, { borderStartColor: palette.separator }]}
+              accessibilityLiveRegion="polite"
+            >
+              <Text style={[styles.caption, { color: palette.textSecondary }]}>
+                {t(selectedIndex === 0 ? 'report.expenseMixLargest' : 'report.expenseMixSelected')}
+              </Text>
+              <View style={styles.expenseMixFocusName}>
+                <View style={[styles.colorDot, { backgroundColor: selected.color }]} />
+                <Text style={[styles.cardTitle, styles.flex, { color: palette.textPrimary }]}>{selected.name}</Text>
+              </View>
+              <Text style={[styles.expenseMixFocusAmount, { color: palette.memberExpense }]}>
+                {currency(selected.amount, '', hidden)}
+              </Text>
+              {rows.length >= 3 ? (
+                <Text
+                  style={[
+                    styles.expenseMixConcentration,
+                    styles.caption,
+                    { color: palette.textSecondary, borderTopColor: palette.separator },
+                  ]}
+                >
+                  {t('report.expenseMixTopThree', { share: formatShare(topThree) })}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        </>
+      ) : (
+        <View style={styles.chartEmpty}>
+          <SymbolView name="chart.pie" tintColor={palette.textTertiary} size={34} />
+          <Text style={{ color: palette.textSecondary }}>{t('report.emptyTopicExpense')}</Text>
+        </View>
+      )}
+    </SectionCard>
+  );
+}
+
 function CategoryAnalysis({
   analytics,
   categories,
@@ -260,61 +383,72 @@ function CategoryAnalysis({
   );
   const total = rows.reduce((sum, item) => sum + item.amount, 0);
   const selected = rows.find((row) => row.id === selectedId) ?? null;
-  const title = scope === 'income' ? t('report.incomeStructure') : t('report.expenseMix');
+  const shareFormatter = new Intl.NumberFormat(i18n.language, {
+    style: 'percent',
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+  const formatShare = (amount: number) => {
+    if (hidden) return '****';
+    const ratio = total > 0 ? amount / total : 0;
+    return ratio > 0 && ratio < 0.001 ? `<${shareFormatter.format(0.001)}` : shareFormatter.format(ratio);
+  };
 
   return (
     <>
-      <SectionCard>
-        <View style={styles.categorySummaryHeader}>
-          <Text selectable style={[styles.heroAmount, { color: palette.textPrimary }]}>
-            {currency(total, '', hidden)}
-          </Text>
-          <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.ordinaryFlowScope')}</Text>
-        </View>
-        {rows.length === 0 ? (
-          <View style={styles.chartEmpty}>
-            <SymbolView name="chart.pie" tintColor={palette.textTertiary} size={34} />
-            <Text style={{ color: palette.textSecondary }}>
-              {scope === 'income' ? t('report.emptyTopicIncome') : t('report.emptyTopicExpense')}
+      {scope === 'expense' ? (
+        <ExpenseMixSummary rows={rows} total={total} hidden={hidden} formatShare={formatShare} />
+      ) : (
+        <SectionCard>
+          <View style={styles.categorySummaryHeader}>
+            <Text selectable style={[styles.heroAmount, { color: palette.textPrimary }]}>
+              {currency(total, '', hidden)}
             </Text>
+            <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.ordinaryFlowScope')}</Text>
           </View>
-        ) : (
-          <View style={styles.donutRow}>
-            <Donut
-              slices={rows.map((row) => ({ value: row.amount, color: row.color }))}
-              size={152}
-              strokeWidth={24}
-              trackColor={palette.base}
-              accessibilityLabel={title}
-              onSlicePress={(index) => setSelectedId(rows[index]?.id ?? null)}
-            />
-            <View style={styles.donutSummary}>
-              {selected ? (
-                <>
-                  <Text style={[styles.donutSummaryValue, { color: palette.textPrimary }]}>
-                    {Math.round((selected.amount / total) * 100)}%
-                  </Text>
-                  <Text style={[styles.caption, { color: palette.textSecondary }]}>{selected.name}</Text>
-                </>
-              ) : (
-                <Text style={[styles.cardTitle, { color: palette.textSecondary }]}>
-                  {t('report.categoryCount', { count: rows.length })}
-                </Text>
-              )}
+          {rows.length === 0 ? (
+            <View style={styles.chartEmpty}>
+              <SymbolView name="chart.pie" tintColor={palette.textTertiary} size={34} />
+              <Text style={{ color: palette.textSecondary }}>{t('report.emptyTopicIncome')}</Text>
             </View>
-          </View>
-        )}
-      </SectionCard>
+          ) : (
+            <View style={styles.donutRow}>
+              <Donut
+                slices={rows.map((row) => ({ value: row.amount, color: row.color }))}
+                size={152}
+                strokeWidth={24}
+                trackColor={palette.base}
+                accessibilityLabel={t('report.incomeStructure')}
+                onSlicePress={(index) => setSelectedId(rows[index]?.id ?? null)}
+              />
+              <View style={styles.donutSummary}>
+                {selected ? (
+                  <>
+                    <Text style={[styles.donutSummaryValue, { color: palette.textPrimary }]}>
+                      {Math.round((selected.amount / total) * 100)}%
+                    </Text>
+                    <Text style={[styles.caption, { color: palette.textSecondary }]}>{selected.name}</Text>
+                  </>
+                ) : (
+                  <Text style={[styles.cardTitle, { color: palette.textSecondary }]}>
+                    {t('report.categoryCount', { count: rows.length })}
+                  </Text>
+                )}
+              </View>
+            </View>
+          )}
+        </SectionCard>
+      )}
       {rows.length > 0 ? (
         <SectionCard>
-          <View style={styles.cardHeader}>
+          <View style={[styles.cardHeader, scope === 'expense' && styles.expenseMixRankingHeader]}>
             <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('report.categoryRanking')}</Text>
             <Pressable accessibilityRole="button" onPress={() => onOpenDetail()} style={styles.textAction}>
               <Text style={{ color: palette.accent }}>{t('report.viewCategoryDetail')}</Text>
               <SymbolView name="chevron.right" tintColor={palette.accent} size={12} />
             </Pressable>
           </View>
-          {rows.slice(0, 6).map((row) => (
+          {(scope === 'expense' ? rows : rows.slice(0, 6)).map((row) => (
             <Pressable
               key={row.id}
               accessibilityRole="button"
@@ -322,11 +456,14 @@ function CategoryAnalysis({
               style={[styles.categoryRow, { borderBottomColor: palette.separator }]}
             >
               <View style={[styles.colorDot, { backgroundColor: row.color }]} />
-              <Text style={[styles.categoryName, { color: palette.textPrimary }]} numberOfLines={1}>
+              <Text
+                style={[styles.categoryName, { color: palette.textPrimary }]}
+                numberOfLines={scope === 'income' ? 1 : undefined}
+              >
                 {row.name}
               </Text>
               <Text style={[styles.categoryPercent, { color: palette.textSecondary }]}>
-                {Math.round((row.amount / total) * 100)}%
+                {scope === 'expense' ? formatShare(row.amount) : `${Math.round((row.amount / total) * 100)}%`}
               </Text>
               <Text style={[styles.amount, { color: scope === 'income' ? palette.income : palette.expense }]}>
                 {currency(row.amount, scope === 'income' ? '+' : '-', hidden)}
@@ -400,12 +537,16 @@ function ComparisonAnalysis({
 function CategoryChangeAnalysis({
   current,
   previous,
+  ranges,
+  today,
   categories,
   hidden,
   onOpenDetail,
 }: {
   current: ReportAnalytics;
   previous: ReportAnalytics;
+  ranges: ComparisonRanges;
+  today: Date;
   categories: Category[];
   hidden: boolean;
   onOpenDetail: (id: string) => void;
@@ -437,39 +578,108 @@ function CategoryChangeAnalysis({
     );
   }
 
+  const periods = [
+    { key: 'previous', label: t('report.prevPeriod'), amount: previous.summary.expenseNormalAmount },
+    { key: 'current', label: t('report.thisPeriod'), amount: current.summary.expenseNormalAmount },
+  ] as const;
+  const [previousPeriod, currentPeriod] = periods;
+  const maxTotal = Math.max(1, currentPeriod.amount, previousPeriod.amount);
+  const totalDelta = currentPeriod.amount - previousPeriod.amount;
+  const percentFormatter = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1 });
+  const changePercent = (difference: number, base: number) => {
+    const ratio = Math.abs(difference) / base;
+    const percent = ratio < 0.001 ? `<${percentFormatter.format(0.001)}` : percentFormatter.format(ratio);
+    return `${difference > 0 ? '↑' : '↓'} ${percent}`;
+  };
+  const changeColor = (difference: number) =>
+    difference > 0 ? palette.memberExpense : difference < 0 ? palette.memberIncome : palette.textSecondary;
+  const totalChange = hidden
+    ? '****'
+    : totalDelta === 0
+      ? t('report.flat')
+      : `${t(totalDelta > 0 ? 'report.spentMore' : 'report.spentLess', {
+          amount: currency(totalDelta),
+        })} · ${previousPeriod.amount > 0 ? changePercent(totalDelta, previousPeriod.amount) : t('report.noPreviousBase')}`;
+
   return (
     <>
       <SectionCard>
-        <Text style={[styles.heroAmount, { color: palette.expense }]}>
-          {t('report.categoryCount', { count: rows.length })}
+        <Text accessibilityRole="header" style={[styles.cardTitle, { color: palette.textPrimary }]}>
+          {t('report.comparedExpenses')}
         </Text>
-        <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.ordinaryFlowScope')}</Text>
+        <Text style={[styles.amount, { color: hidden ? palette.textSecondary : changeColor(totalDelta) }]}>
+          {totalChange}
+        </Text>
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[styles.changeColumns, { borderBottomColor: palette.separator }]}
+        >
+          {periods.map(({ key, amount }) => (
+            <View key={key} style={styles.changeColumn}>
+              <Text style={[styles.amount, styles.changePeriodText, { color: palette.textPrimary }]}>
+                {currency(amount, '', hidden)}
+              </Text>
+              {!hidden && amount > 0 ? (
+                <View
+                  style={[
+                    styles.changeColumnBar,
+                    { height: (amount / maxTotal) * 112 },
+                    key === 'previous'
+                      ? { borderColor: palette.textSecondary, borderWidth: 2, borderBottomWidth: 0 }
+                      : { backgroundColor: palette.expense },
+                  ]}
+                />
+              ) : null}
+            </View>
+          ))}
+        </View>
+        <View style={styles.changePeriodLabels}>
+          {periods.map(({ key, label, amount }) => {
+            const { start, end } = ranges[key];
+            const date = reportComparisonRangeLabel(start, addDays(end, -1), today, i18n.language);
+            return (
+              <View
+                key={key}
+                style={styles.changeColumn}
+                accessible
+                accessibilityLabel={`${label} ${date} · ${currency(amount, '', hidden)}`}
+              >
+                <Text style={[styles.caption, styles.changePeriodText, { color: palette.textSecondary }]}>
+                  {label} {date}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+        <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.comparedExpenseScope')}</Text>
       </SectionCard>
       <SectionCard>
-        <View style={styles.legendRow}>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendBar, { backgroundColor: palette.textTertiary }]} />
-            <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.prevPeriod')}</Text>
-          </View>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendBar, { backgroundColor: palette.expense }]} />
-            <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.thisPeriod')}</Text>
-          </View>
-        </View>
+        <Text accessibilityRole="header" style={[styles.cardTitle, { color: palette.textPrimary }]}>
+          {t('report.categoryChangesTitle')}
+        </Text>
         {rows.map((row) => {
           const difference = row.currentAmount - row.previousAmount;
-          const pct = row.previousAmount > 0 ? Math.round((difference / row.previousAmount) * 100) : null;
-          const change =
-            pct == null
-              ? row.currentAmount > 0
-                ? t('report.newItem')
-                : t('report.noCurrentMatches')
-              : `${pct > 0 ? '↑' : pct < 0 ? '↓' : '–'} ${Math.abs(pct)}%`;
+          const isNew = row.previousAmount === 0 && row.currentAmount > 0;
+          const change = hidden
+            ? '****'
+            : isNew
+              ? t('report.newItem')
+              : difference === 0
+                ? t('report.flat')
+                : changePercent(difference, row.previousAmount);
+          const delta = hidden || difference === 0 ? '' : currency(difference, signForNet(difference));
+          const changeDetail = !hidden && isNew ? `${delta} · ${t('report.noPreviousBase')}` : delta;
+          const amounts = { previous: row.previousAmount, current: row.currentAmount };
           return (
             <Pressable
               key={row.categoryId}
               accessibilityRole="button"
-              accessibilityLabel={`${row.name} · ${change}`}
+              accessibilityLabel={`${row.name} · ${t('report.summaryComparisonMetric', {
+                metric: t('record.expense'),
+                current: currency(row.currentAmount, '', hidden),
+                previous: currency(row.previousAmount, '', hidden),
+              })} · ${change}${changeDetail ? ` · ${changeDetail}` : ''}`}
               onPress={() => onOpenDetail(row.categoryId)}
               style={({ pressed }) => [
                 styles.changeRow,
@@ -478,40 +688,44 @@ function CategoryChangeAnalysis({
             >
               <View style={styles.changeRowHeader}>
                 <View style={[styles.colorDot, { backgroundColor: row.color }]} />
-                <Text style={[styles.flex, { color: palette.textPrimary }]} numberOfLines={1}>
-                  {row.name}
-                </Text>
-                <Text
-                  style={{
-                    color: difference > 0 ? palette.expense : difference < 0 ? palette.income : palette.textSecondary,
-                  }}
-                >
-                  {change}
-                </Text>
+                <Text style={[styles.flex, styles.changeCategoryName, { color: palette.textPrimary }]}>{row.name}</Text>
+                <View style={styles.categoryChangeText}>
+                  <Text style={[styles.amount, { color: hidden ? palette.textSecondary : changeColor(difference) }]}>
+                    {change}
+                  </Text>
+                  {changeDetail ? (
+                    <Text style={[styles.caption, styles.changeAmountText, { color: palette.textSecondary }]}>
+                      {changeDetail}
+                    </Text>
+                  ) : null}
+                </View>
                 <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={13} />
               </View>
               <View style={styles.changeBars}>
-                <View style={[styles.changeTrack, { backgroundColor: palette.base }]}>
-                  <View
-                    style={[
-                      styles.changeFill,
-                      { backgroundColor: palette.textTertiary, width: `${(row.previousAmount / max) * 100}%` },
-                    ]}
-                  />
-                </View>
-                <View style={[styles.changeTrack, { backgroundColor: palette.base }]}>
-                  <View
-                    style={[
-                      styles.changeFill,
-                      { backgroundColor: row.color, width: `${(row.currentAmount / max) * 100}%` },
-                    ]}
-                  />
-                </View>
+                {periods.map(({ key, label }) => (
+                  <View key={key} style={styles.changeBarRow}>
+                    <Text style={[styles.caption, styles.changeBarLabel, { color: palette.textSecondary }]}>
+                      {label}
+                    </Text>
+                    <View style={[styles.changeTrack, styles.changeBarTrack, { backgroundColor: palette.base }]}>
+                      {!hidden && amounts[key] > 0 ? (
+                        <View
+                          style={[
+                            styles.changeFill,
+                            { width: `${(amounts[key] / max) * 100}%` },
+                            key === 'previous'
+                              ? { borderColor: row.color, borderWidth: 1.5, backgroundColor: palette.card }
+                              : { backgroundColor: row.color },
+                          ]}
+                        />
+                      ) : null}
+                    </View>
+                    <Text style={[styles.caption, styles.changeBarAmount, { color: palette.textPrimary }]}>
+                      {currency(amounts[key], '', hidden)}
+                    </Text>
+                  </View>
+                ))}
               </View>
-              <Text style={[styles.caption, { color: palette.textSecondary }]}>
-                {t('report.prevPeriod')} {currency(row.previousAmount, '-', hidden)} · {t('report.thisPeriod')}{' '}
-                {currency(row.currentAmount, '-', hidden)}
-              </Text>
             </Pressable>
           );
         })}
@@ -520,88 +734,331 @@ function CategoryChangeAnalysis({
   );
 }
 
-function TopExpensesAnalysis({
-  analytics,
-  categories,
-  hidden,
-}: {
-  analytics: ReportAnalytics;
-  categories: Category[];
-  hidden: boolean;
-}) {
+function TopExpensesAnalysis() {
+  useLocalePreference();
+  const params = useLocalSearchParams<'/report/[view]', RouteParams>();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
   const palette = usePalette();
-  const colors = useCategoryColors();
-  const [selected, setSelected] = useState<(typeof analytics.topExpenses)[number] | null>(null);
-  const byId = new Map(categories.map((category) => [category.id, category]));
-  const rows = analytics.topExpenses.map((item) => {
-    const category = byId.get(item.categoryId);
-    const storedName = category?.name ?? '';
-    return {
-      ...item,
-      categoryName: category ? displayCategoryName(category.name, category.is_system) : t('common.uncategorized'),
-      color: colors[categoryColorKey(storedName, 'expense', category?.color_key)],
-    };
+  const familyQ = useMyFamily();
+  const categoriesQ = useAllCategories();
+  const prefsQ = useAccountingPrefs();
+  const hidden = prefsQ.data?.amount_privacy ?? true;
+  const [selected, setSelected] = useState<ReportAnalytics['topExpenses'][number] | null>(null);
+  const input = routeInput(params);
+  const family = familyQ.data;
+  const fullRanking = firstParam(params, 'ranking') === 'all';
+  const groupId = firstParam(params, 'rankingCategory');
+  const overview = !fullRanking && !groupId;
+  const rankingScope =
+    input && input.start < input.end && family
+      ? {
+          start: input.start,
+          end: input.end,
+          memberIds: input.memberIds,
+          categoryIds: input.categoryIds,
+          familyId: family.id,
+        }
+      : null;
+  const summaryQ = useReportExpenseRankingSummary(fullRanking ? null : rankingScope);
+  const summary = summaryQ.data;
+  const group = summary?.groups.find((entry) => entry.categoryId === groupId);
+  const boundary = summary?.top.at(-1);
+  const rankingQ = useReportExpenseRanking(
+    rankingScope && family && (fullRanking || (group && boundary))
+      ? {
+          ...rankingScope,
+          timeZone: family.timezone,
+          ...(group && boundary
+            ? {
+                categoryIds: [group.categoryId],
+                startAfter: { id: boundary.id, occurredAt: boundary.occurredAt, amount: boundary.amount },
+              }
+            : {}),
+        }
+      : null,
+  );
+  const rankedRows = useMemo(() => {
+    const ranked = new Map<string, ReportAnalytics['topExpenses'][number]>();
+    for (const page of rankingQ.data?.pages ?? []) {
+      for (const item of page.rows) {
+        if (!ranked.has(item.id)) ranked.set(item.id, item);
+      }
+    }
+    return [...ranked.values()];
+  }, [rankingQ.data]);
+  const categoriesById = useMemo(
+    () => new Map(categoriesQ.data?.map((category) => [category.id, category])),
+    [categoriesQ.data],
+  );
+  const shortDate = new Intl.DateTimeFormat(i18n.language, {
+    month: 'numeric',
+    day: 'numeric',
+    timeZone: family?.timezone,
   });
-  const max = Math.max(1, ...rows.map((item) => item.amount));
+  const fullDate = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeZone: family?.timezone });
+  const listing = fullRanking || !!group;
+  const rows = overview ? (summary?.top ?? []) : rankedRows;
+  const restCount = summary ? summary.totalCount - summary.top.length : 0;
+  const available = !!categoriesQ.data && (listing ? !!rankingQ.data : !!summary);
 
-  if (rows.length === 0) {
+  const openRanking = (next: { ranking: 'all' } | { rankingCategory: string }) =>
+    router.push({ pathname: '/report/[view]', params: { ...params, ...next } });
+  const openAllRanking = () => openRanking({ ranking: 'all' });
+  const retry = () => {
+    if (!family) void familyQ.refetch();
+    if (!categoriesQ.data) void categoriesQ.refetch();
+    if (rankingScope && !fullRanking && (!summary || summaryQ.isError)) void summaryQ.refetch();
+    if (rankingScope && listing && (!rankingQ.data || rankingQ.isError)) void rankingQ.refetch();
+  };
+  const loadNextPage = () => {
+    if (rankingQ.hasNextPage && rankingQ.fetchStatus === 'idle') {
+      void rankingQ.fetchNextPage({ cancelRefetch: false });
+    }
+  };
+
+  if (!available) {
+    const error =
+      !input ||
+      input.start >= input.end ||
+      (!family && (familyQ.isError || familyQ.fetchStatus === 'paused' || familyQ.isSuccess)) ||
+      (!categoriesQ.data && (categoriesQ.isError || categoriesQ.fetchStatus === 'paused')) ||
+      (!fullRanking && !summary && (summaryQ.isError || summaryQ.fetchStatus === 'paused')) ||
+      (listing && !rankingQ.data && (rankingQ.isError || rankingQ.fetchStatus === 'paused'));
     return (
-      <SectionCard>
-        <Text style={{ color: palette.textSecondary }}>{t('report.emptyTopicExpense')}</Text>
-      </SectionCard>
+      <View style={[styles.flex, { backgroundColor: palette.base }]}>
+        <PageState loading={!error} error={error} onRetry={retry} />
+        {overview && rankingScope && error ? (
+          <Pressable accessibilityRole="button" onPress={openAllRanking} style={styles.loadMore}>
+            <Text style={{ color: palette.accent }}>{t('report.viewFullExpenseRanking')}</Text>
+          </Pressable>
+        ) : null}
+      </View>
     );
   }
 
   return (
     <>
-      <SectionCard>
-        <Text style={[styles.heroAmount, { color: palette.expense }]}>
-          {currency(rows[0]?.amount ?? 0, '-', hidden)}
-        </Text>
-        <Text style={[styles.caption, { color: palette.textSecondary }]}>
-          {rows[0]?.note || rows[0]?.categoryName || t('report.noNote')}
-        </Text>
-      </SectionCard>
-      <SectionCard>
-        <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
-          {t('report.topExpensesN', { count: rows.length })}
-        </Text>
-        {rows.map((item, index) => (
-          <Pressable
-            key={item.id}
-            accessibilityRole="button"
-            accessibilityLabel={`${index + 1}. ${item.note || item.categoryName} · ${currency(item.amount, '-', hidden)}`}
-            onPress={() => setSelected(item)}
-            style={({ pressed }) => [
-              styles.topExpenseRow,
-              { borderBottomColor: palette.separator, opacity: pressed ? 0.68 : 1 },
-            ]}
-          >
-            <Text style={[styles.topRank, { color: palette.textTertiary }]}>{index + 1}</Text>
-            <View style={styles.flex}>
-              <View style={styles.changeRowHeader}>
-                <View style={[styles.colorDot, { backgroundColor: item.color }]} />
-                <Text style={[styles.flex, { color: palette.textPrimary }]} numberOfLines={1}>
-                  {item.note || item.categoryName}
+      <FlatList
+        data={rows}
+        keyExtractor={(item) => item.id}
+        style={{ backgroundColor: palette.base }}
+        contentContainerStyle={[styles.expenseList, { paddingBottom: insets.bottom + Space[3] }]}
+        contentInsetAdjustmentBehavior="never"
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+        onEndReached={listing && !rankingQ.isFetchNextPageError ? loadNextPage : undefined}
+        onEndReachedThreshold={0.4}
+        ListHeaderComponent={
+          <>
+            {summaryQ.isRefetchError || rankingQ.isRefetchError ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={retry}
+                style={[styles.inlineNotice, { backgroundColor: palette.card, marginBottom: Space[3] }]}
+              >
+                <Text style={{ color: palette.textSecondary }}>{t('report.refreshFailedCached')}</Text>
+                <Text style={{ color: palette.accent }}>{t('common.retry')}</Text>
+              </Pressable>
+            ) : null}
+            {overview && summary && rows.length > 0 ? (
+              <ExpenseRankingSummary summary={summary} hidden={hidden} />
+            ) : null}
+            {rows.length > 0 ? (
+              <View style={[styles.expenseListHeader, { backgroundColor: palette.card }]}>
+                <Text accessibilityRole="header" style={[styles.cardTitle, { color: palette.textPrimary }]}>
+                  {overview
+                    ? t('report.expenseRankingHighlights')
+                    : group
+                      ? expenseCategoryName(categoriesById.get(group.categoryId))
+                      : t('report.topExpensesRanking')}
                 </Text>
-                <Text style={[styles.amount, { color: palette.expense }]}>{currency(item.amount, '-', hidden)}</Text>
+                {overview && restCount > 0 ? (
+                  <Pressable accessibilityRole="button" onPress={openAllRanking} style={styles.textAction}>
+                    <Text style={{ color: palette.accent, flexShrink: 1 }}>{t('report.viewFullExpenseRanking')}</Text>
+                    <SymbolView name="chevron.right" tintColor={palette.accent} size={12} />
+                  </Pressable>
+                ) : null}
               </View>
-              <Text style={[styles.caption, { color: palette.textSecondary }]}>
-                {item.categoryName} · {item.occurredAt.slice(0, 10)}
-              </Text>
-              <View style={[styles.changeTrack, { backgroundColor: palette.base }]}>
-                <View
-                  style={[styles.changeFill, { backgroundColor: item.color, width: `${(item.amount / max) * 100}%` }]}
-                />
+            ) : null}
+          </>
+        }
+        ListEmptyComponent={
+          <SectionCard>
+            <Text style={{ color: palette.textSecondary }}>{t('report.emptyTopicExpense')}</Text>
+          </SectionCard>
+        }
+        renderItem={({ item, index }) => {
+          const category = categoriesById.get(item.categoryId);
+          const categoryName = expenseCategoryName(category);
+          const date = shortDate.format(new Date(item.occurredAt));
+          const amount = currency(item.amount, '-', hidden);
+          const title = item.note?.trim() || categoryName;
+          const detail = title === categoryName ? date : `${categoryName} · ${date}`;
+          return (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={[group ? null : index + 1, title, detail, amount].filter(Boolean).join(' · ')}
+              onPress={() => setSelected(item)}
+              style={({ pressed }) => [
+                styles.topExpenseRow,
+                { backgroundColor: palette.card, borderBottomColor: palette.separator, opacity: pressed ? 0.68 : 1 },
+              ]}
+            >
+              {group ? null : <Text style={[styles.topRank, { color: palette.textSecondary }]}>{index + 1}</Text>}
+              <ExpenseRankingCategoryIcon category={category} />
+              <View style={styles.expenseRankingRowHeader}>
+                <View style={styles.expenseRankingName}>
+                  <Text style={[styles.expenseRankingTitle, { color: palette.textPrimary }]}>{title}</Text>
+                  <Text style={[styles.caption, { color: palette.textSecondary }]}>{detail}</Text>
+                </View>
+                <Text style={[styles.amount, { color: palette.textPrimary }]}>{amount}</Text>
               </View>
+              <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={13} />
+            </Pressable>
+          );
+        }}
+        ListFooterComponent={
+          rows.length > 0 ? (
+            <View style={[styles.expenseListFooter, { backgroundColor: palette.card }]}>
+              {overview && summary && restCount > 0 ? (
+                <>
+                  <View style={[styles.expenseRestHeader, { backgroundColor: palette.base }]}>
+                    <Text accessibilityRole="header" style={[styles.cardTitle, { color: palette.textPrimary }]}>
+                      {t('report.expenseRankingRemainingCount', { count: restCount })}
+                    </Text>
+                  </View>
+                  {summary.groups.map((entry) => {
+                    const category = categoriesById.get(entry.categoryId);
+                    return (
+                      <Pressable
+                        key={entry.categoryId}
+                        accessibilityRole="button"
+                        onPress={() => openRanking({ rankingCategory: entry.categoryId })}
+                        style={({ pressed }) => [
+                          styles.topExpenseRow,
+                          { borderBottomColor: palette.separator, opacity: pressed ? 0.68 : 1 },
+                        ]}
+                      >
+                        <ExpenseRankingCategoryIcon category={category} />
+                        <View style={styles.expenseRankingRowHeader}>
+                          <View style={styles.expenseRankingName}>
+                            <Text style={[styles.expenseRankingTitle, { color: palette.textPrimary }]}>
+                              {expenseCategoryName(category)}
+                            </Text>
+                            <Text style={[styles.caption, { color: palette.textSecondary }]}>
+                              {t('report.countWithUnit', { count: entry.count })}
+                            </Text>
+                          </View>
+                          <Text style={[styles.amount, { color: palette.textPrimary }]}>
+                            {currency(entry.amount, '-', hidden)}
+                          </Text>
+                        </View>
+                        <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={13} />
+                      </Pressable>
+                    );
+                  })}
+                </>
+              ) : null}
+              {listing && rankingQ.hasNextPage ? (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={rankingQ.fetchStatus !== 'idle'}
+                  onPress={loadNextPage}
+                  style={styles.loadMore}
+                >
+                  <Text style={{ color: rankingQ.fetchStatus === 'idle' ? palette.accent : palette.textSecondary }}>
+                    {rankingQ.fetchStatus === 'paused'
+                      ? t('common.connectForMore')
+                      : rankingQ.isFetchingNextPage
+                        ? t('common.loadingMore')
+                        : rankingQ.isFetchNextPageError
+                          ? t('common.retry')
+                          : t('common.loadMore')}
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
-            <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={13} />
-          </Pressable>
-        ))}
-      </SectionCard>
-      <TransactionPeekSheet item={selected} type="expense" hidden={hidden} onClose={() => setSelected(null)} />
+          ) : null
+        }
+      />
+      <TransactionPeekSheet
+        item={selected}
+        type="expense"
+        hidden={hidden}
+        dateLabel={selected ? fullDate.format(new Date(selected.occurredAt)) : undefined}
+        onClose={() => setSelected(null)}
+      />
     </>
   );
+}
+
+function ExpenseRankingSummary({
+  summary: { top, totalCount, totalAmount },
+  hidden,
+}: {
+  summary: { top: ReportAnalytics['topExpenses']; totalCount: number; totalAmount: number };
+  hidden: boolean;
+}) {
+  const palette = usePalette();
+  const topTotal = top.reduce((sum, item) => sum + item.amount, 0);
+  const remainingCount = totalCount - top.length;
+  const share = totalAmount > 0 ? Math.min(1, topTotal / totalAmount) : 0;
+  const formatter = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1 });
+  const shareLabel = share > 0 && share < 0.001 ? `<${formatter.format(0.001)}` : formatter.format(share);
+  return (
+    <View style={[styles.expenseRankingSummary, { backgroundColor: palette.card }]}>
+      <Text accessibilityRole="header" style={[styles.cardTitle, { color: palette.textPrimary }]}>
+        {t('report.expenseRankingDistribution')}
+      </Text>
+      <Text style={[styles.heroAmount, { color: hidden ? palette.textSecondary : palette.accent }]}>
+        {maskAmount(shareLabel, hidden)}
+      </Text>
+      <Text style={[styles.caption, { color: palette.textSecondary }]}>
+        {t('report.expenseRankingShare', { count: top.length })}
+      </Text>
+      <View style={[styles.expenseRankingShareTrack, { backgroundColor: palette.base }]}>
+        {hidden ? null : (
+          <View style={[styles.barFill, { width: `${share * 100}%`, backgroundColor: palette.accent }]} />
+        )}
+      </View>
+      <View style={styles.expenseRankingShareLabels}>
+        <View style={styles.expenseRankingShareLabel}>
+          <View style={[styles.colorDot, { backgroundColor: palette.accent }]} />
+          <Text style={[styles.caption, { color: palette.textPrimary, flexShrink: 1 }]}>
+            {t('report.expenseRankingTopCount', { count: top.length })} · {currency(topTotal, '', hidden)}
+          </Text>
+        </View>
+        {remainingCount > 0 ? (
+          <View style={styles.expenseRankingShareLabel}>
+            <View style={[styles.colorDot, { backgroundColor: palette.textTertiary }]} />
+            <Text style={[styles.caption, { color: palette.textPrimary, flexShrink: 1 }]}>
+              {t('report.expenseRankingRestCount', { count: remainingCount })} ·{' '}
+              {currency(totalAmount - topTotal, '', hidden)}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function ExpenseRankingCategoryIcon({ category }: { category: Category | undefined }) {
+  const colors = useCategoryColors();
+  const color = colors[categoryColorKey(category?.name ?? '', 'expense', category?.color_key)];
+  return (
+    <View style={[styles.expenseRankingIcon, { backgroundColor: `${color}20` }]}>
+      <Image
+        source={`sf:${categorySymbol(category?.icon ?? null, 'expense')}`}
+        tintColor={color}
+        style={{ width: 18, height: 18 }}
+      />
+    </View>
+  );
+}
+
+function expenseCategoryName(category: Category | undefined): string {
+  return category ? displayCategoryName(category.name, category.is_system) : t('common.uncategorized');
 }
 
 type WaterfallItem = { label: string; delta: number; color: string };
@@ -1029,10 +1486,12 @@ function MemberAnalysis({
                 accessibilityLabel={`${row.name} · ${row.preference?.name ?? ''} · ${currency(row.preference?.amount ?? 0, '-', hidden)}`}
               >
                 <UserAvatar avatarUrl={row.avatarUrl} nickname={row.nickname} size={32} />
-                <View style={[styles.colorDot, { backgroundColor: row.preference?.color ?? palette.textTertiary }]} />
-                <Text style={[styles.flex, { color: palette.textPrimary }]} numberOfLines={1}>
-                  {row.preference?.name}
-                </Text>
+                <View style={styles.preferenceCategory}>
+                  <View style={[styles.colorDot, { backgroundColor: row.preference?.color ?? palette.textTertiary }]} />
+                  <Text style={[styles.flex, { color: palette.textPrimary }]} numberOfLines={1}>
+                    {row.preference?.name}
+                  </Text>
+                </View>
                 <Text style={[styles.memberAmount, { color: row.preference?.color ?? palette.expense }]}>
                   {currency(row.preference?.amount ?? 0, '-', hidden)}
                 </Text>
@@ -1565,11 +2024,13 @@ function TransactionPeekSheet({
   item,
   type,
   hidden,
+  dateLabel,
   onClose,
 }: {
   item: { id: string; note: string | null; amount: number; occurredAt: string } | null;
   type: 'income' | 'expense';
   hidden: boolean;
+  dateLabel?: string;
   onClose: () => void;
 }) {
   const palette = usePalette();
@@ -1580,7 +2041,9 @@ function TransactionPeekSheet({
         <View style={[styles.peekSheet, { backgroundColor: palette.sheet }]}>
           <View style={[styles.grabber, { backgroundColor: palette.separator }]} />
           <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{item?.note || t('report.noNote')}</Text>
-          <Text style={[styles.caption, { color: palette.textSecondary }]}>{item?.occurredAt.slice(0, 10)}</Text>
+          <Text style={[styles.caption, { color: palette.textSecondary }]}>
+            {dateLabel ?? item?.occurredAt.slice(0, 10)}
+          </Text>
           <Text style={[styles.heroAmount, { color: type === 'income' ? palette.income : palette.expense }]}>
             {currency(item?.amount ?? 0, type === 'income' ? '+' : '-', hidden)}
           </Text>
@@ -1591,6 +2054,10 @@ function TransactionPeekSheet({
 }
 
 export function ReportAnalysisScreen({ view }: { view: ReportAnalysisView }) {
+  return view === 'top-expenses' ? <TopExpensesAnalysis /> : <ReportTopicAnalysisScreen view={view} />;
+}
+
+function ReportTopicAnalysisScreen({ view }: { view: Exclude<ReportAnalysisView, 'top-expenses'> }) {
   useLocalePreference();
   const insets = useSafeAreaInsets();
   const [viewportHeight, setViewportHeight] = useState(0);
@@ -1665,8 +2132,7 @@ export function ReportAnalysisScreen({ view }: { view: ReportAnalysisView }) {
     view === 'member' ||
     view === 'insights' ||
     view === 'category-detail' ||
-    view === 'category-change' ||
-    view === 'top-expenses';
+    view === 'category-change';
   const needsMembers = view === 'member';
   const needsCategoryChangeData = view === 'category-change';
   const dependencyFailed =
@@ -1783,17 +2249,16 @@ export function ReportAnalysisScreen({ view }: { view: ReportAnalysisView }) {
               onOpenDetail={openCategoryDetail}
             />
           ) : null}
-          {view === 'category-change' && categoryChangeCurrentQ.data && categoryChangePreviousQ.data ? (
+          {view === 'category-change' && comparison && categoryChangeCurrentQ.data && categoryChangePreviousQ.data ? (
             <CategoryChangeAnalysis
               current={categoryChangeCurrentQ.data}
               previous={categoryChangePreviousQ.data}
+              ranges={comparison}
+              today={today}
               categories={categories}
               hidden={hidden}
               onOpenDetail={openCategoryDetail}
             />
-          ) : null}
-          {view === 'top-expenses' ? (
-            <TopExpensesAnalysis analytics={analyticsQ.data} categories={categories} hidden={hidden} />
           ) : null}
           {view === 'balance' ? (
             <BalanceAnalysis
@@ -1871,6 +2336,19 @@ const styles = StyleSheet.create({
   chartLabel: { fontSize: 11, textAlign: 'center' },
   chartSelection: { minHeight: 22, textAlign: 'center', fontSize: 13, lineHeight: 20 },
   categorySummaryHeader: { gap: Space[2] },
+  expenseMixHeading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
+  expenseMixRankingHeader: { flexWrap: 'wrap', rowGap: 0 },
+  expenseMixDonutValue: { maxWidth: 100, fontSize: 27, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  expenseMixFocus: {
+    flex: 1,
+    minWidth: 120,
+    borderStartWidth: StyleSheet.hairlineWidth,
+    paddingStart: Space[4],
+    gap: Space[2],
+  },
+  expenseMixFocusName: { flexDirection: 'row', alignItems: 'center', gap: Space[2] },
+  expenseMixFocusAmount: { fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  expenseMixConcentration: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: Space[1], paddingTop: Space[2] },
   donutRow: {
     flexWrap: 'wrap',
     flexDirection: 'row',
@@ -1892,23 +2370,78 @@ const styles = StyleSheet.create({
   colorDot: { width: 9, height: 9, borderRadius: Radius.full },
   categoryName: { flex: 1, fontSize: 16, lineHeight: 22 },
   categoryPercent: { fontSize: 13, fontVariant: ['tabular-nums'] },
-  legendRow: { flexDirection: 'row', alignItems: 'center', gap: Space[4] },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: Space[1] },
-  legendBar: { width: 12, height: 6, borderRadius: Radius.full },
+  changeColumns: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: Space[4],
+    paddingTop: Space[2],
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  changePeriodLabels: { flexDirection: 'row', gap: Space[4] },
+  changeColumn: { flex: 1, minWidth: 0, alignItems: 'center', gap: Space[1] },
+  changeColumnBar: { width: '66%', maxWidth: 120, borderTopLeftRadius: Radius.sm, borderTopRightRadius: Radius.sm },
+  changePeriodText: { textAlign: 'center' },
   changeRow: { gap: Space[1], paddingVertical: Space[3], borderBottomWidth: StyleSheet.hairlineWidth },
   changeRowHeader: { flexDirection: 'row', alignItems: 'center', gap: Space[2] },
+  changeCategoryName: { fontSize: 16, fontWeight: '600' },
+  categoryChangeText: { flexShrink: 1, maxWidth: '55%', alignItems: 'flex-end' },
+  changeAmountText: { textAlign: 'right', fontVariant: ['tabular-nums'] },
   changeBars: { gap: 4 },
+  changeBarRow: { flexDirection: 'row', alignItems: 'center', gap: Space[2] },
+  changeBarLabel: { flexBasis: '24%' },
+  changeBarTrack: { flex: 1 },
+  changeBarAmount: { flexBasis: '34%', textAlign: 'right', fontVariant: ['tabular-nums'] },
   changeTrack: { height: 7, borderRadius: Radius.full, overflow: 'hidden' },
   changeFill: { height: '100%', borderRadius: Radius.full },
+  expenseList: { padding: Space[4] },
+  expenseRankingSummary: { padding: Space[4], gap: Space[2], borderRadius: Radius.lg },
+  expenseRankingShareTrack: { height: 14, borderRadius: Radius.full, overflow: 'hidden', marginTop: Space[2] },
+  expenseRankingShareLabels: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: Space[2] },
+  expenseRankingShareLabel: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: Space[1] },
+  expenseListHeader: {
+    marginTop: Space[3],
+    minHeight: 54,
+    paddingHorizontal: Space[4],
+    paddingVertical: Space[1],
+    borderTopLeftRadius: Radius.lg,
+    borderTopRightRadius: Radius.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    columnGap: Space[2],
+  },
+  expenseListFooter: {
+    paddingBottom: Space[2],
+    borderBottomLeftRadius: Radius.lg,
+    borderBottomRightRadius: Radius.lg,
+  },
+  expenseRestHeader: {
+    marginHorizontal: Space[3],
+    marginVertical: Space[2],
+    padding: Space[2],
+    borderRadius: Radius.sm,
+  },
+  expenseRankingRowHeader: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Space[2] },
+  expenseRankingName: { minWidth: 84, flexBasis: 84, flexGrow: 1 },
+  expenseRankingTitle: { fontSize: 15, lineHeight: 21, fontWeight: '600' },
+  expenseRankingIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: Radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   topExpenseRow: {
-    minHeight: 68,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     gap: Space[2],
+    paddingHorizontal: Space[4],
     paddingVertical: Space[2],
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  topRank: { width: 20, textAlign: 'center', fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  topRank: { minWidth: 20, textAlign: 'center', fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
   waterfallLabels: { flexDirection: 'row', gap: 1 },
   waterfallLabel: { flex: 1, fontSize: 10, textAlign: 'center' },
   waterfallList: { gap: Space[1], marginTop: Space[2] },
@@ -1955,7 +2488,8 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
     textAlign: 'right',
   },
-  preferenceRow: { flexDirection: 'row', alignItems: 'center', gap: Space[2], minHeight: 44 },
+  preferenceRow: { flexDirection: 'row', alignItems: 'center', gap: Space[3], minHeight: 44 },
+  preferenceCategory: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Space[2] },
   calendarGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 3 },
   calendarDay: {
     width: '13.8%',

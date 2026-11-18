@@ -107,13 +107,7 @@ export function ComparisonChart({
   const calloutLeft = Math.max(0, Math.min(width - calloutWidth, center - calloutWidth / 2));
   const metricColor = (metric: Metric) =>
     metric === 'balance' ? (current.balance < 0 ? palette.danger : palette.info) : palette[metric];
-  const change = reportComparisonChange(
-    selected,
-    current[selected],
-    previous[selected],
-    current.hasRecords,
-    previous.hasRecords,
-  );
+  const change = reportComparisonChange(current[selected], previous[selected], current.hasRecords, previous.hasRecords);
   const delta = current[selected] - previous[selected];
   const deltaText = hidden
     ? '****'

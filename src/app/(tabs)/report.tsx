@@ -1197,7 +1197,6 @@ export default function ReportScreen() {
     ),
     top_expenses: (
       <TopExpensesCard
-        header={topicHeader(t('report.topExpenses'))}
         items={topItems}
         palette={palette}
         hidden={privacy}
@@ -2686,11 +2685,11 @@ function ScopeOverviewCard({
 
 function comparisonChangeText(scope: ReportScope, comparison: FamilyComparison, hidden: boolean): string {
   const change = reportComparisonChange(
-    scope,
     comparison.currentValues[scope],
     comparison.previousValues[scope],
     comparison.currentValues.hasRecords,
     comparison.previousValues.hasRecords,
+    { amountOnly: scope === 'balance' },
   );
   if (change.kind === 'no-current') return t('report.noCurrentMatches');
   if (change.kind === 'no-previous') return t('report.noPreviousMatches');

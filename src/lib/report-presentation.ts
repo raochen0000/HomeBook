@@ -1,4 +1,4 @@
-import type { ReportCardId, ReportScope } from './report-cards';
+import type { ReportCardId } from './report-cards';
 
 /** One linear, zero-inclusive scale for every series, including negative balances. Values are cents. */
 export function reportChartScale(values: readonly number[]): { min: number; max: number; ticks: number[] } {
@@ -32,19 +32,19 @@ type Change =
   | { kind: 'no-previous' }
   | { kind: 'no-records' };
 
-/** Empty windows and zero/negative bases must not suggest a meaningful percentage. */
+/** The absolute base keeps the direction meaningful when last period ended in a deficit. */
 export function reportComparisonChange(
-  scope: ReportScope,
   current: number,
   previous: number,
   currentHasRecords: boolean,
   previousHasRecords: boolean,
+  { amountOnly = false }: { amountOnly?: boolean } = {},
 ): Change {
   if (!currentHasRecords && !previousHasRecords) return { kind: 'no-records' };
   if (!currentHasRecords) return { kind: 'no-current' };
   if (!previousHasRecords) return { kind: 'no-previous' };
-  if (scope === 'balance' || previous <= 0) return { kind: 'amount', value: current - previous };
-  return { kind: 'percent', value: ((current - previous) / previous) * 100 };
+  if (amountOnly || previous === 0) return { kind: 'amount', value: current - previous };
+  return { kind: 'percent', value: ((current - previous) / Math.abs(previous)) * 100 };
 }
 
 export type ReportDisplayBlock = { kind: 'card'; id: ReportCardId } | { kind: 'empty'; ids: ReportCardId[] };

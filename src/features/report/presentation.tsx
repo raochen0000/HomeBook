@@ -1,8 +1,16 @@
-import { BottomSheet, Group, Host, RNHostView } from '@expo/ui/swift-ui';
-import { presentationBackground, presentationDetents, presentationDragIndicator } from '@expo/ui/swift-ui/modifiers';
+import { BottomSheet, Group, Host, Popover, RNHostView, Spacer, Text as NativeText } from '@expo/ui/swift-ui';
+import {
+  fixedSize,
+  frame,
+  padding,
+  presentationBackground,
+  presentationDetents,
+  presentationDragIndicator,
+} from '@expo/ui/swift-ui/modifiers';
 import { SymbolView } from 'expo-symbols';
 import { useState, type ReactNode } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,6 +28,8 @@ import { UserAvatar } from '@/components/user-avatar';
 import { Radius, Space, usePalette, useSheetPalette } from '@/constants/design';
 import { useAvatarFiles } from '@/features/home/use-avatar-files';
 import { t } from '@/i18n';
+
+const INFO_BUTTON_SIZE = 44;
 
 /** Preview cards have one navigation target; chart selection belongs on the analysis page. */
 export function ReportPreviewCard({
@@ -223,6 +233,59 @@ export function ReportCardHeader({ title, details }: { title: string; details?: 
   );
 }
 
+export function ReportInfoButton({
+  title,
+  message,
+  open,
+  onOpenChange,
+}: {
+  title: string;
+  message: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const palette = usePalette();
+  const label = t('report.chartInfo', { title });
+  return (
+    <View style={styles.info}>
+      {Platform.OS === 'ios' ? (
+        // Anchor the native popover to the button's bounds. The title row lays out the visible icon.
+        <Host style={StyleSheet.absoluteFill} ignoreSafeArea="all" pointerEvents="none">
+          <Popover isPresented={open} onIsPresentedChange={onOpenChange}>
+            <Popover.Trigger>
+              <Spacer modifiers={[frame({ width: INFO_BUTTON_SIZE, height: INFO_BUTTON_SIZE })]} />
+            </Popover.Trigger>
+            <Popover.Content>
+              <NativeText
+                modifiers={[
+                  fixedSize({ horizontal: false, vertical: true }),
+                  padding({ all: Space[4] }),
+                  frame({ maxWidth: 280, alignment: 'leading' }),
+                ]}
+              >
+                {message}
+              </NativeText>
+            </Popover.Content>
+          </Popover>
+        </Host>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ expanded: open }}
+        onPress={() => onOpenChange(!open)}
+        style={styles.info}
+      >
+        <SymbolView
+          name={{ ios: 'info.circle', android: 'info', web: 'info' }}
+          size={17}
+          tintColor={palette.textSecondary}
+        />
+      </Pressable>
+    </View>
+  );
+}
+
 export function ReportDisclosure({
   label,
   value,
@@ -306,7 +369,7 @@ const styles = StyleSheet.create({
   },
   titleGroup: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
   title: { fontSize: 17, fontWeight: '600', flexShrink: 1 },
-  info: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  info: { width: INFO_BUTTON_SIZE, height: INFO_BUTTON_SIZE, alignItems: 'center', justifyContent: 'center' },
   filterButton: { minWidth: 44, minHeight: 44, paddingHorizontal: 6, justifyContent: 'center', alignItems: 'center' },
   avatarStack: { flexDirection: 'row', alignItems: 'center' },
   filterAvatar: { borderRadius: Radius.full, borderWidth: 2, width: 34, height: 34, overflow: 'hidden' },

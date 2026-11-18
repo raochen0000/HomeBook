@@ -1294,6 +1294,16 @@ export type Database = {
         };
         Returns: Json;
       };
+      get_report_expense_ranking_summary: {
+        Args: {
+          p_category_ids?: string[];
+          p_end: string;
+          p_family_id: string;
+          p_member_ids?: string[];
+          p_start: string;
+        };
+        Returns: Json;
+      };
       get_report_category_detail: {
         Args: {
           p_category_ids: string[];

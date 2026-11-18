@@ -7,12 +7,12 @@
  */
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, G, Line, Path, Pattern, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Space, usePalette } from '@/constants/design';
-import { ReportCardHeader, ReportPreviewCard } from '@/features/report/presentation';
+import { ReportCardHeader, ReportInfoButton, ReportPreviewCard } from '@/features/report/presentation';
 import { Donut } from '@/features/report/donut';
 import { i18n, t } from '@/i18n';
 import { fromI18nLanguage } from '@/i18n/locale';
@@ -611,32 +611,41 @@ export function CategoryMomCard({
 
 // ── 大额支出 Top 5 ────────────────────────────────────────────────────────────
 export function TopExpensesCard({
-  header,
   items,
   palette,
   hidden,
   onOpen,
 }: {
-  header?: ReactNode;
   items: TopItem[];
   palette: Palette;
   hidden?: boolean;
-  onOpen?: () => void;
+  onOpen: () => void;
 }) {
-  if (items.length === 0) {
-    return (
-      <ReportPreviewCard onPress={onOpen} style={[styles.card, { backgroundColor: palette.card }]}>
-        {header ?? <ReportCardHeader title={t('report.topExpenses')} />}
-        <Text style={{ color: palette.textSecondary }}>{t('report.emptyTopicExpense')}</Text>
-      </ReportPreviewCard>
-    );
-  }
-  const max = Math.max(1, ...items.map((i) => i.amount));
+  const [infoOpen, setInfoOpen] = useState(false);
+  const previewItems = items.slice(0, 5);
+  const max = Math.max(1, ...previewItems.map((item) => item.amount));
+  const title = t('report.topExpenses');
+  const hint = t('report.topExpensesPreviewHint');
   return (
-    <ReportPreviewCard onPress={onOpen} style={[styles.card, { backgroundColor: palette.card }]}>
-      {header ?? <ReportCardHeader title={t('report.topExpensesN', { count: items.length })} />}
-      <View style={styles.list}>
-        {items.map((it, i) => (
+    <View style={[styles.card, { backgroundColor: palette.card }]}>
+      <Pressable accessible={false} onPress={onOpen} style={StyleSheet.absoluteFill} />
+      <View pointerEvents="box-none" style={styles.topHeader}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint={t('report.viewDetails')}
+          onPress={onOpen}
+          style={styles.topTitleButton}
+        >
+          <Text style={[styles.topTitle, { color: palette.textPrimary }]}>{title}</Text>
+        </Pressable>
+        <ReportInfoButton title={title} message={hint} open={infoOpen} onOpenChange={setInfoOpen} />
+      </View>
+      {Platform.OS !== 'ios' && infoOpen ? <Text style={{ color: palette.textSecondary }}>{hint}</Text> : null}
+      <ReportPreviewCard onPress={onOpen} style={styles.list}>
+        {previewItems.length === 0 ? (
+          <Text style={{ color: palette.textSecondary }}>{t('report.emptyTopicExpense')}</Text>
+        ) : null}
+        {previewItems.map((it, i) => (
           <View key={it.id} style={styles.topItem}>
             <View style={styles.topRow}>
               <Text style={[styles.rank, { color: palette.textTertiary }]}>{i + 1}</Text>
@@ -660,8 +669,8 @@ export function TopExpensesCard({
             </View>
           </View>
         ))}
-      </View>
-    </ReportPreviewCard>
+      </ReportPreviewCard>
+    </View>
   );
 }
 
@@ -774,6 +783,9 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   // Top N
+  topHeader: { flexDirection: 'row', alignItems: 'center' },
+  topTitleButton: { flexShrink: 1, minHeight: 44, justifyContent: 'center' },
+  topTitle: { fontSize: 17, fontWeight: '600' },
   topItem: { paddingVertical: Space[3], gap: Space[2] },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: Space[3] },
   rank: { width: 16, fontSize: 15, fontWeight: '700', textAlign: 'center', fontVariant: ['tabular-nums'] },

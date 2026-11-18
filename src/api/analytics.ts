@@ -1,5 +1,5 @@
 /** 服务端完整统计：RPC 以当前家庭和家庭账期时区聚合，客户端不再由最近流水累加。 */
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { skipToken, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 import type { Database, Json } from '@/lib/database.types';
 import { supabase } from '@/lib/supabase';
@@ -83,6 +83,15 @@ function asRows<T>(value: Json | undefined, map: (row: Record<string, Json | und
     : [];
 }
 
+function parseReportExpense(row: Record<string, Json | undefined>): ReportAnalytics['topExpenses'][number] | null {
+  const id = asString(row.id);
+  const categoryId = asString(row.categoryId);
+  const occurredAt = asString(row.occurredAt);
+  return id && categoryId && occurredAt
+    ? { id, categoryId, occurredAt, note: asString(row.note), amount: asNumber(row.amount) }
+    : null;
+}
+
 function parseReportAnalytics(value: Json): ReportAnalytics {
   const root = asRecord(value);
   if (!root) return EMPTY_REPORT_ANALYTICS;
@@ -138,14 +147,7 @@ function parseReportAnalytics(value: Json): ReportAnalytics {
       const categoryId = asString(row.categoryId);
       return userId && categoryId ? { userId, categoryId, amount: asNumber(row.amount) } : null;
     }),
-    topExpenses: asRows(root.topExpenses, (row) => {
-      const id = asString(row.id);
-      const categoryId = asString(row.categoryId);
-      const occurredAt = asString(row.occurredAt);
-      return id && categoryId && occurredAt
-        ? { id, categoryId, occurredAt, note: asString(row.note), amount: asNumber(row.amount) }
-        : null;
-    }),
+    topExpenses: asRows(root.topExpenses, parseReportExpense),
     days: asRows(root.days, (row) => {
       const date = asString(row.date);
       return date
@@ -242,6 +244,121 @@ export async function fetchReportAnalytics(
 
 export function useReportAnalytics(input: ReportAnalyticsInput, enabled = true) {
   return useQuery({ queryKey: queryKeys.reportAnalytics(input), queryFn: () => fetchReportAnalytics(input), enabled });
+}
+
+type ExpenseRankingScope = Pick<ReportAnalyticsInput, 'start' | 'end' | 'memberIds' | 'categoryIds'> & {
+  familyId: string;
+};
+type ExpenseRankingInput = ExpenseRankingScope & {
+  timeZone: string;
+  startAfter?: ExpenseRankingCursor;
+};
+type ExpenseRankingCursor = Pick<ReportAnalytics['topExpenses'][number], 'id' | 'amount' | 'occurredAt'>;
+const EXPENSE_RANKING_PAGE_SIZE = 50;
+
+export async function fetchReportExpenseRankingSummary(input: ExpenseRankingScope, signal?: AbortSignal) {
+  const query = supabase.rpc('get_report_expense_ranking_summary', {
+    p_family_id: input.familyId,
+    p_start: input.start,
+    p_end: input.end,
+    p_member_ids: input.memberIds,
+    p_category_ids: input.categoryIds,
+  });
+  const { data, error } = await (signal ? query.abortSignal(signal) : query);
+  if (error) throw error;
+
+  const result = asRecord(data);
+  if (
+    !result ||
+    !Array.isArray(result.top) ||
+    !Array.isArray(result.groups) ||
+    typeof result.totalCount !== 'number' ||
+    typeof result.totalAmount !== 'number'
+  ) {
+    throw new Error('Invalid expense ranking summary');
+  }
+  const top = asRows(result.top, parseReportExpense);
+  const groups = asRows(result.groups, (row) => {
+    const categoryId = asString(row.categoryId);
+    const count = asNumber(row.count);
+    const amount = asNumber(row.amount);
+    return categoryId && count >= 2 && amount > 0 ? { categoryId, count, amount } : null;
+  });
+  const totalCount = asNumber(result.totalCount);
+  const totalAmount = asNumber(result.totalAmount);
+  if (
+    top.length !== Math.min(totalCount, 10) ||
+    top.length !== result.top.length ||
+    groups.length !== result.groups.length ||
+    top.some((item) => item.amount <= 0) ||
+    top.reduce((sum, item) => sum + item.amount, 0) > totalAmount
+  ) {
+    throw new Error('Incomplete expense ranking summary');
+  }
+  return { top, totalCount, totalAmount, groups };
+}
+
+export function useReportExpenseRankingSummary(input: ExpenseRankingScope | null) {
+  return useQuery({
+    queryKey: [...queryKeys.analytics, 'expense-ranking-summary', input] as const,
+    queryFn: input ? ({ signal }) => fetchReportExpenseRankingSummary(input, signal) : skipToken,
+  });
+}
+
+export async function fetchReportExpenseRanking(
+  input: ExpenseRankingInput,
+  cursor: ExpenseRankingCursor | null,
+  signal?: AbortSignal,
+) {
+  // PostgreSQL resolves these local midnights in the ledger's timezone, as in get_report_analytics.
+  let query = supabase
+    .from('transactions')
+    .select('id, category_id, note, amount, occurred_at')
+    .eq('family_id', input.familyId)
+    .eq('is_deleted', false)
+    .eq('type', 'expense')
+    .eq('source', 'normal')
+    .gte('occurred_at', `${input.start} 00:00:00 ${input.timeZone}`)
+    .lt('occurred_at', `${input.end} 00:00:00 ${input.timeZone}`)
+    .order('amount', { ascending: false })
+    .order('occurred_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(EXPENSE_RANKING_PAGE_SIZE + 1);
+
+  if (input.memberIds.length) query = query.in('recorder_user_id', input.memberIds);
+  if (input.categoryIds.length) query = query.in('category_id', input.categoryIds);
+  const after = cursor ?? input.startAfter;
+  if (after) {
+    const { amount, occurredAt, id } = after;
+    query = query.or(
+      `amount.lt.${amount},and(amount.eq.${amount},occurred_at.lt.${occurredAt}),and(amount.eq.${amount},occurred_at.eq.${occurredAt},id.lt.${id})`,
+    );
+  }
+  if (signal) query = query.abortSignal(signal);
+
+  const { data, error } = await query;
+  if (error) throw error;
+  const rows = data.slice(0, EXPENSE_RANKING_PAGE_SIZE).map((row) => ({
+    id: row.id,
+    categoryId: row.category_id,
+    note: row.note,
+    amount: row.amount,
+    occurredAt: row.occurred_at,
+  }));
+  const last = data.length > EXPENSE_RANKING_PAGE_SIZE ? rows.at(-1) : undefined;
+  return { rows, nextCursor: last ? { id: last.id, amount: last.amount, occurredAt: last.occurredAt } : null };
+}
+
+export function useReportExpenseRanking(input: ExpenseRankingInput | null) {
+  return useInfiniteQuery({
+    queryKey: [...queryKeys.analytics, 'expense-ranking', input] as const,
+    queryFn: input
+      ? ({ pageParam, signal }: { pageParam: ExpenseRankingCursor | null; signal: AbortSignal }) =>
+          fetchReportExpenseRanking(input, pageParam, signal)
+      : skipToken,
+    initialPageParam: null,
+    getNextPageParam: (page) => page.nextCursor,
+  });
 }
 
 export type CategoryDetailInput = {

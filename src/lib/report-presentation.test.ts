@@ -53,20 +53,26 @@ describe('reportComparisonRangeLabel', () => {
 
 describe('reportComparisonChange', () => {
   it('uses percentages for ordinary income and expense with a positive previous base', () => {
-    expect(reportComparisonChange('expense', 150, 100, true, true)).toEqual({ kind: 'percent', value: 50 });
-    expect(reportComparisonChange('income', 0, 100, true, true)).toEqual({ kind: 'percent', value: -100 });
+    expect(reportComparisonChange(150, 100, true, true)).toEqual({ kind: 'percent', value: 50 });
+    expect(reportComparisonChange(0, 100, true, true)).toEqual({ kind: 'percent', value: -100 });
   });
 
   it('distinguishes absent records from a recorded zero rather than celebrating an empty window', () => {
-    expect(reportComparisonChange('expense', 0, 100, false, true)).toEqual({ kind: 'no-current' });
-    expect(reportComparisonChange('income', 100, 0, true, false)).toEqual({ kind: 'no-previous' });
-    expect(reportComparisonChange('expense', 0, 0, false, false)).toEqual({ kind: 'no-records' });
+    expect(reportComparisonChange(0, 100, false, true)).toEqual({ kind: 'no-current' });
+    expect(reportComparisonChange(100, 0, true, false)).toEqual({ kind: 'no-previous' });
+    expect(reportComparisonChange(0, 0, false, false)).toEqual({ kind: 'no-records' });
   });
 
-  it('shows an amount delta for a zero base and for balances crossing zero', () => {
-    expect(reportComparisonChange('income', 100, 0, true, true)).toEqual({ kind: 'amount', value: 100 });
-    expect(reportComparisonChange('balance', 100, -200, true, true)).toEqual({ kind: 'amount', value: 300 });
-    expect(reportComparisonChange('balance', -100, 200, true, true)).toEqual({ kind: 'amount', value: -300 });
+  it('measures the direction of balance changes against the absolute previous balance', () => {
+    expect(reportComparisonChange(240679, 445355, true, true)).toMatchObject({ kind: 'percent' });
+    expect(reportComparisonChange(100, -200, true, true)).toEqual({ kind: 'percent', value: 150 });
+    expect(reportComparisonChange(-300, -200, true, true)).toEqual({ kind: 'percent', value: -50 });
+    expect(reportComparisonChange(-100, 200, true, true)).toEqual({ kind: 'percent', value: -150 });
+  });
+
+  it('shows an amount delta for a zero base or when requested by the summary card', () => {
+    expect(reportComparisonChange(100, 0, true, true)).toEqual({ kind: 'amount', value: 100 });
+    expect(reportComparisonChange(100, -200, true, true, { amountOnly: true })).toEqual({ kind: 'amount', value: 300 });
   });
 });
 
