@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { HeaderGlassSurface } from '@/components/header-glass-surface';
+import { HeaderGlassButton } from '@/components/header-glass-button';
 import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
 import { UserAvatar } from '@/components/user-avatar';
 import { Radius, Space, usePalette, useSheetPalette } from '@/constants/design';
@@ -123,6 +123,32 @@ export function ReportFilterButton({
   const avatars = useAvatarFiles(visibleMembers.map((member) => ({ id: member.id, avatar_url: member.avatarUrl })));
   const overflow = members.length - visibleMembers.length;
   const showCount = filterCount > members.length;
+  const countBadge = showCount ? (
+    <View
+      pointerEvents="none"
+      style={[styles.filterCount, { backgroundColor: palette.ink, borderColor: palette.base }]}
+    >
+      <Text style={[styles.filterCountText, { color: palette.onInk }]} maxFontSizeMultiplier={1.15}>
+        {filterCount > 99 ? '99+' : filterCount}
+      </Text>
+    </View>
+  ) : null;
+
+  if (visibleMembers.length === 0) {
+    return (
+      <HeaderGlassButton
+        icon="line.3.horizontal.decrease"
+        tintColor={filterCount > 0 ? palette.accent : palette.textPrimary}
+        label={description}
+        hint={t('report.filterHint')}
+        disabled={disabled}
+        onPress={onPress}
+      >
+        {countBadge}
+      </HeaderGlassButton>
+    );
+  }
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -133,29 +159,20 @@ export function ReportFilterButton({
       onPress={onPress}
       style={({ pressed }) => [styles.filterButton, { opacity: disabled || pressed ? 0.55 : 1 }]}
     >
-      <HeaderGlassSurface />
       <View
         pointerEvents="none"
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         style={styles.avatarStack}
       >
-        {visibleMembers.length > 0 ? (
-          visibleMembers.map((member, index) => (
-            <View
-              key={member.id}
-              style={[styles.filterAvatar, { marginLeft: index === 0 ? 0 : -14, borderColor: palette.base }]}
-            >
-              <UserAvatar avatarUrl={avatars.get(member.id) ?? null} nickname={member.nickname} size={30} />
-            </View>
-          ))
-        ) : (
-          <SymbolView
-            name="line.3.horizontal.decrease"
-            size={22}
-            tintColor={filterCount > 0 ? palette.accent : palette.textPrimary}
-          />
-        )}
+        {visibleMembers.map((member, index) => (
+          <View
+            key={member.id}
+            style={[styles.filterAvatar, { marginLeft: index === 0 ? 0 : -14, borderColor: palette.base }]}
+          >
+            <UserAvatar avatarUrl={avatars.get(member.id) ?? null} nickname={member.nickname} size={30} />
+          </View>
+        ))}
         {overflow > 0 ? (
           <View
             style={[
@@ -170,16 +187,7 @@ export function ReportFilterButton({
           </View>
         ) : null}
       </View>
-      {showCount ? (
-        <View
-          pointerEvents="none"
-          style={[styles.filterCount, { backgroundColor: palette.ink, borderColor: palette.base }]}
-        >
-          <Text style={[styles.filterCountText, { color: palette.onInk }]} maxFontSizeMultiplier={1.15}>
-            {filterCount > 99 ? '99+' : filterCount}
-          </Text>
-        </View>
-      ) : null}
+      {countBadge}
     </Pressable>
   );
 }
@@ -299,13 +307,7 @@ const styles = StyleSheet.create({
   titleGroup: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
   title: { fontSize: 17, fontWeight: '600', flexShrink: 1 },
   info: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  filterButton: {
-    minWidth: 44,
-    minHeight: 44,
-    paddingHorizontal: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
+  filterButton: { minWidth: 44, minHeight: 44, paddingHorizontal: 6, justifyContent: 'center', alignItems: 'center' },
   avatarStack: { flexDirection: 'row', alignItems: 'center' },
   filterAvatar: { borderRadius: Radius.full, borderWidth: 2, width: 34, height: 34, overflow: 'hidden' },
   overflowAvatar: { marginLeft: -14, alignItems: 'center', justifyContent: 'center' },

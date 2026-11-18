@@ -2,11 +2,10 @@
  * 搜索入口（流程 14）：顶栏 🔍 跳转到独立搜索路由。
  */
 import { useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { type StyleProp, type ViewStyle } from 'react-native';
 
-import { HeaderGlassSurface } from '@/components/header-glass-surface';
+import { HeaderGlassButton } from '@/components/header-glass-button';
 import { t } from '@/i18n';
 
 import { usePalette } from '@/constants/design';
@@ -30,18 +29,12 @@ export function HeaderSearchButton({ style }: { style?: StyleProp<ViewStyle> }) 
   const palette = usePalette();
   const { openSearch } = useSearch();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={t('search.placeholder')}
+    <HeaderGlassButton
+      icon="magnifyingglass"
+      tintColor={palette.textPrimary}
+      label={t('search.placeholder')}
       onPress={openSearch}
-      style={[styles.button, style]}
-    >
-      <HeaderGlassSurface />
-      <SymbolView name="magnifyingglass" tintColor={palette.textPrimary} size={22} />
-    </Pressable>
+      style={style}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  button: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-});

@@ -32,7 +32,7 @@ import {
   type SavingsGoal,
   type Transaction,
 } from '@/api';
-import { HeaderGlassSurface } from '@/components/header-glass-surface';
+import { HeaderGlassButton } from '@/components/header-glass-button';
 import { ThemedText } from '@/components/themed-text';
 import { toast } from '@/components/toast';
 import { UserAvatar } from '@/components/user-avatar';
@@ -518,21 +518,19 @@ export default function FamilyScreen() {
             onLayout={onHeaderLayout}
           >
             <ThemedText style={[styles.title, { color: palette.textPrimary }]}>{t('family.title')}</ThemedText>
-            <Pressable
-              style={styles.notificationButton}
+            <HeaderGlassButton
+              icon="bell.fill"
+              tintColor={palette.textPrimary}
               onPress={() => setNotifyOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel={t('family.notifications')}
-              accessibilityHint={unreadCount > 0 ? t('common.unreadCount', { count: unreadCount }) : undefined}
+              label={t('family.notifications')}
+              hint={unreadCount > 0 ? t('common.unreadCount', { count: unreadCount }) : undefined}
             >
-              <HeaderGlassSurface />
-              <SymbolView name="bell.fill" tintColor={palette.textPrimary} size={22} />
               {unreadCount > 0 ? (
                 <View
                   style={[styles.notificationDot, { backgroundColor: palette.danger, borderColor: palette.base }]}
                 />
               ) : null}
-            </Pressable>
+            </HeaderGlassButton>
           </Animated.View>
         </View>
       </View>
@@ -1280,7 +1278,6 @@ const styles = StyleSheet.create({
   },
   quickTitle: { fontSize: 13, lineHeight: 16, fontWeight: '600', marginTop: 2, textAlign: 'center' },
   quickSub: { fontSize: 11, lineHeight: 14 },
-  notificationButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   notificationDot: {
     position: 'absolute',
     top: 7,
