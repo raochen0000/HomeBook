@@ -69,7 +69,7 @@
 - 除非用户明确要求“提交/commit”，不要创建提交；除非用户明确要求“推送/push”，绝不推送远端。
 - 创建提交前依次：检查 `git status` 与 diff 范围、运行与改动相称的验证、用候选提交信息执行 commitlint 校验。commitlint 失败时停止提交，报告失败原因和建议修正。
 - 提交信息遵循 Conventional Commits。格式为 `type(english-scope): 摘要`，例如 `feat(reports): 支持按成员筛选账单` 或 `refactor(report-chart): 简化趋势数据计算`；type 和 scope 使用英文，scope 使用简短的英文模块名。可用 type：`feat`、`fix`、`docs`、`style`、`refactor`、`test`、`perf`、`build`、`ci`、`chore`、`revert`、`deps`。
-- AI 创建提交时，摘要应尽量使用中文；这是 AI 的写作偏好，不作为对人工提交或特殊技术提交的 commitlint 硬性限制。
+- AI 创建提交时，摘要应尽量使用中文；这是 AI 的写作偏好，不作为对人工提交或特殊技术提交的 commitlint 硬性限制，内容尽量简洁明了但是不要太笼统，能让其它开发者能通过提交信息大致了解改动内容。
 - 一次提交只包含同一目的的相关改动；不把格式化、依赖升级、生成文件或他人改动混入无关功能提交。
 
 ## 交付说明
