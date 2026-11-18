@@ -40,7 +40,8 @@ export function HeaderGlassButton({
   return (
     <View style={[styles.wrapper, style]}>
       {Platform.OS === 'ios' && Number(Platform.Version) >= 26 ? (
-        <Host matchContents>
+        // 顶栏已处理安全区。滚动和页面转场时，宿主始终使用 RN 分配的按钮槽位。
+        <Host style={StyleSheet.absoluteFill} ignoreSafeArea="all">
           <Button
             label={label}
             systemImage={icon as ButtonProps['systemImage']}
