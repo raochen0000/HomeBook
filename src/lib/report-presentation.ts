@@ -1,5 +1,17 @@
 import type { ReportCardId, ReportScope } from './report-cards';
 
+/** One linear, zero-inclusive scale for every series, including negative balances. Values are cents. */
+export function reportChartScale(values: readonly number[]): { min: number; max: number; ticks: number[] } {
+  const finite = values.filter(Number.isFinite);
+  const low = Math.min(0, ...finite);
+  const high = Math.max(0, ...finite);
+  const extent = Math.max(1, high - low);
+  const step = Math.max(1, 10 ** (Math.floor(Math.log10(extent)) - 1));
+  const min = Math.floor(low / step) * step;
+  const max = Math.max(min + step, Math.ceil(high / step) * step);
+  return { min, max, ticks: [...new Set([min, min < 0 && max > 0 ? 0 : Math.round((min + max) / 2), max])] };
+}
+
 /** Hermes supports format(), but not every supported iOS runtime has formatRange(). */
 export function reportComparisonRangeLabel(start: Date, endInclusive: Date, today: Date, locale: string): string {
   const formatter = new Intl.DateTimeFormat(locale, {

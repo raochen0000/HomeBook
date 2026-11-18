@@ -1,7 +1,10 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
+
+import { usePalette } from '@/constants/design';
 
 import { ReportAnalysisScreen, type ReportAnalysisView } from '@/features/report/analysis-pages';
-import { t, useLocalePreference } from '@/i18n';
+import { i18n, t, useLocalePreference } from '@/i18n';
 
 function validView(value: string | undefined): value is ReportAnalysisView {
   return (
@@ -33,12 +36,63 @@ function titleFor(view: ReportAnalysisView, scope: string | undefined): string {
 
 export default function ReportAnalysisRoute() {
   useLocalePreference();
-  const { view, scope } = useLocalSearchParams<{ view?: string; scope?: string }>();
+  const palette = usePalette();
+  const { view, scope, period, type, dimension, start } = useLocalSearchParams<{
+    view?: string;
+    scope?: string;
+    period?: string;
+    type?: string;
+    dimension?: string;
+    start?: string;
+  }>();
   const resolvedView = validView(view) ? view : 'insights';
+  const title = titleFor(resolvedView, scope);
+  const bothFlows = ['comparison', 'balance', 'member', 'insights'].includes(resolvedView);
+  const income = resolvedView === 'category-detail' ? type === 'income' : scope === 'income';
+  const scopeLabel = bothFlows ? t('report.analysisScopeAll') : t(income ? 'record.income' : 'record.expense');
+  const year = dimension === 'year' && start && /^\d{4}-\d{2}-\d{2}$/.test(start) ? Number(start.slice(0, 4)) : null;
+  const periodLabel =
+    year != null ? new Intl.DateTimeFormat(i18n.language, { year: 'numeric' }).format(new Date(year, 0, 1)) : period;
+  const subtitle = [periodLabel, scopeLabel].filter(Boolean).join(' · ');
   return (
     <>
-      <Stack.Screen options={{ headerShown: true, title: titleFor(resolvedView, scope) }} />
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          title,
+          headerTitleAlign: 'center',
+          headerTitle: () => (
+            <View
+              accessible
+              accessibilityRole="header"
+              accessibilityLabel={`${title} · ${subtitle}`}
+              style={styles.header}
+            >
+              <Text
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.2}
+                style={[styles.title, { color: palette.textPrimary }]}
+              >
+                {title}
+              </Text>
+              <Text
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.2}
+                style={[styles.subtitle, { color: palette.textSecondary }]}
+              >
+                {subtitle}
+              </Text>
+            </View>
+          ),
+        }}
+      />
       <ReportAnalysisScreen view={resolvedView} />
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  header: { alignItems: 'center', justifyContent: 'center', maxWidth: '100%', flexShrink: 1, gap: 1 },
+  title: { fontSize: 17, lineHeight: 21, fontWeight: '600', textAlign: 'center' },
+  subtitle: { fontSize: 12, lineHeight: 16, textAlign: 'center' },
+});

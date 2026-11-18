@@ -221,10 +221,16 @@ describe('report analysis scope', () => {
     expect(reportBudgetForecast({ ...input, budgetUsed: null })).toEqual({ scopeDiffers: false, projected: null });
   });
 
-  it('does not mix an in-progress period into the average of completed periods', () => {
-    expect(reportTrendAverage([300, 500, 100], true)).toEqual({ average: 400, count: 2 });
-    expect(reportTrendAverage([300, 500, 100], false)).toEqual({ average: 300, count: 3 });
-    expect(reportTrendAverage([100], true)).toEqual({ average: 0, count: 0 });
+  it('includes the current period and excludes zero-amount periods from the live trend average', () => {
+    expect(reportTrendAverage([0, 0, 0, 439679, 1026624, 886079])).toEqual({ average: 784127, count: 3 });
+    expect(reportTrendAverage([300, 500, 100])).toEqual({ average: 300, count: 3 });
+    expect(reportTrendAverage([0, 0, 100])).toEqual({ average: 100, count: 1 });
+  });
+
+  it('handles an empty trend without division by zero and rounds averages to cents', () => {
+    expect(reportTrendAverage([])).toEqual({ average: 0, count: 0 });
+    expect(reportTrendAverage([0, 0, 0])).toEqual({ average: 0, count: 0 });
+    expect(reportTrendAverage([0, 1, 2])).toEqual({ average: 2, count: 2 });
   });
 
   it('keeps expense and income categories independent', () => {

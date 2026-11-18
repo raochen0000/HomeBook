@@ -51,6 +51,9 @@ export const TabBarInset = 120;
 type Palette = {
   /** 收入：绿 */
   income: string;
+  /** 成员收支条及其金额文字：浅色加深以保证无底板文字对比度。 */
+  memberIncome: string;
+  memberExpense: string;
   /** 支出：红 */
   expense: string;
   warning: string;
@@ -110,6 +113,8 @@ type Palette = {
  */
 const light: Palette = {
   income: '#2FA36B',
+  memberIncome: '#176F46',
+  memberExpense: '#B93826',
   expense: '#E2563D',
   warning: '#F5A623',
   danger: '#E2563D',
@@ -139,6 +144,8 @@ const light: Palette = {
 
 const dark: Palette = {
   income: '#46C98A',
+  memberIncome: '#46C98A',
+  memberExpense: '#FF7461',
   expense: '#FF7461',
   warning: '#FFB84D',
   danger: '#FF7461',

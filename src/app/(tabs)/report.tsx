@@ -8,30 +8,8 @@ import { onlineManager, useQueryClient } from '@tanstack/react-query';
  * / 分类环比 / 成员贡献 / 大额 Top N 仅算「支出 + source=normal」；收入结构仅算 source=normal 收入
  * （均排除储蓄类）。
  */
-import {
-  Button as UIButton,
-  DatePicker,
-  Host,
-  Image as UIImage,
-  Picker,
-  Popover,
-  Text as UIText,
-} from '@expo/ui/swift-ui';
-import {
-  accessibilityLabel,
-  buttonStyle,
-  contentShape,
-  datePickerStyle,
-  fixedSize,
-  font,
-  foregroundColor,
-  frame,
-  labelsHidden,
-  padding,
-  pickerStyle,
-  shapes,
-  tag,
-} from '@expo/ui/swift-ui/modifiers';
+import { DatePicker, Host, Picker, Text as UIText } from '@expo/ui/swift-ui';
+import { datePickerStyle, labelsHidden, pickerStyle, tag } from '@expo/ui/swift-ui/modifiers';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image as ExpoImage } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
@@ -88,6 +66,7 @@ import {
 } from '@/features/report/advanced';
 import {
   ReportCardHeader,
+  ReportPreviewCard,
   ReportDetailText,
   ReportDisclosure,
   ReportEmptyGroup,
@@ -126,7 +105,6 @@ import {
   reportDayFlows,
   reportPeriodCashFlow,
   reportTopicData,
-  reportTrendAverage,
   shiftAnchor,
   type Dimension,
 } from '@/lib/report';
@@ -1053,7 +1031,7 @@ export default function ReportScreen() {
     activeFilters > 0
       ? t('report.filterSelectionA11y', { count: activeFilters, filters: filterDescriptionParts.join('；') })
       : t('report.filterInactiveA11y');
-  const topicHeader = (title: string, details?: ReactNode) => <ReportCardHeader title={title} details={details} />;
+  const topicHeader = (title: string) => <ReportCardHeader title={title} />;
   const comparisonPending = fetchPartialComparison && (!currentComparisonQ.data || !previousComparisonQ.data);
   const comparisonFailed =
     fetchPartialComparison &&
@@ -1164,7 +1142,6 @@ export default function ReportScreen() {
     insights: commonInsightCard,
     expense_trend: (
       <MonthlyExpenseTrendCard
-        scopeDescription={topicScopeText}
         key={topicSelectionKey}
         series={topicIncomeExpense}
         palette={palette}
@@ -1197,14 +1174,7 @@ export default function ReportScreen() {
     ),
     category_mom: (
       <CategoryMomCard
-        header={topicHeader(
-          t('report.categoryMom'),
-          <>
-            <ReportDetailText>{comparisonLabel ?? t('report.noComparableData')}</ReportDetailText>
-            {comparison?.inProgress ? <ReportDetailText>{t('report.comparisonPartialHint')}</ReportDetailText> : null}
-            <ReportDetailText>{topicScopeText}</ReportDetailText>
-          </>,
-        )}
+        header={topicHeader(t('report.categoryMom'))}
         items={momItems.slice(0, 5)}
         palette={palette}
         hidden={privacy}
@@ -1284,7 +1254,6 @@ export default function ReportScreen() {
     insights: commonInsightCard,
     income_trend: (
       <MonthlyIncomeTrendCard
-        scopeDescription={topicScopeText}
         key={topicSelectionKey}
         series={topicIncomeExpense}
         palette={palette}
@@ -1413,6 +1382,7 @@ export default function ReportScreen() {
               label={t('report.previousCategories')}
               value={t('report.categoryCount', { count: momItems.filter((item) => item.prev > 0).length })}
               title={t('report.previousCategories')}
+              onPress={comparisonParams ? openCategoryChangeAnalysis : undefined}
             >
               <ReportDetailText>{comparisonLabel}</ReportDetailText>
               {comparison?.inProgress ? <ReportDetailText>{t('report.comparisonPartialHint')}</ReportDetailText> : null}
@@ -2576,29 +2546,20 @@ function ScopeOverviewCard({
 }) {
   const { width, fontScale } = useWindowDimensions();
   const rateText = rate == null ? '—' : `${Math.round(rate * 100)}%`;
-  const comparisonLines = comparison
-    ? (['income', 'expense', 'balance'] as const).map((key) => {
-        const formatValue = (value: FamilyComparison['currentValues']) =>
-          value.hasRecords
-            ? maskAmount(formatAmount(value[key], key === 'balance' ? signForNet(value[key]) : ''), hidden)
-            : t('report.comparisonNoRecords');
-        return t('report.summaryComparisonMetric', {
-          metric: t(key === 'income' ? 'record.income' : key === 'expense' ? 'record.expense' : 'report.balance'),
-          current: formatValue(comparison.currentValues),
-          previous: formatValue(comparison.previousValues),
-        });
-      })
-    : [];
   if (futurePeriod) {
     return (
-      <View style={[styles.monthlyOverview, { backgroundColor: palette.card }]} accessible>
+      <ReportPreviewCard
+        onPress={futurePeriod ? undefined : onOpenComparison}
+        style={[styles.monthlyOverview, { backgroundColor: palette.card }]}
+        accessible
+      >
         <ThemedText style={[styles.overviewTitle, { color: palette.textPrimary }]}>
           {t('report.familySummary')} · {t('report.futurePeriod')}
         </ThemedText>
         <ThemedText style={[styles.chartSelection, { color: palette.textSecondary }]}>
           {t('report.futureReportHint')}
         </ThemedText>
-      </View>
+      </ReportPreviewCard>
     );
   }
   const metrics =
@@ -2659,7 +2620,17 @@ function ScopeOverviewCard({
   const stacked = width < 375 || fontScale > 1.15 || metrics.some((metric) => metric.value.length > 11);
 
   return (
-    <View style={[styles.monthlyOverview, styles.cardWithFooter, { backgroundColor: palette.card }]}>
+    <ReportPreviewCard
+      onPress={futurePeriod ? undefined : onOpenComparison}
+      accessibilityLabel={`${t('report.overviewA11y', {
+        period: periodText,
+        income: maskAmount(formatAmount(income, '+'), hidden),
+        expense: maskAmount(formatAmount(expense, '-'), hidden),
+        balance: maskAmount(formatAmount(balance, signForNet(balance)), hidden),
+        suffix: currentPeriod ? t('report.overviewInProgress') : '',
+      })}${comparison ? ` · ${comparison.shortLabel} · ${comparisonChangeText(scope, comparison, hidden)}` : ''}`}
+      style={[styles.monthlyOverview, { backgroundColor: palette.card }]}
+    >
       <View style={styles.overviewHeader}>
         <Text accessibilityRole="header" style={[styles.overviewTitle, { color: palette.textPrimary }]}>
           {t('report.familySummary')}
@@ -2668,17 +2639,7 @@ function ScopeOverviewCard({
           {currentPeriod ? t('report.asOf', { date: todayLabel }) : t('dates.settled')}
         </Text>
       </View>
-      <View
-        accessible
-        accessibilityRole="summary"
-        accessibilityLabel={t('report.overviewA11y', {
-          period: periodText,
-          income: maskAmount(formatAmount(income, '+'), hidden),
-          expense: maskAmount(formatAmount(expense, '-'), hidden),
-          balance: maskAmount(formatAmount(balance, signForNet(balance)), hidden),
-          suffix: currentPeriod ? t('report.overviewInProgress') : futurePeriod ? t('report.overviewFuture') : '',
-        })}
-      >
+      <View>
         <View style={[styles.overviewMetrics, stacked && { flexDirection: 'column', gap: Space[3] }]}>
           {metrics.map((metric, index) => (
             <View
@@ -2706,25 +2667,20 @@ function ScopeOverviewCard({
           ))}
         </View>
       </View>
-      <ReportDisclosure
-        label={
-          comparison
+      <View style={[styles.overviewComparison, { borderTopColor: palette.separator }]}>
+        <Text style={[styles.overviewComparisonLabel, { color: palette.textSecondary }]}>
+          {comparison
             ? `${t('report.samePeriodMetric', { metric: t(scope === 'balance' ? 'report.balance' : `record.${scope}`) })} · ${comparison.shortLabel}`
-            : t('report.noComparableData')
-        }
-        value={comparison ? comparisonChangeText(scope, comparison, hidden) : undefined}
-        title={t('report.comparisonDetails')}
-        onPress={comparison ? onOpenComparison : undefined}
-      >
-        <ReportDetailText>{comparison?.label ?? t('report.noComparableData')}</ReportDetailText>
-        {comparison?.inProgress ? <ReportDetailText>{t('report.comparisonPartialHint')}</ReportDetailText> : null}
-        {comparisonLines.map((line) => (
-          <ReportDetailText key={line}>{line}</ReportDetailText>
-        ))}
-        <ReportDetailText>{t('report.familyBaseline')}</ReportDetailText>
-        {scope === 'balance' ? <ReportDetailText>{t('report.balanceRateScopeHint')}</ReportDetailText> : null}
-      </ReportDisclosure>
-    </View>
+            : t('report.noComparableData')}
+        </Text>
+        {comparison ? (
+          <Text style={{ color: palette.textPrimary, fontWeight: '600' }}>
+            {comparisonChangeText(scope, comparison, hidden)}
+          </Text>
+        ) : null}
+        {onOpenComparison ? <SymbolView name="chevron.right" size={13} tintColor={palette.textSecondary} /> : null}
+      </View>
+    </ReportPreviewCard>
   );
 }
 
@@ -2810,7 +2766,6 @@ type AmountTrendProps = {
   palette: ReturnType<typeof usePalette>;
   hidden: boolean;
   currentPeriod: boolean;
-  scopeDescription?: string;
   onOpen?: () => void;
 };
 function AmountTrendCard({
@@ -2818,28 +2773,22 @@ function AmountTrendCard({
   palette,
   hidden,
   currentPeriod,
-  scopeDescription,
   onOpen,
   metric,
 }: AmountTrendProps & { metric: 'income' | 'expense' }) {
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const selectedIndex = series.length - 1;
   const patternId = `trend-${useId().replace(/:/g, '')}`;
-  const selected = selectedIndex == null ? null : series[selectedIndex];
   const { width, fontScale } = useWindowDimensions();
   const [contentWidth, setContentWidth] = useState(Math.max(1, width - 64));
   const axisW = 36 * Math.min(fontScale, 1.5);
   const W = Math.max(contentWidth, axisW + series.length * 44 + 2),
-    H = 172,
+    H = 194,
     bottom = H - 12,
     right = W - 2;
   const max = Math.max(1, ...series.map((item) => item[metric]));
-  const { average, count } = reportTrendAverage(
-    series.map((item) => item[metric]),
-    currentPeriod,
-  );
   const groupW = (right - axisW) / Math.max(1, series.length);
   const barW = Math.min(24, groupW * 0.5);
-  const yOf = (value: number) => bottom - ((bottom - 16) * value) / max;
+  const yOf = (value: number) => bottom - ((bottom - 38) * value) / max;
   const color = palette[metric];
   const title = t(metric === 'income' ? 'report.incomeTrend' : 'report.expenseTrend');
   const valueText = (item: AmountTrendProps['series'][number]) =>
@@ -2849,26 +2798,8 @@ function AmountTrendCard({
     });
   const hasData = series.some((item) => item[metric] > 0);
   return (
-    <View style={[styles.card, { backgroundColor: palette.card }]}>
-      <ReportCardHeader
-        title={title}
-        details={
-          <>
-            {scopeDescription ? <ReportDetailText>{scopeDescription}</ReportDetailText> : null}
-            <ReportDetailText>{t('report.ordinaryFlowScope')}</ReportDetailText>
-            <ReportDetailText>
-              {t(metric === 'income' ? 'report.chartAvgIncome' : 'report.chartAvgExpense', {
-                count,
-                amount: maskAmount(formatAmount(average, ''), hidden),
-              })}
-            </ReportDetailText>
-            {currentPeriod ? <ReportDetailText>{t('report.inProgressTrendHint')}</ReportDetailText> : null}
-            {series.map((item) => (
-              <ReportDetailText key={item.label}>{valueText(item)}</ReportDetailText>
-            ))}
-          </>
-        }
-      />
+    <ReportPreviewCard onPress={onOpen} style={[styles.card, { backgroundColor: palette.card }]}>
+      <ReportCardHeader title={title} />
       {hasData ? (
         <View onLayout={(event) => setContentWidth(event.nativeEvent.layout.width)}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -2903,7 +2834,7 @@ function AmountTrendCard({
                             width={barW}
                             height={h}
                             rx={4}
-                            fill={selectedIndex === index ? palette.accent : color}
+                            fill={selectedIndex === index ? palette.info : color}
                           />
                           {ongoing ? (
                             <Rect x={x} y={bottom - h} width={barW} height={h} rx={4} fill={`url(#${patternId})`} />
@@ -2919,14 +2850,18 @@ function AmountTrendCard({
                           strokeWidth={1.5}
                         />
                       )}
-                      <Rect
-                        x={axisW + groupW * index}
-                        y={0}
-                        width={groupW}
-                        height={H}
-                        fill="transparent"
-                        onPress={() => setSelectedIndex(index)}
-                      />
+                      {selectedIndex === index ? (
+                        <SvgText
+                          x={index === series.length - 1 ? W - 2 : x + barW / 2}
+                          y={Math.max(18, bottom - h - 10)}
+                          fontSize={12}
+                          fontWeight="600"
+                          fill={palette.info}
+                          textAnchor={index === series.length - 1 ? 'end' : 'middle'}
+                        >
+                          {maskAmount(formatAmount(item[metric], ''), hidden)}
+                        </SvgText>
+                      ) : null}
                     </Fragment>
                   );
                 })}
@@ -2938,12 +2873,11 @@ function AmountTrendCard({
                     accessibilityRole="button"
                     accessibilityState={{ selected: selectedIndex === index }}
                     accessibilityLabel={`${valueText(item)}${currentPeriod && index === series.length - 1 ? ` · ${t('dates.inProgress')}` : ''}`}
-                    onPress={() => setSelectedIndex(index)}
                     style={{ flex: 1, minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' }}
                   >
                     <Text
                       style={{
-                        color: currentPeriod && index === series.length - 1 ? palette.info : palette.textSecondary,
+                        color: selectedIndex === index ? palette.info : palette.textSecondary,
                         fontSize: 12,
                       }}
                     >
@@ -2957,17 +2891,11 @@ function AmountTrendCard({
               </View>
             </View>
           </ScrollView>
-          {selected ? (
-            <Text accessibilityLiveRegion="polite" style={[styles.chartSelection, { color: palette.textPrimary }]}>
-              {valueText(selected)}
-            </Text>
-          ) : null}
         </View>
       ) : (
         <Text style={[styles.chartSelection, { color: palette.textSecondary }]}>{t('report.noTrendRecords')}</Text>
       )}
-      {onOpen ? <AnalysisFooter onPress={onOpen} /> : null}
-    </View>
+    </ReportPreviewCard>
   );
 }
 
@@ -2987,23 +2915,6 @@ function TrendFallback({
       <SymbolView name={icon} tintColor={palette.textSecondary} size={32} />
       <Text style={{ color: palette.textSecondary }}>{t('report.trendNeedMore', { count, label })}</Text>
     </View>
-  );
-}
-
-function AnalysisFooter({ onPress }: { onPress: () => void }) {
-  const palette = usePalette();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.analysisFooter,
-        { borderTopColor: palette.separator, opacity: pressed ? 0.65 : 1 },
-      ]}
-    >
-      <Text style={{ color: palette.accent }}>{t('report.viewAnalysis')}</Text>
-      <SymbolView name="chevron.right" tintColor={palette.textSecondary} size={13} />
-    </Pressable>
   );
 }
 
@@ -3059,7 +2970,7 @@ function BalanceWaterfallCard({
   const max = Math.max(1, ...rows.map((row) => row.amount));
 
   return (
-    <View style={[styles.card, { backgroundColor: palette.card }]}>
+    <ReportPreviewCard onPress={onOpen} style={[styles.card, { backgroundColor: palette.card }]}>
       <ThemedText style={[styles.sectionTitle, { color: palette.textPrimary }]}>
         {t('report.familyBreakdown')}
       </ThemedText>
@@ -3093,8 +3004,7 @@ function BalanceWaterfallCard({
           </View>
         ))}
       </View>
-      {onOpen ? <AnalysisFooter onPress={onOpen} /> : null}
-    </View>
+    </ReportPreviewCard>
   );
 }
 
@@ -3135,21 +3045,8 @@ function SavingsRateTrendCard({
   const latest = rates[rates.length - 1]?.rate;
 
   return (
-    <View style={[styles.card, { backgroundColor: palette.card }]}>
-      <ReportCardHeader
-        title={t('report.familyRate')}
-        details={
-          <>
-            <ReportDetailText>{t('report.balanceRateScopeHint')}</ReportDetailText>
-            {currentPeriod ? <ReportDetailText>{t('report.inProgressTrendHint')}</ReportDetailText> : null}
-            {rates.map((item) => (
-              <ReportDetailText key={item.label}>
-                {item.label} · {item.rate == null ? t('report.noIncome') : `${Math.round(item.rate * 100)}%`}
-              </ReportDetailText>
-            ))}
-          </>
-        }
-      />
+    <ReportPreviewCard onPress={onOpen} style={[styles.card, { backgroundColor: palette.card }]}>
+      <ReportCardHeader title={t('report.familyRate')} />
       <View style={styles.cardHeaderRow}>
         <ThemedText style={[styles.chartMeta, { color: palette.textSecondary }]}>
           {latest == null ? t('report.noIncome') : t('report.periodRate', { pct: Math.round(latest * 100) })}
@@ -3222,8 +3119,7 @@ function SavingsRateTrendCard({
           </ThemedText>
         </>
       )}
-      {onOpen ? <AnalysisFooter onPress={onOpen} /> : null}
-    </View>
+    </ReportPreviewCard>
   );
 }
 
@@ -3367,7 +3263,6 @@ function MonthlyExpenseCategoryCard({
   emptyText?: string;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [infoOpen, setInfoOpen] = useState(false);
   const { locale } = useLocalePreference();
   const rows = useMemo(() => {
     void locale;
@@ -3376,7 +3271,8 @@ function MonthlyExpenseCategoryCard({
   const selected = rows.find((row) => row.id === selectedId) ?? null;
   const selectedPercent = selected && total > 0 ? Math.round((selected.amount / total) * 100) : 0;
   return (
-    <View
+    <ReportPreviewCard
+      onPress={onOpenAnalysis}
       style={[styles.card, { backgroundColor: palette.card }]}
       accessibilityLabel={t('report.mixA11y', {
         total: maskAmount(formatAmount(total, ''), hidden),
@@ -3388,40 +3284,6 @@ function MonthlyExpenseCategoryCard({
           <Text accessibilityRole="header" style={[styles.expenseMixTitle, { color: palette.textPrimary }]}>
             {t('report.expenseMix')}
           </Text>
-          {/* 滚动到屏幕边缘时，由外层页面处理安全区，避免 SwiftUI 再次偏移触发器。 */}
-          <Host ignoreSafeArea="all" style={styles.expenseMixInfoHost}>
-            <Popover isPresented={infoOpen} onIsPresentedChange={setInfoOpen} arrowEdge="top">
-              <Popover.Trigger>
-                <UIButton
-                  onPress={() => setInfoOpen(true)}
-                  modifiers={[
-                    buttonStyle('plain'),
-                    accessibilityLabel(t('report.chartInfo', { title: t('report.expenseMix') })),
-                  ]}
-                >
-                  <UIImage
-                    systemName="info.circle"
-                    size={14}
-                    color={palette.textSecondary}
-                    modifiers={[frame({ width: 44, height: 44 }), contentShape(shapes.rectangle())]}
-                  />
-                </UIButton>
-              </Popover.Trigger>
-              <Popover.Content>
-                <UIText
-                  modifiers={[
-                    font({ size: 14 }),
-                    foregroundColor(palette.textPrimary),
-                    padding({ all: Space[4] }),
-                    frame({ width: 260, alignment: 'leading' }),
-                    fixedSize({ horizontal: false, vertical: true }),
-                  ]}
-                >
-                  {t('report.expenseMixInfo')}
-                </UIText>
-              </Popover.Content>
-            </Popover>
-          </Host>
         </View>
         <ThemedText style={[styles.expenseMixTotal, { color: palette.textPrimary }]}>
           {t('report.expenseMixTotal', { amount: maskAmount(formatAmount(total, ''), hidden) })}
@@ -3492,8 +3354,7 @@ function MonthlyExpenseCategoryCard({
           {selected.name} {selectedPercent}% · {maskAmount(formatAmount(selected.amount, '-'), hidden)}
         </ThemedText>
       ) : null}
-      <AnalysisFooter onPress={onOpenAnalysis} />
-    </View>
+    </ReportPreviewCard>
   );
 }
 
@@ -3515,7 +3376,7 @@ function MonthlyMemberCard({
   onOpen: () => void;
 }) {
   return (
-    <View style={[styles.card, styles.cardWithFooter, { backgroundColor: palette.card }]}>
+    <ReportPreviewCard onPress={onOpen} style={[styles.card, { backgroundColor: palette.card }]}>
       {header ?? <ReportCardHeader title={t('report.memberAnalysis')} />}
       {members.length === 0 ? (
         <View style={styles.emptyBox}>
@@ -3551,15 +3412,7 @@ function MonthlyMemberCard({
           ))}
         </View>
       )}
-      <Pressable
-        accessibilityRole="button"
-        onPress={onOpen}
-        style={({ pressed }) => [styles.compactStats, styles.memberFooter, { opacity: pressed ? 0.65 : 1 }]}
-      >
-        <Text style={{ color: palette.accent }}>{t('report.memberAnalysis')}</Text>
-        <SymbolView name="chevron.right" size={13} tintColor={palette.textSecondary} />
-      </Pressable>
-    </View>
+    </ReportPreviewCard>
   );
 }
 
@@ -4503,11 +4356,17 @@ const styles = StyleSheet.create({
     paddingVertical: Space[2],
   },
   reportRetryText: { fontSize: 15, fontWeight: '600' },
+  overviewComparison: {
+    minHeight: 24,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: Space[2],
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  overviewComparisonLabel: { flex: 1, fontSize: 12, lineHeight: 18 },
   content: { paddingHorizontal: Space[4], paddingBottom: TabBarInset, gap: Space[4] },
   card: { borderRadius: Radius.lg, padding: Space[4] },
-  // The footer's own touch area supplies the bottom breathing room; don't add card padding below it.
-  cardWithFooter: { paddingBottom: 0 },
-  memberFooter: { minHeight: 44 },
   compactStats: {
     minHeight: 48,
     flexDirection: 'row',
@@ -4515,23 +4374,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: Space[2],
   },
-  analysisFooter: {
-    minHeight: 44,
-    marginTop: Space[3],
-    paddingTop: Space[2],
-    borderTopWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
   scopeNote: { fontSize: 12, lineHeight: 17, marginBottom: Space[1], marginHorizontal: Space[1] },
-  overviewComparison: { marginTop: Space[3], gap: Space[1] },
   inlineStatus: { minHeight: 68, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Space[3] },
   noMargin: { marginBottom: 0 },
   cardHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Space[3] },
   expenseMixTitleGroup: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
   expenseMixTitle: { fontSize: 17, fontWeight: '600' },
-  expenseMixInfoHost: { width: 44, height: 44 },
   expenseMixTotal: {
     flexShrink: 1,
     textAlign: 'right',
@@ -4603,7 +4451,7 @@ const styles = StyleSheet.create({
     paddingVertical: Space[2],
   },
   filterResetText: { fontSize: 15, fontWeight: '600' },
-  monthlyOverview: { borderRadius: Radius.lg, padding: Space[4], paddingBottom: Space[3], gap: Space[2] },
+  monthlyOverview: { borderRadius: Radius.lg, padding: Space[4], paddingBottom: Space[2], gap: Space[2] },
   overviewHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Space[3] },
   overviewTitle: { fontSize: 16, lineHeight: 22, fontWeight: '700' },
   overviewStatus: {

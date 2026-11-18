@@ -12,7 +12,7 @@ import Svg, { Circle, Defs, G, Line, Path, Pattern, Polyline, Rect, Text as SvgT
 
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Space, usePalette } from '@/constants/design';
-import { ReportCardHeader, ReportDetailText } from '@/features/report/presentation';
+import { ReportCardHeader, ReportPreviewCard } from '@/features/report/presentation';
 import { Donut } from '@/features/report/donut';
 import { i18n, t } from '@/i18n';
 import { fromI18nLanguage } from '@/i18n/locale';
@@ -326,16 +326,8 @@ export function IncomeExpenseCard({
   const ticks = chartTicks(max);
 
   return (
-    <View style={[styles.card, { backgroundColor: palette.card }]}>
-      <ReportCardHeader
-        title={t('report.familyFlowTrend')}
-        details={
-          <>
-            <ReportDetailText>{t('report.familyBaseline')}</ReportDetailText>
-            <ReportDetailText>{t('report.chartHint')}</ReportDetailText>
-          </>
-        }
-      />
+    <ReportPreviewCard onPress={onOpen} style={[styles.card, { backgroundColor: palette.card }]}>
+      <ReportCardHeader title={t('report.familyFlowTrend')} />
       <View style={styles.legendRow}>
         <View style={styles.flex} />
         <LegendDot color={palette.income} label={t('record.income')} palette={palette} />
@@ -513,8 +505,7 @@ export function IncomeExpenseCard({
           </ThemedText>
         </>
       )}
-      {onOpen ? <AnalysisFooter palette={palette} onPress={onOpen} /> : null}
-    </View>
+    </ReportPreviewCard>
   );
 }
 
@@ -542,7 +533,10 @@ export function CategoryMomCard({
   onOpen?: () => void;
 }) {
   return (
-    <View style={[styles.card, { backgroundColor: palette.card }]}>
+    <ReportPreviewCard
+      onPress={failed || loading ? undefined : onOpen}
+      style={[styles.card, { backgroundColor: palette.card }]}
+    >
       {header ?? <ReportCardHeader title={t('report.categoryMom')} />}
       {failed ? (
         <View style={styles.empty}>
@@ -611,8 +605,7 @@ export function CategoryMomCard({
           })}
         </View>
       )}
-      {onOpen ? <AnalysisFooter palette={palette} onPress={onOpen} /> : null}
-    </View>
+    </ReportPreviewCard>
   );
 }
 
@@ -632,16 +625,15 @@ export function TopExpensesCard({
 }) {
   if (items.length === 0) {
     return (
-      <View style={[styles.card, { backgroundColor: palette.card }]}>
+      <ReportPreviewCard onPress={onOpen} style={[styles.card, { backgroundColor: palette.card }]}>
         {header ?? <ReportCardHeader title={t('report.topExpenses')} />}
         <Text style={{ color: palette.textSecondary }}>{t('report.emptyTopicExpense')}</Text>
-        {onOpen ? <AnalysisFooter palette={palette} onPress={onOpen} /> : null}
-      </View>
+      </ReportPreviewCard>
     );
   }
   const max = Math.max(1, ...items.map((i) => i.amount));
   return (
-    <View style={[styles.card, { backgroundColor: palette.card }]}>
+    <ReportPreviewCard onPress={onOpen} style={[styles.card, { backgroundColor: palette.card }]}>
       {header ?? <ReportCardHeader title={t('report.topExpensesN', { count: items.length })} />}
       <View style={styles.list}>
         {items.map((it, i) => (
@@ -669,8 +661,7 @@ export function TopExpensesCard({
           </View>
         ))}
       </View>
-      {onOpen ? <AnalysisFooter palette={palette} onPress={onOpen} /> : null}
-    </View>
+    </ReportPreviewCard>
   );
 }
 
@@ -692,15 +683,15 @@ export function IncomeStructureCard({
 }) {
   if (slices.length === 0) {
     return (
-      <View style={[styles.card, { backgroundColor: palette.card }]}>
+      <ReportPreviewCard onPress={onOpenAnalysis} style={[styles.card, { backgroundColor: palette.card }]}>
         {header ?? <ReportCardHeader title={t('report.incomeStructure')} />}
         <Text style={{ color: palette.textSecondary }}>{t('report.emptyTopicIncome')}</Text>
-      </View>
+      </ReportPreviewCard>
     );
   }
   const total = slices.reduce((s, x) => s + x.amount, 0);
   return (
-    <View style={[styles.card, { backgroundColor: palette.card }]}>
+    <ReportPreviewCard onPress={onOpenAnalysis} style={[styles.card, { backgroundColor: palette.card }]}>
       {header ?? <ReportCardHeader title={t('report.incomeStructure')} />}
       <View style={styles.donutWrap}>
         <Donut slices={slices.map((s) => ({ value: s.amount, color: s.color }))} trackColor={palette.base}>
@@ -735,24 +726,7 @@ export function IncomeStructureCard({
           );
         })}
       </View>
-      {onOpenAnalysis ? <AnalysisFooter palette={palette} onPress={onOpenAnalysis} /> : null}
-    </View>
-  );
-}
-
-function AnalysisFooter({ palette, onPress }: { palette: Palette; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.analysisFooter,
-        { borderTopColor: palette.separator, opacity: pressed ? 0.65 : 1 },
-      ]}
-    >
-      <Text style={{ color: palette.accent }}>{t('report.viewAnalysis')}</Text>
-      <SymbolView name="chevron.right" tintColor={palette.textSecondary} size={13} />
-    </Pressable>
+    </ReportPreviewCard>
   );
 }
 
@@ -767,15 +741,6 @@ const styles = StyleSheet.create({
   itemName: { fontSize: 16, fontWeight: '500' },
   itemAmount: { fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
   pct: { fontSize: 13, fontVariant: ['tabular-nums'], marginLeft: Space[2] },
-  analysisFooter: {
-    minHeight: 44,
-    marginTop: Space[3],
-    paddingTop: Space[2],
-    borderTopWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
   // 仪表
   gaugeWrap: { alignItems: 'center', justifyContent: 'center', minHeight: 160 },
   gaugeCenter: { position: 'absolute', left: Space[2], right: Space[2], top: 74, alignItems: 'center' },

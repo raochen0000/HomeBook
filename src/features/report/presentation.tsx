@@ -2,7 +2,16 @@ import { BottomSheet, Group, Host, RNHostView } from '@expo/ui/swift-ui';
 import { presentationBackground, presentationDetents, presentationDragIndicator } from '@expo/ui/swift-ui/modifiers';
 import { SymbolView } from 'expo-symbols';
 import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewProps,
+  type ViewStyle,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HeaderGlassSurface } from '@/components/header-glass-surface';
@@ -11,6 +20,38 @@ import { UserAvatar } from '@/components/user-avatar';
 import { Radius, Space, usePalette, useSheetPalette } from '@/constants/design';
 import { useAvatarFiles } from '@/features/home/use-avatar-files';
 import { t } from '@/i18n';
+
+/** Preview cards have one navigation target; chart selection belongs on the analysis page. */
+export function ReportPreviewCard({
+  children,
+  style,
+  onPress,
+  ...accessibility
+}: {
+  children: ReactNode;
+  style: StyleProp<ViewStyle>;
+  onPress?: () => void;
+} & Pick<ViewProps, 'accessible' | 'accessibilityLabel'>) {
+  if (!onPress)
+    return (
+      <View {...accessibility} style={style}>
+        {children}
+      </View>
+    );
+  return (
+    <Pressable
+      {...accessibility}
+      accessibilityRole="button"
+      accessibilityHint={t('report.viewDetails')}
+      onPress={onPress}
+      style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}
+    >
+      <View pointerEvents="none" style={style}>
+        {children}
+      </View>
+    </Pressable>
+  );
+}
 
 /** Keep the native host and its content alive throughout the dismissal animation. */
 export function ReportDetailsSheet({

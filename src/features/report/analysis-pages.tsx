@@ -2,7 +2,8 @@ import { SymbolView } from 'expo-symbols';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, G, Line, Polyline, Rect } from 'react-native-svg';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Line, Polyline, Rect } from 'react-native-svg';
 
 import {
   useAccountingPrefs,
@@ -17,15 +18,18 @@ import {
   type ReportAnalytics,
   type ReportAnalyticsInput,
 } from '@/api';
+import { UserAvatar } from '@/components/user-avatar';
 import { Radius, Space, useCategoryColors, usePalette } from '@/constants/design';
+import { ComparisonChart, TrendChart } from '@/features/report/analysis-charts';
 import { Donut } from '@/features/report/donut';
 import { useReportInsights } from '@/features/report/insights-context';
 import { buildExpensePeriodStats } from '@/features/report/more-stats';
-import { displayCategoryName, t, useLocalePreference } from '@/i18n';
+import { displayCategoryName, i18n, t, useLocalePreference } from '@/i18n';
 import { categoryColorKey } from '@/lib/category-style';
 import { buildCategoryHierarchy, categoryDescendantIds } from '@/lib/category-hierarchy';
 import { calendarDateInTimeZone, formatAmount, maskAmount, signForNet } from '@/lib/format';
 import { memberDisplayName } from '@/lib/member-name';
+import { reportComparisonRangeLabel } from '@/lib/report-presentation';
 import {
   balanceRate,
   calendarDayDifference,
@@ -166,98 +170,6 @@ function PageState({ loading, error, onRetry }: { loading: boolean; error: boole
   return null;
 }
 
-function DetailIntro({ period, scope }: { period: string; scope: AnalysisScope }) {
-  const palette = usePalette();
-  const label =
-    scope === 'income' ? t('record.income') : scope === 'balance' ? t('report.balance') : t('record.expense');
-  return (
-    <View style={styles.intro}>
-      <Text style={[styles.introKicker, { color: palette.textSecondary }]}>{period}</Text>
-      <Text style={[styles.introText, { color: palette.textPrimary }]}>{label}</Text>
-    </View>
-  );
-}
-
-function DetailBarChart({
-  series,
-  metric,
-  hidden,
-  currentPeriod,
-}: {
-  series: { label: string; income: number; expense: number }[];
-  metric: 'income' | 'expense';
-  hidden: boolean;
-  currentPeriod: boolean;
-}) {
-  const palette = usePalette();
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const values = series.map((item) => item[metric]);
-  const max = Math.max(1, ...values);
-  const selected = selectedIndex == null ? null : series[selectedIndex];
-  const W = 320;
-  const H = 174;
-  const left = 10;
-  const bottom = H - 32;
-  const groupWidth = (W - left - 8) / Math.max(1, series.length);
-  const barWidth = Math.min(28, groupWidth * 0.54);
-  const color = metric === 'income' ? palette.income : palette.expense;
-  const hasData = values.some((value) => value > 0);
-
-  if (!hasData) {
-    return (
-      <View style={styles.chartEmpty}>
-        <SymbolView name="chart.bar.xaxis" tintColor={palette.textTertiary} size={34} />
-        <Text style={{ color: palette.textSecondary }}>{t('report.noTrendRecords')}</Text>
-      </View>
-    );
-  }
-
-  return (
-    <>
-      <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} accessibilityRole="image">
-        <Line x1={left} y1={bottom} x2={W - 8} y2={bottom} stroke={palette.separator} strokeWidth="1" />
-        {series.map((item, index) => {
-          const value = item[metric];
-          const height = value > 0 ? Math.max(3, ((bottom - 14) * value) / max) : 0;
-          const x = left + groupWidth * index + (groupWidth - barWidth) / 2;
-          const selectedBar = selectedIndex === index;
-          return (
-            <Rect
-              key={item.label}
-              x={x}
-              y={bottom - height}
-              width={barWidth}
-              height={height || 2}
-              rx={5}
-              fill={selectedBar ? palette.accent : color}
-              opacity={currentPeriod && index === series.length - 1 ? 0.7 : 1}
-              onPress={() => setSelectedIndex(index)}
-            />
-          );
-        })}
-      </Svg>
-      <View style={styles.chartLabels}>
-        {series.map((item) => (
-          <Pressable
-            key={item.label}
-            accessibilityRole="button"
-            accessibilityState={{ selected: selectedIndex === series.indexOf(item) }}
-            onPress={() => setSelectedIndex(series.indexOf(item))}
-            style={styles.chartLabelPressable}
-          >
-            <Text style={[styles.chartLabel, { color: palette.textSecondary }]}>{item.label}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <Text style={[styles.chartSelection, { color: palette.textSecondary }]}>
-        {selected
-          ? `${selected.label} · ${currency(selected[metric], metric === 'income' ? '+' : '-', hidden)}`
-          : t('report.tapBarExact')}
-      </Text>
-    </>
-  );
-}
-
 function TrendAnalysis({
   analytics,
   range,
@@ -281,33 +193,23 @@ function TrendAnalysis({
       : incomeExpenseSeries(dimension, range.start, flows);
   }, [analytics.days, dimension, range]);
   const metric = scope === 'income' ? 'income' : 'expense';
-  const total = series.reduce((sum, item) => sum + item[metric], 0);
-  const { average, count } = reportTrendAverage(
-    series.map((item) => item[metric]),
-    currentPeriod,
-  );
+  const { average, count } = reportTrendAverage(series.map((item) => item[metric]));
+  const includesCurrent = currentPeriod && (series.at(-1)?.[metric] ?? 0) > 0;
+  const periodsLabel = t(metric === 'income' ? 'report.activeIncomePeriods' : 'report.activeExpensePeriods', { count });
+  const averageScope = `${periodsLabel}${includesCurrent ? ` · ${t('report.averageIncludesCurrent')}` : ''}`;
 
   return (
     <>
-      <SectionCard>
-        <Text style={[styles.eyebrow, { color: palette.textSecondary }]}>
-          {scope === 'income' ? t('report.incomeTrend') : t('report.expenseTrend')}
-        </Text>
-        <Text style={[styles.heroAmount, { color: metric === 'income' ? palette.income : palette.expense }]}>
-          {currency(total, metric === 'income' ? '+' : '-', hidden)}
-        </Text>
-        <Text style={[styles.caption, { color: palette.textSecondary }]}>
-          {metric === 'income'
-            ? t('report.chartAvgIncome', { count, amount: currency(average, '', hidden) })
-            : t('report.chartAvgExpense', { count, amount: currency(average, '', hidden) })}
-        </Text>
-        {currentPeriod ? (
-          <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.inProgressTrendHint')}</Text>
-        ) : null}
-      </SectionCard>
-      <SectionCard>
-        <DetailBarChart series={series} metric={metric} hidden={hidden} currentPeriod={currentPeriod} />
-      </SectionCard>
+      <TrendChart series={series} metric={metric} hidden={hidden} currentPeriod={currentPeriod} average={average} />
+      <Text
+        style={[styles.caption, { color: palette.textSecondary, textAlign: 'center' }]}
+        accessibilityLabel={`${t(metric === 'income' ? 'report.chartAvgIncome' : 'report.chartAvgExpense', {
+          count,
+          amount: currency(average, '', hidden),
+        })} · ${averageScope} · ${t('report.ordinaryFlowScope')}${currentPeriod ? ` · ${t('report.inProgressTrendHint')}` : ''}`}
+      >
+        {averageScope}
+      </Text>
     </>
   );
 }
@@ -363,14 +265,11 @@ function CategoryAnalysis({
   return (
     <>
       <SectionCard>
-        <View style={styles.cardHeader}>
-          <View>
-            <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{title}</Text>
-            <Text style={[styles.caption, { color: palette.textSecondary }]}>
-              {scope === 'income' ? t('report.ordinaryFlowScope') : t('report.ordinaryFlowScope')}
-            </Text>
-          </View>
-          <Text style={[styles.amount, { color: palette.textPrimary }]}>{currency(total, '', hidden)}</Text>
+        <View style={styles.categorySummaryHeader}>
+          <Text selectable style={[styles.heroAmount, { color: palette.textPrimary }]}>
+            {currency(total, '', hidden)}
+          </Text>
+          <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.ordinaryFlowScope')}</Text>
         </View>
         {rows.length === 0 ? (
           <View style={styles.chartEmpty}>
@@ -390,12 +289,18 @@ function CategoryAnalysis({
               onSlicePress={(index) => setSelectedId(rows[index]?.id ?? null)}
             />
             <View style={styles.donutSummary}>
-              <Text style={[styles.donutSummaryValue, { color: palette.textPrimary }]}>
-                {selected ? `${Math.round((selected.amount / total) * 100)}%` : `${rows.length}`}
-              </Text>
-              <Text style={[styles.caption, { color: palette.textSecondary }]} numberOfLines={2}>
-                {selected ? selected.name : t('report.categoryCount', { count: rows.length })}
-              </Text>
+              {selected ? (
+                <>
+                  <Text style={[styles.donutSummaryValue, { color: palette.textPrimary }]}>
+                    {Math.round((selected.amount / total) * 100)}%
+                  </Text>
+                  <Text style={[styles.caption, { color: palette.textSecondary }]}>{selected.name}</Text>
+                </>
+              ) : (
+                <Text style={[styles.cardTitle, { color: palette.textSecondary }]}>
+                  {t('report.categoryCount', { count: rows.length })}
+                </Text>
+              )}
             </View>
           </View>
         )}
@@ -435,121 +340,6 @@ function CategoryAnalysis({
   );
 }
 
-type ComparisonMetric = 'income' | 'expense' | 'balance';
-type CashFlowComparison = ReturnType<typeof reportPeriodCashFlow>;
-
-function metricTitle(metric: ComparisonMetric): string {
-  if (metric === 'income') return t('record.income');
-  if (metric === 'expense') return t('record.expense');
-  return t('report.balance');
-}
-
-function PeriodComparisonChart({
-  current,
-  previous,
-  selectedMetric,
-  hidden,
-  onSelect,
-}: {
-  current: CashFlowComparison;
-  previous: CashFlowComparison;
-  selectedMetric: ComparisonMetric;
-  hidden: boolean;
-  onSelect: (metric: ComparisonMetric) => void;
-}) {
-  const palette = usePalette();
-  const metrics: { key: ComparisonMetric; color: string }[] = [
-    { key: 'income', color: palette.income },
-    { key: 'expense', color: palette.expense },
-    { key: 'balance', color: current.balance < 0 ? palette.danger : palette.info },
-  ];
-  const max = Math.max(1, ...metrics.flatMap(({ key }) => [Math.abs(current[key]), Math.abs(previous[key])]));
-  const W = 320;
-  const H = 186;
-  const top = 16;
-  const baseline = 92;
-  const bottom = H - 38;
-  const groupWidth = (W - 18) / metrics.length;
-  const barWidth = Math.min(26, groupWidth * 0.28);
-  const heightOf = (value: number) => (Math.abs(value) / max) * (value >= 0 ? baseline - top : bottom - baseline);
-  const selected = metrics.find((item) => item.key === selectedMetric) ?? metrics[0];
-
-  return (
-    <>
-      <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} accessibilityRole="image">
-        <Line x1={8} y1={baseline} x2={W - 8} y2={baseline} stroke={palette.separator} strokeWidth="1" />
-        {metrics.map((metric, index) => {
-          const groupCenter = 10 + groupWidth * index + groupWidth / 2;
-          const currentHeight = heightOf(current[metric.key]);
-          const previousHeight = heightOf(previous[metric.key]);
-          const currentY = current[metric.key] >= 0 ? baseline - currentHeight : baseline;
-          const previousY = previous[metric.key] >= 0 ? baseline - previousHeight : baseline;
-          return (
-            <G key={metric.key}>
-              <Rect
-                x={groupCenter - barWidth - 2}
-                y={previousY}
-                width={barWidth}
-                height={Math.max(2, previousHeight)}
-                rx={4}
-                fill={palette.textTertiary}
-                opacity={0.72}
-              />
-              <Rect
-                x={groupCenter + 2}
-                y={currentY}
-                width={barWidth}
-                height={Math.max(2, currentHeight)}
-                rx={4}
-                fill={metric.color}
-                stroke={selectedMetric === metric.key ? palette.accent : 'transparent'}
-                strokeWidth={selectedMetric === metric.key ? 2 : 0}
-              />
-            </G>
-          );
-        })}
-      </Svg>
-      <View style={styles.comparisonMetricButtons}>
-        {metrics.map((metric) => (
-          <Pressable
-            key={metric.key}
-            accessibilityRole="button"
-            accessibilityState={{ selected: selectedMetric === metric.key }}
-            onPress={() => onSelect(metric.key)}
-            style={({ pressed }) => [
-              styles.comparisonMetricButton,
-              {
-                backgroundColor: selectedMetric === metric.key ? palette.cardPill : 'transparent',
-                opacity: pressed ? 0.68 : 1,
-              },
-            ]}
-          >
-            <View style={[styles.colorDot, { backgroundColor: metric.color }]} />
-            <Text style={[styles.comparisonMetricLabel, { color: palette.textPrimary }]}>
-              {metricTitle(metric.key)}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-      <Text style={[styles.chartSelection, { color: palette.textSecondary }]}>
-        {t('report.summaryComparisonMetric', {
-          metric: metricTitle(selected.key),
-          current: currency(
-            current[selected.key],
-            selected.key === 'balance' ? signForNet(current[selected.key]) : '',
-            hidden,
-          ),
-          previous: currency(
-            previous[selected.key],
-            selected.key === 'balance' ? signForNet(previous[selected.key]) : '',
-            hidden,
-          ),
-        })}
-      </Text>
-    </>
-  );
-}
-
 function ComparisonAnalysis({
   analytics,
   ranges,
@@ -564,11 +354,9 @@ function ComparisonAnalysis({
   hidden: boolean;
 }) {
   const palette = usePalette();
-  const initialMetric: ComparisonMetric = scope === 'balance' ? 'balance' : scope;
-  const [selectedMetric, setSelectedMetric] = useState<ComparisonMetric>(initialMetric);
+  const initialMetric = scope === 'balance' ? 'balance' : scope;
   const current = reportPeriodCashFlow(analytics.days, dateKey(ranges.current.start), dateKey(ranges.current.end));
   const previous = reportPeriodCashFlow(analytics.days, dateKey(ranges.previous.start), dateKey(ranges.previous.end));
-  const selectedValue = current[selectedMetric];
   const rangeLabel = t('report.comparisonRanges', {
     current: `${dateKey(ranges.current.start)}–${dateKey(addDays(ranges.current.end, -1))}`,
     previous: `${dateKey(ranges.previous.start)}–${dateKey(addDays(ranges.previous.end, -1))}`,
@@ -577,61 +365,35 @@ function ComparisonAnalysis({
   });
 
   if (!current.hasRecords && !previous.hasRecords) {
-    return (
-      <SectionCard>
-        <Text style={{ color: palette.textSecondary }}>{t('report.noComparableData')}</Text>
-      </SectionCard>
-    );
+    return <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.noComparableData')}</Text>;
   }
-
+  const currentDays = calendarDayDifference(ranges.current.start, ranges.current.end);
+  const previousDays = calendarDayDifference(ranges.previous.start, ranges.previous.end);
   return (
-    <>
-      <DetailIntro period={period} scope={selectedMetric} />
-      <SectionCard>
-        <Text style={[styles.eyebrow, { color: palette.textSecondary }]}>{metricTitle(selectedMetric)}</Text>
-        <Text
-          style={[
-            styles.heroAmount,
-            {
-              color:
-                selectedMetric === 'income'
-                  ? palette.income
-                  : selectedMetric === 'expense'
-                    ? palette.expense
-                    : selectedValue < 0
-                      ? palette.danger
-                      : palette.info,
-            },
-          ]}
-        >
-          {currency(selectedValue, selectedMetric === 'balance' ? signForNet(selectedValue) : '', hidden)}
-        </Text>
-        <Text style={[styles.caption, { color: palette.textSecondary }]}>{rangeLabel}</Text>
-      </SectionCard>
-      <SectionCard>
-        <View style={styles.legendRow}>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendBar, { backgroundColor: palette.textTertiary }]} />
-            <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.prevPeriod')}</Text>
-          </View>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendBar, { backgroundColor: palette.accent }]} />
-            <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.thisPeriod')}</Text>
-          </View>
-        </View>
-        <PeriodComparisonChart
-          current={current}
-          previous={previous}
-          selectedMetric={selectedMetric}
-          hidden={hidden}
-          onSelect={setSelectedMetric}
-        />
-      </SectionCard>
-      <SectionCard>
-        <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('report.familyBaseline')}</Text>
-        <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.balanceRateScopeHint')}</Text>
-      </SectionCard>
-    </>
+    <ComparisonChart
+      current={current}
+      previous={previous}
+      initialMetric={initialMetric}
+      currentLabel={reportComparisonRangeLabel(
+        ranges.current.start,
+        addDays(ranges.current.end, -1),
+        new Date(),
+        i18n.language,
+      )}
+      previousLabel={reportComparisonRangeLabel(
+        ranges.previous.start,
+        addDays(ranges.previous.end, -1),
+        new Date(),
+        i18n.language,
+      )}
+      rangeDescription={`${period} · ${rangeLabel} · ${t('report.familyBaseline')} · ${t('report.balanceRateScopeHint')}`}
+      footer={t(currentDays === previousDays ? 'report.comparisonScopeDays' : 'report.comparisonScopeUnequalDays', {
+        count: currentDays,
+        current: currentDays,
+        previous: previousDays,
+      })}
+      hidden={hidden}
+    />
   );
 }
 
@@ -678,7 +440,6 @@ function CategoryChangeAnalysis({
   return (
     <>
       <SectionCard>
-        <Text style={[styles.eyebrow, { color: palette.textSecondary }]}>{t('report.categoryMom')}</Text>
         <Text style={[styles.heroAmount, { color: palette.expense }]}>
           {t('report.categoryCount', { count: rows.length })}
         </Text>
@@ -794,7 +555,6 @@ function TopExpensesAnalysis({
   return (
     <>
       <SectionCard>
-        <Text style={[styles.eyebrow, { color: palette.textSecondary }]}>{t('report.topExpenses')}</Text>
         <Text style={[styles.heroAmount, { color: palette.expense }]}>
           {currency(rows[0]?.amount ?? 0, '-', hidden)}
         </Text>
@@ -1095,6 +855,59 @@ function BalanceAnalysis({
   );
 }
 
+/** Two aligned text layers keep amounts legible across the fill boundary without a label background. */
+function MemberAmountBar({
+  value,
+  max,
+  metric,
+  hidden,
+}: {
+  value: number;
+  max: number;
+  metric: 'income' | 'expense';
+  hidden: boolean;
+}) {
+  const palette = usePalette();
+  const [width, setWidth] = useState(0);
+  const [labelWidth, setLabelWidth] = useState(0);
+  const fitsFill = labelWidth > 0 && (width * value) / max >= labelWidth + 8;
+  const color = metric === 'income' ? palette.memberIncome : palette.memberExpense;
+  const label = currency(value, metric === 'income' ? '+' : '-', hidden);
+  return (
+    <View
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      style={[styles.contributionTrack, { backgroundColor: palette.base }]}
+    >
+      <Text
+        onLayout={(event) => setLabelWidth(event.nativeEvent.layout.width)}
+        style={[
+          styles.contributionAmount,
+          {
+            color: fitsFill ? palette.onInk : color,
+            marginRight: fitsFill ? width * (1 - value / max) : 0,
+            zIndex: fitsFill ? 1 : 0,
+          },
+        ]}
+      >
+        {label}
+      </Text>
+      <View
+        pointerEvents="none"
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[styles.contributionFill, { backgroundColor: color, width: `${(value / max) * 100}%` }]}
+      >
+        {!fitsFill ? (
+          <View style={[styles.contributionOverlay, { width }]}>
+            <Text style={[styles.contributionAmount, { color: palette.onInk }]}>{label}</Text>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 function MemberAnalysis({
   expenseAnalytics,
   incomeAnalytics,
@@ -1104,7 +917,7 @@ function MemberAnalysis({
 }: {
   expenseAnalytics: ReportAnalytics;
   incomeAnalytics: ReportAnalytics;
-  members: { id: string; nickname: string; departed: boolean }[];
+  members: { id: string; nickname: string; departed: boolean; avatarUrl: string | null }[];
   categories: Category[];
   hidden: boolean;
 }) {
@@ -1135,6 +948,8 @@ function MemberAnalysis({
         membersById.get(id)?.nickname ?? t('common.member'),
         membersById.get(id)?.departed ?? false,
       ),
+      avatarUrl: membersById.get(id)?.avatarUrl ?? null,
+      nickname: membersById.get(id)?.nickname ?? t('common.member'),
       count: expenseById.get(id)?.count ?? 0,
       expense: expenseById.get(id)?.expenseAmount ?? 0,
       income: incomeById.get(id) ?? 0,
@@ -1159,10 +974,13 @@ function MemberAnalysis({
           <Text style={{ color: palette.textSecondary }}>{t('report.emptyTopicExpense')}</Text>
         ) : (
           rows.map((row) => (
-            <View key={row.id} style={styles.memberRow}>
-              <Text style={[styles.memberName, { color: palette.textPrimary }]} numberOfLines={1}>
-                {row.name}
-              </Text>
+            <View
+              key={row.id}
+              style={styles.memberRow}
+              accessible
+              accessibilityLabel={`${row.name} · ${hidden ? '****' : t('report.countWithUnit', { count: row.count })}`}
+            >
+              <UserAvatar avatarUrl={row.avatarUrl} nickname={row.nickname} size={32} />
               <View style={[styles.barTrack, { backgroundColor: palette.base }]}>
                 <View
                   style={[
@@ -1182,33 +1000,17 @@ function MemberAnalysis({
         <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('report.contribution')}</Text>
         <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.incomeSlashExpense')}</Text>
         {rows.map((row) => (
-          <View key={row.id} style={styles.contributionRow}>
-            <Text style={[styles.memberName, { color: palette.textPrimary }]} numberOfLines={1}>
-              {row.name}
-            </Text>
+          <View
+            key={row.id}
+            style={styles.contributionRow}
+            accessible
+            accessibilityLabel={`${row.name} · ${t('record.income')} ${currency(row.income, '+', hidden)} · ${t('record.expense')} ${currency(row.expense, '-', hidden)}`}
+          >
+            <UserAvatar avatarUrl={row.avatarUrl} nickname={row.nickname} size={32} />
             <View style={styles.contributionBars}>
-              <View style={[styles.barTrack, { backgroundColor: palette.base }]}>
-                <View
-                  style={[
-                    styles.barFill,
-                    { backgroundColor: palette.income, width: `${Math.max(3, (row.income / maxAmount) * 100)}%` },
-                  ]}
-                />
-              </View>
-              <View style={[styles.barTrack, { backgroundColor: palette.base }]}>
-                <View
-                  style={[
-                    styles.barFill,
-                    { backgroundColor: palette.expense, width: `${Math.max(3, (row.expense / maxAmount) * 100)}%` },
-                  ]}
-                />
-              </View>
-            </View>
-            <View>
-              <Text style={[styles.memberAmount, { color: palette.income }]}>{currency(row.income, '+', hidden)}</Text>
-              <Text style={[styles.memberAmount, { color: palette.expense }]}>
-                {currency(row.expense, '-', hidden)}
-              </Text>
+              {(['income', 'expense'] as const).map((metric) => (
+                <MemberAmountBar key={metric} value={row[metric]} max={maxAmount} metric={metric} hidden={hidden} />
+              ))}
             </View>
           </View>
         ))}
@@ -1220,10 +1022,13 @@ function MemberAnalysis({
           rows
             .filter((row) => row.preference)
             .map((row) => (
-              <View key={row.id} style={styles.preferenceRow}>
-                <Text style={[styles.memberName, { color: palette.textPrimary }]} numberOfLines={1}>
-                  {row.name}
-                </Text>
+              <View
+                key={row.id}
+                style={styles.preferenceRow}
+                accessible
+                accessibilityLabel={`${row.name} · ${row.preference?.name ?? ''} · ${currency(row.preference?.amount ?? 0, '-', hidden)}`}
+              >
+                <UserAvatar avatarUrl={row.avatarUrl} nickname={row.nickname} size={32} />
                 <View style={[styles.colorDot, { backgroundColor: row.preference?.color ?? palette.textTertiary }]} />
                 <Text style={[styles.flex, { color: palette.textPrimary }]} numberOfLines={1}>
                   {row.preference?.name}
@@ -1680,7 +1485,13 @@ function CategoryDetail({
       ) : null}
       <SectionCard>
         <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('report.catTrend', { name })}</Text>
-        <DetailBarChart series={trend} metric={type} hidden={hidden} currentPeriod={false} />
+        <TrendChart
+          series={trend}
+          metric={type}
+          hidden={hidden}
+          currentPeriod={false}
+          average={reportTrendAverage(trend.map((item) => item[type])).average}
+        />
       </SectionCard>
       <SectionCard>
         <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('report.detailTxns')}</Text>
@@ -1781,6 +1592,9 @@ function TransactionPeekSheet({
 
 export function ReportAnalysisScreen({ view }: { view: ReportAnalysisView }) {
   useLocalePreference();
+  const insets = useSafeAreaInsets();
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const [contentHeight, setContentHeight] = useState(0);
   const rawParams = useLocalSearchParams<'/report/[view]', RouteParams>();
   const palette = usePalette();
   const router = useRouter();
@@ -1881,7 +1695,7 @@ export function ReportAnalysisScreen({ view }: { view: ReportAnalysisView }) {
         (categoryChangeCurrentQ.fetchStatus === 'paused' && !categoryChangeCurrentQ.data) ||
         (categoryChangePreviousQ.fetchStatus === 'paused' && !categoryChangePreviousQ.data)));
   const categoryId = firstParam(rawParams, 'categoryId');
-  const detailScope = selectedType === 'income' ? 'income' : scope;
+  const chartPage = view === 'comparison' || view === 'trend';
 
   const openCategoryDetail = (id?: string) => {
     router.push({
@@ -1896,8 +1710,20 @@ export function ReportAnalysisScreen({ view }: { view: ReportAnalysisView }) {
   };
 
   return (
-    <ScrollView contentContainerStyle={[styles.content, { backgroundColor: palette.base }]}>
-      {view !== 'comparison' ? <DetailIntro period={period} scope={detailScope} /> : null}
+    <ScrollView
+      contentInsetAdjustmentBehavior="never"
+      onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
+      onContentSizeChange={(_width, height) => setContentHeight(height)}
+      scrollEnabled={contentHeight > viewportHeight + 1}
+      showsVerticalScrollIndicator={false}
+      bounces={false}
+      style={{ flex: 1, backgroundColor: chartPage ? palette.card : palette.base }}
+      contentContainerStyle={[
+        styles.content,
+        chartPage && styles.chartContent,
+        { backgroundColor: chartPage ? palette.card : palette.base, paddingBottom: insets.bottom + Space[3] },
+      ]}
+    >
       {!ready ? (
         <PageState
           loading={
@@ -1987,6 +1813,7 @@ export function ReportAnalysisScreen({ view }: { view: ReportAnalysisView }) {
                 id: member.id,
                 nickname: member.nickname,
                 departed: member.departed,
+                avatarUrl: member.avatar_url,
               }))}
               categories={categories}
               hidden={hidden}
@@ -2025,11 +1852,9 @@ export function ReportAnalysisScreen({ view }: { view: ReportAnalysisView }) {
 }
 
 const styles = StyleSheet.create({
-  content: { flexGrow: 1, padding: Space[4], paddingBottom: Space[8], gap: Space[3] },
+  chartContent: { paddingHorizontal: Space[5], paddingTop: Space[4] },
+  content: { padding: Space[4], paddingBottom: Space[8], gap: Space[3] },
   flex: { flex: 1 },
-  intro: { paddingVertical: Space[2], gap: 2 },
-  introKicker: { fontSize: 13, lineHeight: 18 },
-  introText: { fontSize: 28, lineHeight: 34, fontWeight: '700' },
   card: { borderRadius: Radius.lg, padding: Space[4], gap: Space[2] },
   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Space[3] },
   cardTitle: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
@@ -2045,14 +1870,16 @@ const styles = StyleSheet.create({
   chartLabelPressable: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   chartLabel: { fontSize: 11, textAlign: 'center' },
   chartSelection: { minHeight: 22, textAlign: 'center', fontSize: 13, lineHeight: 20 },
+  categorySummaryHeader: { gap: Space[2] },
   donutRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: Space[4],
     paddingTop: Space[2],
   },
-  donutSummary: { flex: 1, gap: Space[1] },
+  donutSummary: { flex: 1, minWidth: 90, gap: Space[1] },
   donutSummaryValue: { fontSize: 28, lineHeight: 34, fontWeight: '700', fontVariant: ['tabular-nums'] },
   textAction: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 2 },
   categoryRow: {
@@ -2068,16 +1895,6 @@ const styles = StyleSheet.create({
   legendRow: { flexDirection: 'row', alignItems: 'center', gap: Space[4] },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: Space[1] },
   legendBar: { width: 12, height: 6, borderRadius: Radius.full },
-  comparisonMetricButtons: { flexDirection: 'row', gap: Space[1] },
-  comparisonMetricButton: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: Radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Space[1],
-  },
-  comparisonMetricLabel: { fontSize: 12, lineHeight: 16 },
   changeRow: { gap: Space[1], paddingVertical: Space[3], borderBottomWidth: StyleSheet.hairlineWidth },
   changeRowHeader: { flexDirection: 'row', alignItems: 'center', gap: Space[2] },
   changeBars: { gap: 4 },
@@ -2104,12 +1921,40 @@ const styles = StyleSheet.create({
     borderRadius: Radius.sm,
   },
   memberRow: { flexDirection: 'row', alignItems: 'center', gap: Space[3], minHeight: 48 },
-  memberName: { width: 76, fontSize: 15, lineHeight: 20 },
   memberAmount: { minWidth: 78, textAlign: 'right', fontSize: 12, fontVariant: ['tabular-nums'] },
   barTrack: { flex: 1, height: 8, borderRadius: Radius.full, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: Radius.full },
   contributionRow: { flexDirection: 'row', alignItems: 'center', gap: Space[3], minHeight: 56 },
-  contributionBars: { flex: 1, gap: 4 },
+  contributionBars: { flex: 1, minWidth: 0, gap: Space[2] },
+  contributionTrack: {
+    minHeight: 24,
+    borderRadius: Radius.sm,
+    overflow: 'hidden',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+  },
+  contributionFill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: Radius.sm, overflow: 'hidden' },
+  contributionOverlay: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+  },
+  contributionAmount: {
+    fontSize: 12,
+    lineHeight: 18,
+    fontVariant: ['tabular-nums'],
+    paddingHorizontal: 4,
+    fontWeight: '500',
+    maxWidth: '100%',
+    textAlign: 'right',
+  },
   preferenceRow: { flexDirection: 'row', alignItems: 'center', gap: Space[2], minHeight: 44 },
   calendarGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 3 },
   calendarDay: {

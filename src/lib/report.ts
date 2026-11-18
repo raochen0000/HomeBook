@@ -118,12 +118,12 @@ export function reportBudgetForecast({
   return { scopeDiffers, projected };
 }
 
-/** 进行中的最后一期不计入完整周期均值。 */
-export function reportTrendAverage(values: number[], inProgress: boolean): { average: number; count: number } {
-  const completed = inProgress ? values.slice(0, -1) : values;
+/** 所选指标有发生额的周期参与实时均值，包含进行中的本期；金额单位为分。 */
+export function reportTrendAverage(values: number[]): { average: number; count: number } {
+  const active = values.filter((value) => value > 0);
   return {
-    average: completed.length > 0 ? Math.round(completed.reduce((sum, value) => sum + value, 0) / completed.length) : 0,
-    count: completed.length,
+    average: active.length > 0 ? Math.round(active.reduce((sum, value) => sum + value, 0) / active.length) : 0,
+    count: active.length,
   };
 }
 
