@@ -1,9 +1,9 @@
 /**
- * G10 记账设置（PRD §18.3.1 + §18 自定义能力 / DESIGN §10.5）。原生 SwiftUI List/Section 实现。
+ * G10 记账设置（PRD §18.3.1 / DESIGN §10.5）。原生 SwiftUI List/Section 实现。
  *
  * 个人级偏好，改动即时落库、无「保存」按钮（accounting_preferences，服务端持久化，乐观更新）：
  *   - 记账偏好：默认记账类型 / 记一笔后行为（Picker 下拉）、金额隐私模式（开关）；金额恒显角分不设开关。
- *   - 报表与自动化：报表卡片（显隐 + 拖动排序，子页）、定时收支（每月自动记一笔，子页）。
+ *   - 报表：报表卡片（显隐 + 拖动排序，子页）。
  */
 import { Section } from '@expo/ui/swift-ui';
 import { Stack, useRouter, type Href } from 'expo-router';
@@ -12,7 +12,6 @@ import { View } from 'react-native';
 import {
   DEFAULT_ACCOUNTING_PREFS,
   useAccountingPrefs,
-  useRecurringRules,
   useSaveAccountingPrefs,
   type AfterRecordBehavior,
   type DefaultTxnType,
@@ -26,11 +25,9 @@ export default function RecordSettingsScreen() {
   const router = useRouter();
   const { data } = useAccountingPrefs();
   const save = useSaveAccountingPrefs();
-  const rulesQ = useRecurringRules();
 
   // 加载中 / 行不存在时回落默认；乐观更新让控件即时响应。
   const prefs = data ?? DEFAULT_ACCOUNTING_PREFS;
-  const ruleCount = rulesQ.data?.length ?? 0;
 
   return (
     <View style={{ flex: 1, backgroundColor: palette.base }}>
@@ -76,17 +73,11 @@ export default function RecordSettingsScreen() {
           />
         </Section>
 
-        <Section title={t('settings.reportAuto')} footer={<InfoCaption text={t('settings.recordHint')} />}>
+        <Section title={t('settings.reportsSection')} footer={<InfoCaption text={t('settings.reportCardsHint')} />}>
           <Row
             icon="rectangle.grid.1x2.fill"
             label={t('settings.reportCards')}
             onPress={() => router.push('/settings/report-cards' as Href)}
-          />
-          <Row
-            icon="clock.arrow.circlepath"
-            label={t('settings.recurring')}
-            value={ruleCount > 0 ? t('settings.ruleCount', { count: ruleCount }) : t('settings.notSet')}
-            onPress={() => router.push('/settings/recurring' as Href)}
           />
         </Section>
       </SettingsList>

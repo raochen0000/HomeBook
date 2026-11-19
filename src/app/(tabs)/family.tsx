@@ -8,6 +8,7 @@ import { useFamilyCurrency } from '@/features/family/currency-context';
  */
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
@@ -65,6 +66,7 @@ function formatCompactAmount(cents: number, symbol: string): string {
 export default function FamilyScreen() {
   const { symbol } = useFamilyCurrency();
   const palette = usePalette();
+  const router = useRouter();
   useLocalePreference();
   const insets = useSafeAreaInsets();
   const { scrollRef, headerHeight, headerStyle, onHeaderLayout } = useCollapsibleHeader(
@@ -461,10 +463,10 @@ export default function FamilyScreen() {
                   onPress={openSavingsList}
                 />
                 <QuickTile
-                  icon="person.crop.circle.badge.plus"
-                  title={t('family.inviteShort')}
-                  sub={t('family.inviteSub')}
-                  onPress={onInvite}
+                  icon="clock.arrow.circlepath"
+                  title={t('settings.recurring')}
+                  sub={t('family.recurringSub')}
+                  onPress={() => router.push('/settings/recurring')}
                 />
               </View>
             </View>

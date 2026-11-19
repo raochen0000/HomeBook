@@ -342,7 +342,6 @@ const en = {
   family: {
     title: 'Family',
     invite: 'Invite family',
-    inviteShort: 'Invite',
     join: 'Join a family',
     settings: 'Family settings',
     members: 'Members',
@@ -363,7 +362,7 @@ const en = {
     leaveConfirm: 'You will lose access to this household ledger. Leave anyway?',
     leaveFailed: 'Couldn’t leave',
     createFailed: 'Couldn’t create',
-    inviteSub: 'Join family',
+    recurringSub: 'Auto logging',
     streak: 'Streak',
     createdAt: 'Since',
     savingsGoals: 'Savings goals',
@@ -811,8 +810,8 @@ const en = {
     summaryBannerHint: 'Hide the “last month’s recap” banner on Home. Recaps stay available from the pulse card',
     reportCards: 'Report cards',
     recurring: 'Recurring',
-    recordHint:
-      'Report cards are grouped into Expense, Income, and Balance. Reorder or hide cards on each report (Overview stays pinned). Recurring entries post on a chosen day each month, such as salary or subscriptions.',
+    reportCardsHint:
+      'Report cards are grouped into Expense, Income, and Balance. Reorder or hide cards on each report (Overview stays pinned).',
     exportSoon: 'Export will arrive in a later version',
     push: 'Push notifications',
     pushOn: 'On. Manage in system settings',
@@ -829,8 +828,7 @@ const en = {
     recurringHint: 'Entries post at the selected Beijing time. Pause or swipe to delete a rule; past entries stay.',
     recordPrefs: 'Ledger preferences',
     homeSection: 'Home',
-    reportAuto: 'Reports & automation',
-    ruleCount: '{{count}} rules',
+    reportsSection: 'Reports',
     notSet: 'None',
     enablePush: 'Turn on',
   },
