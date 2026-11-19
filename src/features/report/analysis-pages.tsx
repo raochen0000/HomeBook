@@ -2,17 +2,7 @@ import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Polyline, Rect } from 'react-native-svg';
 
@@ -26,18 +16,20 @@ import {
   useReportAnalytics,
   useReportExpenseRanking,
   useReportExpenseRankingSummary,
+  useTransaction,
   type Category,
   type CategoryLayout,
+  type FamilyMember,
   type ReportAnalytics,
   type ReportAnalyticsInput,
 } from '@/api';
 import { UserAvatar } from '@/components/user-avatar';
 import { Radius, Space, useCategoryColors, usePalette } from '@/constants/design';
+import { TransactionDetailSheet } from '@/features/home/transaction-detail-sheet';
 import { ComparisonChart, TrendChart } from '@/features/report/analysis-charts';
 import { Donut } from '@/features/report/donut';
 import { useReportInsights } from '@/features/report/insights-context';
 import { buildExpensePeriodStats } from '@/features/report/more-stats';
-import { ReportInfoButton } from '@/features/report/presentation';
 import { displayCategoryName, i18n, t, useLocalePreference } from '@/i18n';
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { buildCategoryHierarchy, categoryDescendantIds } from '@/lib/category-hierarchy';
@@ -264,7 +256,6 @@ function ExpenseMixSummary({
   formatShare: (amount: number) => string;
 }) {
   const palette = usePalette();
-  const [infoOpen, setInfoOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const title = t('report.expenseMixPeriodTotal');
   const info = t('report.expenseMixDetailsInfo');
@@ -290,11 +281,7 @@ function ExpenseMixSummary({
         <Text accessibilityRole="header" style={[styles.cardTitle, { color: palette.textPrimary }]}>
           {title}
         </Text>
-        <ReportInfoButton title={title} message={info} open={infoOpen} onOpenChange={setInfoOpen} />
       </View>
-      {Platform.OS !== 'ios' && infoOpen ? (
-        <Text style={[styles.caption, { color: palette.textSecondary }]}>{info}</Text>
-      ) : null}
       <Text selectable style={[styles.heroAmount, { color: palette.textPrimary }]}>
         {currency(total, '', hidden)}
       </Text>
@@ -357,6 +344,7 @@ function ExpenseMixSummary({
           <Text style={{ color: palette.textSecondary }}>{t('report.emptyTopicExpense')}</Text>
         </View>
       )}
+      <Text style={[styles.caption, { color: palette.textSecondary }]}>{info}</Text>
     </SectionCard>
   );
 }
@@ -443,10 +431,12 @@ function CategoryAnalysis({
         <SectionCard>
           <View style={[styles.cardHeader, scope === 'expense' && styles.expenseMixRankingHeader]}>
             <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('report.categoryRanking')}</Text>
-            <Pressable accessibilityRole="button" onPress={() => onOpenDetail()} style={styles.textAction}>
-              <Text style={{ color: palette.accent }}>{t('report.viewCategoryDetail')}</Text>
-              <SymbolView name="chevron.right" tintColor={palette.accent} size={12} />
-            </Pressable>
+            {scope === 'income' ? (
+              <Pressable accessibilityRole="button" onPress={() => onOpenDetail()} style={styles.textAction}>
+                <Text style={{ color: palette.accent }}>{t('report.viewCategoryDetail')}</Text>
+                <SymbolView name="chevron.right" tintColor={palette.accent} size={12} />
+              </Pressable>
+            ) : null}
           </View>
           {(scope === 'expense' ? rows : rows.slice(0, 6)).map((row) => (
             <Pressable
@@ -1765,6 +1755,9 @@ function CategoryDetail({
   categoryId,
   type,
   hidden,
+  familyId,
+  timeZone,
+  members,
 }: {
   analytics: ReportAnalytics;
   input: ReportAnalyticsInput;
@@ -1775,9 +1768,13 @@ function CategoryDetail({
   categoryId?: string;
   type: 'expense' | 'income';
   hidden: boolean;
+  familyId: string;
+  timeZone: string;
+  members: FamilyMember[];
 }) {
   const router = useRouter();
   const palette = usePalette();
+  const categoryColors = useCategoryColors();
   const rawParams = useLocalSearchParams<'/report/[view]', RouteParams>();
   const hierarchy = useMemo(() => buildCategoryHierarchy(categories, layout), [categories, layout]);
   const category = categoryId ? hierarchy.byId.get(categoryId) : null;
@@ -1807,6 +1804,7 @@ function CategoryDetail({
           categoryIds: allowedIds,
           memberIds: input.memberIds,
           type,
+          familyId,
         }
       : null,
   );
@@ -1845,6 +1843,17 @@ function CategoryDetail({
       : incomeExpenseSeries(dimension, range.start, flows);
   }, [firstPage?.days, dimension, range, type]);
   const [selectedTransaction, setSelectedTransaction] = useState<(typeof rows)[number] | null>(null);
+  const transactionQ = useTransaction(type === 'expense' ? selectedTransaction?.id : null);
+  const transaction = transactionQ.data && !transactionQ.data.is_deleted ? transactionQ.data : null;
+  const dateFormatter = new Intl.DateTimeFormat(i18n.language, {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone,
+  });
 
   if (!categoryId) {
     return (
@@ -1887,7 +1896,8 @@ function CategoryDetail({
   }
 
   if (detailQ.isLoading && !firstPage) return <PageState loading error={false} onRetry={() => undefined} />;
-  if (detailQ.isError && !firstPage) return <PageState loading={false} error onRetry={() => void detailQ.refetch()} />;
+  if ((detailQ.isError || detailQ.fetchStatus === 'paused') && !firstPage)
+    return <PageState loading={false} error onRetry={() => void detailQ.refetch()} />;
 
   const name = directOnly ? t('category.unspecified') : displayCategoryName(category.name, category.is_system);
   return (
@@ -1901,7 +1911,7 @@ function CategoryDetail({
           {t('report.allCount', { count: firstPage?.count ?? 0 })}
         </Text>
       </SectionCard>
-      {visibleChildren.length > 0 || directAmount > 0 ? (
+      {type === 'income' && (visibleChildren.length > 0 || directAmount > 0) ? (
         <SectionCard>
           <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('category.subcategories')}</Text>
           {directAmount > 0 ? (
@@ -1959,37 +1969,117 @@ function CategoryDetail({
             {t(type === 'income' ? 'report.emptyCatIncome' : 'report.emptyCatExpense')}
           </Text>
         ) : (
-          rows.map((row) => (
-            <Pressable
-              key={row.id}
-              accessibilityRole="button"
-              onPress={() => setSelectedTransaction(row)}
-              style={[styles.transactionRow, { borderBottomColor: palette.separator }]}
-            >
-              <View style={styles.flex}>
-                <Text style={{ color: palette.textPrimary }} numberOfLines={1}>
-                  {row.note || t('report.noNote')}
-                </Text>
-                <Text style={[styles.caption, { color: palette.textSecondary }]}>{row.occurredAt.slice(0, 10)}</Text>
+          rows.map((row) => {
+            const rowCategory = row.categoryId ? hierarchy.byId.get(row.categoryId) : null;
+            const categoryName = rowCategory
+              ? row.categoryId === categoryId && (hierarchy.childrenByParent.get(categoryId)?.length ?? 0) > 0
+                ? t('category.unspecified')
+                : displayCategoryName(rowCategory.name, rowCategory.is_system)
+              : t('common.uncategorized');
+            const member = members.find((item) => item.id === row.recorderId);
+            const memberName = member?.nickname
+              ? memberDisplayName(member.nickname, member.departed)
+              : t('common.member');
+            const categoryColor =
+              categoryColors[categoryColorKey(rowCategory?.name ?? '', type, rowCategory?.color_key)];
+            const dateLabel = dateFormatter.format(new Date(row.occurredAt));
+            const amountLabel = currency(row.amount, type === 'income' ? '+' : '-', hidden);
+            return (
+              <View key={row.id}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={[
+                    categoryName,
+                    `${t('record.recorder')}: ${memberName}`,
+                    dateLabel,
+                    row.note?.trim(),
+                    amountLabel,
+                  ]
+                    .filter(Boolean)
+                    .join('，')}
+                  onPress={() => setSelectedTransaction(row)}
+                  style={[styles.transactionRow, { borderBottomColor: palette.separator }]}
+                >
+                  <View style={[styles.transactionCategoryIcon, { backgroundColor: categoryColor }]}>
+                    <Image
+                      source={`sf:${categorySymbol(rowCategory?.icon ?? null, type)}`}
+                      tintColor="#FFFFFF"
+                      style={{ width: 20, height: 20 }}
+                    />
+                  </View>
+                  <View style={styles.flex}>
+                    <Text style={{ color: palette.textPrimary }} numberOfLines={1}>
+                      {categoryName}
+                    </Text>
+                    <View style={styles.transactionMeta}>
+                      <UserAvatar avatarUrl={member?.avatar_url} nickname={member?.nickname || memberName} size={20} />
+                      <Text style={[styles.caption, { color: palette.textSecondary, flexShrink: 1 }]}>{dateLabel}</Text>
+                    </View>
+                    {row.note?.trim() ? (
+                      <Text style={[styles.caption, { color: palette.textSecondary }]}>{row.note}</Text>
+                    ) : null}
+                  </View>
+                  <Text style={{ color: type === 'income' ? palette.income : palette.expense }}>{amountLabel}</Text>
+                </Pressable>
+                {type === 'expense' && selectedTransaction?.id === row.id && !transaction ? (
+                  <View accessibilityLiveRegion="polite">
+                    {transactionQ.isError || transactionQ.fetchStatus === 'paused' ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => void transactionQ.refetch()}
+                        style={styles.loadMore}
+                      >
+                        <Text style={{ color: palette.accent }}>
+                          {t('common.loadFailed')} · {t('common.retry')}
+                        </Text>
+                      </Pressable>
+                    ) : transactionQ.isSuccess ? (
+                      <Text style={[styles.caption, { color: palette.textSecondary }]}>
+                        {t('summary.entryUnavailable')}
+                      </Text>
+                    ) : (
+                      <ActivityIndicator accessibilityLabel={t('common.loading')} color={palette.accent} />
+                    )}
+                  </View>
+                ) : null}
               </View>
-              <Text style={{ color: type === 'income' ? palette.income : palette.expense }}>
-                {currency(row.amount, type === 'income' ? '+' : '-', hidden)}
-              </Text>
-            </Pressable>
-          ))
+            );
+          })
         )}
         {detailQ.hasNextPage ? (
-          <Pressable accessibilityRole="button" onPress={() => void detailQ.fetchNextPage()} style={styles.loadMore}>
-            <Text style={{ color: palette.accent }}>{t('common.loadMore')}</Text>
+          <Pressable
+            accessibilityRole="button"
+            disabled={detailQ.isFetchingNextPage}
+            onPress={() => void detailQ.fetchNextPage()}
+            style={styles.loadMore}
+          >
+            <Text style={{ color: palette.accent }}>
+              {t(
+                detailQ.isFetchingNextPage
+                  ? 'common.loadingMore'
+                  : detailQ.isFetchNextPageError
+                    ? 'common.retry'
+                    : 'common.loadMore',
+              )}
+            </Text>
           </Pressable>
         ) : null}
       </SectionCard>
-      <TransactionPeekSheet
-        item={selectedTransaction}
-        type={type}
-        hidden={hidden}
-        onClose={() => setSelectedTransaction(null)}
-      />
+      {type === 'expense' ? (
+        <TransactionDetailSheet
+          visible={!!selectedTransaction && !!transaction}
+          transaction={transaction}
+          hidden={hidden}
+          onClose={() => setSelectedTransaction(null)}
+        />
+      ) : (
+        <TransactionPeekSheet
+          item={selectedTransaction}
+          type={type}
+          hidden={hidden}
+          onClose={() => setSelectedTransaction(null)}
+        />
+      )}
     </>
   );
 }
@@ -2133,19 +2223,20 @@ function ReportTopicAnalysisScreen({ view }: { view: Exclude<ReportAnalysisView,
     view === 'insights' ||
     view === 'category-detail' ||
     view === 'category-change';
-  const needsMembers = view === 'member';
+  const needsMembers = view === 'member' || view === 'category-detail';
   const needsCategoryChangeData = view === 'category-change';
   const dependencyFailed =
     (needsCategories && (categoriesQ.isError || categoriesQ.fetchStatus === 'paused')) ||
     (needsMembers && (membersQ.isError || membersQ.fetchStatus === 'paused')) ||
-    (view === 'category-detail' && (layoutQ.isError || layoutQ.fetchStatus === 'paused'));
+    (view === 'category-detail' &&
+      (layoutQ.isError || layoutQ.fetchStatus === 'paused' || familyQ.isError || familyQ.fetchStatus === 'paused'));
   const ready =
     !!input &&
     !!range &&
     !!analyticsQ.data &&
     (!needsCategories || !!categoriesQ.data) &&
     (!needsMembers || !!membersQ.data) &&
-    (view !== 'category-detail' || !!layoutQ.data) &&
+    (view !== 'category-detail' || (!!layoutQ.data && !!familyQ.data)) &&
     (!needsCategoryChangeData || (!!categoryChangeCurrentQ.data && !!categoryChangePreviousQ.data)) &&
     (view !== 'comparison' || !!comparison);
   const error =
@@ -2196,12 +2287,18 @@ function ReportTopicAnalysisScreen({ view }: { view: Exclude<ReportAnalysisView,
             analyticsQ.isLoading ||
             categoriesQ.isLoading ||
             (needsMembers && membersQ.isLoading) ||
-            (view === 'category-detail' && layoutQ.isLoading) ||
+            (view === 'category-detail' && (layoutQ.isLoading || familyQ.isLoading)) ||
             (needsCategoryChangeData && (categoryChangeCurrentQ.isLoading || categoryChangePreviousQ.isLoading))
           }
           error={error}
           onRetry={() => {
             void analyticsQ.refetch();
+            if (needsCategories && !categoriesQ.data) void categoriesQ.refetch();
+            if (needsMembers && !membersQ.data) void membersQ.refetch();
+            if (view === 'category-detail') {
+              if (!layoutQ.data) void layoutQ.refetch();
+              if (!familyQ.data) void familyQ.refetch();
+            }
             if (needsCategoryChangeData) {
               void categoryChangeCurrentQ.refetch();
               void categoryChangePreviousQ.refetch();
@@ -2297,7 +2394,7 @@ function ReportTopicAnalysisScreen({ view }: { view: Exclude<ReportAnalysisView,
             />
           ) : null}
           {view === 'insights' ? <InsightsAnalysis /> : null}
-          {view === 'category-detail' && input ? (
+          {view === 'category-detail' && input && familyQ.data && membersQ.data ? (
             <CategoryDetail
               analytics={analyticsQ.data}
               input={input}
@@ -2308,6 +2405,9 @@ function ReportTopicAnalysisScreen({ view }: { view: Exclude<ReportAnalysisView,
               categoryId={categoryId}
               type={selectedType}
               hidden={hidden}
+              familyId={familyQ.data.id}
+              timeZone={familyQ.data.timezone}
+              members={membersQ.data}
             />
           ) : null}
         </>
@@ -2517,7 +2617,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Space[3],
     borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: Space[2],
   },
+  transactionCategoryIcon: { width: 40, height: 40, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  transactionMeta: { flexDirection: 'row', alignItems: 'center', gap: Space[2] },
   loadMore: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   inlineNotice: {
     minHeight: 44,

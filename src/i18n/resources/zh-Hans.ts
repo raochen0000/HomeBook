@@ -690,8 +690,7 @@ const zhHans = {
     expenseMixSelected: '当前选中',
     expenseMixRemaining: '其余 {{count}} 类',
     expenseMixTopThree: '前三类占 {{share}}',
-    expenseMixDetailsInfo:
-      '普通支出不含存钱目标存取。环图单列金额最高的 5 类，其余合并展示。总额和排行包含所有匹配分类。',
+    expenseMixDetailsInfo: '不含存钱目标存取。环图显示前 5 类，其余合并；总额和排行包含全部分类。',
     expenseMixTotal: '总额：{{amount}}',
     expenseMixInfo: '展示支出最多的前 5 个分类，其余分类合并为“其它”。总额包含全部分类。',
     topSixOnly: '只统计前 6 项支出',

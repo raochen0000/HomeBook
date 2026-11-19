@@ -368,13 +368,22 @@ export type CategoryDetailInput = {
   categoryIds: string[];
   memberIds: string[];
   type: 'expense' | 'income';
+  /** 需要流水显示信息时，按页批量读取当前家庭内的记录。 */
+  familyId?: string;
 };
 export type CategoryDetailPage = {
   count: number;
   amount: number;
   notes: { name: string; amount: number; count: number }[];
   days: { date: string; amount: number }[];
-  rows: { id: string; note: string | null; amount: number; occurredAt: string }[];
+  rows: {
+    id: string;
+    note: string | null;
+    amount: number;
+    occurredAt: string;
+    categoryId: string | null;
+    recorderId: string | null;
+  }[];
 };
 
 function parseCategoryDetail(value: Json): CategoryDetailPage {
@@ -393,12 +402,14 @@ function parseCategoryDetail(value: Json): CategoryDetailPage {
     rows: asRows(root.rows, (row) => {
       const id = asString(row.id);
       const occurredAt = asString(row.occurredAt);
-      return id && occurredAt ? { id, occurredAt, note: asString(row.note), amount: asNumber(row.amount) } : null;
+      return id && occurredAt
+        ? { id, occurredAt, note: asString(row.note), amount: asNumber(row.amount), categoryId: null, recorderId: null }
+        : null;
     }),
   };
 }
 
-async function fetchCategoryDetail(
+export async function fetchCategoryDetail(
   input: CategoryDetailInput,
   cursor?: { occurredAt: string; id: string },
 ): Promise<CategoryDetailPage> {
@@ -413,7 +424,27 @@ async function fetchCategoryDetail(
     p_cursor_id: cursor?.id ?? null,
   });
   if (error) throw error;
-  return parseCategoryDetail(data);
+  const page = parseCategoryDetail(data);
+  if (!input.familyId || page.rows.length === 0) return page;
+  const { data: entries, error: entriesError } = await supabase
+    .from('transactions')
+    .select('id, category_id, recorder_user_id')
+    .eq('family_id', input.familyId)
+    .eq('is_deleted', false)
+    .in(
+      'id',
+      page.rows.map((row) => row.id),
+    );
+  if (entriesError) throw entriesError;
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  return {
+    ...page,
+    rows: page.rows.map((row) => ({
+      ...row,
+      categoryId: byId.get(row.id)?.category_id ?? null,
+      recorderId: byId.get(row.id)?.recorder_user_id ?? null,
+    })),
+  };
 }
 
 export function useCategoryDetail(input: CategoryDetailInput | null) {

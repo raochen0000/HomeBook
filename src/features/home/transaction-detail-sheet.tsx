@@ -21,7 +21,7 @@ import { i18n } from '@/i18n/instance';
 import { fromI18nLanguage, INTL_LOCALE } from '@/i18n/locale';
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { buildCategoryHierarchy, categoryPath } from '@/lib/category-hierarchy';
-import { clockTime, formatAmount, signForType } from '@/lib/format';
+import { clockTime, formatAmount, maskAmount, signForType } from '@/lib/format';
 import { memberDisplayName } from '@/lib/member-name';
 
 /** 下拉超过此位移（pt）即判定为关闭，否则弹回原位。 */
@@ -65,15 +65,17 @@ export function TransactionDetailSheet({
   visible,
   transaction,
   onClose,
+  hidden = false,
 }: {
   visible: boolean;
   transaction: Transaction | null;
   onClose: () => void;
+  hidden?: boolean;
 }) {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <GestureHandlerRootView style={{ flex: 1 }}>
-        {transaction ? <Body visible={visible} transaction={transaction} onClose={onClose} /> : null}
+        {transaction ? <Body visible={visible} transaction={transaction} onClose={onClose} hidden={hidden} /> : null}
       </GestureHandlerRootView>
     </Modal>
   );
@@ -83,10 +85,12 @@ function Body({
   visible,
   transaction: txn,
   onClose,
+  hidden,
 }: {
   visible: boolean;
   transaction: Transaction;
   onClose: () => void;
+  hidden: boolean;
 }) {
   const palette = usePalette();
   useLocalePreference();
@@ -216,7 +220,7 @@ function Body({
                 </Text>
               </View>
               <Text style={[styles.amount, { color: amountColor }]} numberOfLines={1}>
-                {formatAmount(txn.amount, signForType(ttype))}
+                {maskAmount(formatAmount(txn.amount, signForType(ttype)), hidden)}
               </Text>
             </View>
 

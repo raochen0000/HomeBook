@@ -701,7 +701,7 @@ const en = {
     expenseMixRemaining: 'Other categories ({{count}})',
     expenseMixTopThree: 'Top 3 account for {{share}}',
     expenseMixDetailsInfo:
-      'Ordinary expenses exclude savings goal deposits and withdrawals. The chart shows the top five categories separately and groups the rest. The total and ranking include all matching categories.',
+      'Excludes savings goal transfers. The chart groups categories beyond the top 5; the total and ranking include all categories.',
     expenseMixTotal: 'Total: {{amount}}',
     expenseMixInfo:
       'The top 5 expense categories are shown separately; the rest are combined as Other. The total includes all categories.',
