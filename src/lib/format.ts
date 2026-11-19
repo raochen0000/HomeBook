@@ -4,6 +4,7 @@
  */
 import { fromI18nLanguage, INTL_LOCALE } from '@/i18n/locale';
 import { i18n, t } from '@/i18n/instance';
+import { CURRENCIES, type CurrencyCode } from '@/lib/currency';
 
 function activeLocale() {
   return fromI18nLanguage(i18n.language);
@@ -41,13 +42,13 @@ export type AmountParts = {
 };
 
 /** 分 → 展示分段。signed 控制是否带 +/− 号（默认按正负）。 */
-export function amountParts(cents: number, sign: '+' | '-' | '' = ''): AmountParts {
+export function amountParts(cents: number, sign: '+' | '-' | '', currency: CurrencyCode): AmountParts {
   const abs = Math.abs(cents);
   const yuan = Math.floor(abs / 100);
   const frac = abs % 100;
   return {
     sign,
-    currency: '¥',
+    currency: CURRENCIES[currency].symbol,
     integer: yuan.toLocaleString('en-US'),
     decimal: frac.toString().padStart(2, '0'),
   };
@@ -66,8 +67,8 @@ export function signForNet(cents: number): '+' | '-' | '' {
 }
 
 /** 拼成完整字符串（用于无障碍标签等）。 */
-export function formatAmount(cents: number, sign: '+' | '-' | '' = ''): string {
-  const p = amountParts(cents, sign);
+export function formatAmount(cents: number, sign: '+' | '-' | '', currency: CurrencyCode): string {
+  const p = amountParts(cents, sign, currency);
   return `${p.sign}${p.currency}${p.integer}.${p.decimal}`;
 }
 

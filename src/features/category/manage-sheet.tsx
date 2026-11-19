@@ -1,3 +1,4 @@
+import { useFamilyCurrency } from '@/features/family/currency-context';
 /**
  * 分类管理（流程 11）：查看系统/自定义分类，新增、编辑、停用自定义分类，按家庭隐藏系统分类。
  * - 所有成员可新增/编辑；仅户主可停用自定义分类、隐藏/显示系统分类（UI 校验，RLS 允许家庭成员写）。
@@ -41,7 +42,7 @@ import { isLikelyNetworkError } from '@/features/record/save-attempt';
 import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { automaticCategoryColorKey, categoryColorKey, customCategoryColorKey } from '@/lib/category-style';
-import { currentPeriodInTimeZone, formatAmount } from '@/lib/format';
+import { currentPeriodInTimeZone } from '@/lib/format';
 import { isNetworkAvailable } from '@/lib/query-network';
 
 type SymbolName = Extract<SymbolViewProps['name'], string>;
@@ -324,6 +325,7 @@ function Body() {
 
 // ── 列表 ─────────────────────────────────────────────────────────────────────
 function List({ palette, setView }: { palette: ReturnType<typeof usePalette>; setView: (v: ViewState) => void }) {
+  const { formatAmount } = useFamilyCurrency();
   const catColors = useCategoryColors();
   useLocalePreference();
   const profileQ = useMyProfile();
@@ -671,6 +673,7 @@ function List({ palette, setView }: { palette: ReturnType<typeof usePalette>; se
 }
 
 function MoveCategory({ category, onBack }: { category: Category; onBack: () => void }) {
+  const { formatAmount } = useFamilyCurrency();
   const palette = useSheetPalette();
   const familyQ = useMyFamily();
   const profileQ = useMyProfile();

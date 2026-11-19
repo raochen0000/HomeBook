@@ -1,6 +1,32 @@
 /** English copy. Keys must match zh-Hans.ts. */
 const en = {
   appName: 'HomeBook',
+  currency: {
+    title: 'Household currency',
+    hint: 'Everyone uses the same currency. Only the owner can change it.',
+    choose: 'Choose a currency',
+    confirmTitle: 'Change household currency?',
+    confirmBody:
+      'Changing from {{before}} to {{after}} applies to past entries, budgets, savings goals and recurring entries. Numbers stay the same and are not converted. Confirm that these amounts were originally in the new currency.',
+    changedTitle: 'Household currency changed',
+    changedBody: 'The household now uses {{currency}}. Check the amount and save again.',
+    conflictRetry: 'The household currency changed. Check the amount and save again.',
+    unavailable: 'Household currency is unavailable. Connect and try again.',
+    inputHint: 'Currency: {{code}} ({{symbol}})',
+    settingsChanged: 'Household settings changed. Reopen this screen and try again.',
+    memberSettings: 'View household details and ledger settings',
+    cny: 'Chinese yuan',
+    usd: 'US dollar',
+    gbp: 'British pound',
+    eur: 'Euro',
+    cad: 'Canadian dollar',
+    aud: 'Australian dollar',
+    nzd: 'New Zealand dollar',
+    sgd: 'Singapore dollar',
+    hkd: 'Hong Kong dollar',
+    twd: 'New Taiwan dollar',
+    myr: 'Malaysian ringgit',
+  },
   common: {
     save: 'Save',
     cancel: 'Cancel',
@@ -263,7 +289,7 @@ const en = {
     setBudgetCta: 'Set a monthly budget to track what’s left',
     waitOwnerBudget: 'Waiting for the owner to set a budget',
     usedCaption: '{{used}} / {{total}} · {{days}}d left',
-    usedCaptionMasked: '¥•••• / ¥•••• · {{days}}d left',
+    usedCaptionMasked: '{{symbol}}•••• / {{symbol}}•••• · {{days}}d left',
   },
   record: {
     title: 'Add entry',

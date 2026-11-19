@@ -1,3 +1,5 @@
+import { useFamilyCurrency } from '@/features/family/currency-context';
+import { useCurrencyDraft } from '@/features/family/use-currency-draft';
 /**
  * 记账面板（流程 2 + 流程 10 编辑/删除）。
  *
@@ -166,6 +168,8 @@ function RecordForm({
   onSaved,
   onUpdated,
 }: Omit<RecordSheetProps, 'visible' | 'onDismiss'> & { onUpdated: () => void }) {
+  const { symbol } = useFamilyCurrency();
+  const currencyDraft = useCurrencyDraft(familyId);
   const palette = useSheetPalette();
   const { locale } = useLocalePreference();
   const { fontScale } = useWindowDimensions();
@@ -300,7 +304,13 @@ function RecordForm({
     categoriesQ.isError || layoutQ.isError || hiddenQ.isError,
   );
   const canSave =
-    cents > 0 && !!effectiveCategoryId && !!familyId && !saving && categoriesReady && (!!editing || recentLoaded);
+    cents > 0 &&
+    !!effectiveCategoryId &&
+    !!familyId &&
+    !!currencyDraft.draftCode &&
+    !saving &&
+    categoriesReady &&
+    (!!editing || recentLoaded);
   const amountColor = type === 'expense' ? palette.expense : palette.income;
   const sign = type === 'expense' ? '-' : '+';
   const parts = displayParts(raw);
@@ -340,9 +350,7 @@ function RecordForm({
           categoriesQ.refetch({ throwOnError: true, cancelRefetch: false }).then((r) => r.data),
           layoutQ.refetch({ throwOnError: true, cancelRefetch: false }).then((r) => r.data),
           hiddenQ.refetch({ throwOnError: true, cancelRefetch: false }).then((r) => r.data),
-          familyQ.isStale || familyQ.isError
-            ? familyQ.refetch({ throwOnError: true, cancelRefetch: false }).then((r) => r.data)
-            : familyQ.data,
+          familyQ.refetch({ throwOnError: true, cancelRefetch: false }).then((r) => r.data),
           membersQ.isStale || membersQ.isError
             ? membersQ.refetch({ throwOnError: true, cancelRefetch: false }).then((r) => r.data)
             : membersQ.data,
@@ -354,6 +362,8 @@ function RecordForm({
         Alert.alert(t('record.networkRetry'), undefined, alertOk());
         return;
       }
+      const expectedCurrency = currencyDraft.check(latestFamily.currency_code);
+      if (!expectedCurrency) return;
       const selectable = selectableRecordCategories(
         buildCategoryHierarchy(latestCategories, latestLayout),
         type,
@@ -379,6 +389,7 @@ function RecordForm({
         await withDeadline(
           updateM.mutateAsync({
             id: editing.id,
+            expectedCurrency,
             type,
             amount: cents,
             category_id: effectiveCategoryId,
@@ -398,6 +409,7 @@ function RecordForm({
       await withDeadline(
         createM.mutateAsync({
           family_id: familyId,
+          expectedCurrency,
           recorder_user_id: recorderUserId,
           type,
           amount: cents,
@@ -443,6 +455,7 @@ function RecordForm({
       }
     } catch (e) {
       if (!mountedRef.current) return;
+      if (await currencyDraft.handleConflict(e)) return;
       if (writeStarted && (isSaveAttemptTimeout(e) || isLikelyNetworkError(e))) {
         Alert.alert(t('record.saveUncertain'), undefined, alertOk());
         return;
@@ -738,7 +751,7 @@ function RecordForm({
 
         {/* 大号金额（收入绿 / 支出红） */}
         <View style={styles.amountRow}>
-          <Text style={[styles.amountSign, { color: amountColor }]}>{`${sign}¥`}</Text>
+          <Text style={[styles.amountSign, { color: amountColor }]}>{`${sign}${symbol}`}</Text>
           <Text style={[styles.amountInt, { color: amountColor }]}>{parts.integer}</Text>
           {parts.hasDot ? <Text style={[styles.amountDec, { color: amountColor }]}>{`.${parts.decimal}`}</Text> : null}
         </View>

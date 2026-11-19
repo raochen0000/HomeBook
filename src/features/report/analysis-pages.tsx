@@ -1,3 +1,4 @@
+import { useFamilyCurrency } from '@/features/family/currency-context';
 import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -33,7 +34,7 @@ import { buildExpensePeriodStats } from '@/features/report/more-stats';
 import { displayCategoryName, i18n, t, useLocalePreference } from '@/i18n';
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { buildCategoryHierarchy, categoryDescendantIds } from '@/lib/category-hierarchy';
-import { calendarDateInTimeZone, formatAmount, maskAmount, signForNet } from '@/lib/format';
+import { calendarDateInTimeZone, maskAmount, signForNet } from '@/lib/format';
 import { memberDisplayName } from '@/lib/member-name';
 import { reportComparisonRangeLabel } from '@/lib/report-presentation';
 import {
@@ -144,8 +145,9 @@ function dimensionFromParam(value: string | undefined): Dimension {
   return 'month';
 }
 
-function currency(value: number, sign: '+' | '-' | '' = '', hidden = false): string {
-  return maskAmount(formatAmount(value, sign), hidden);
+function useReportCurrency() {
+  const { formatAmount } = useFamilyCurrency();
+  return (value: number, sign: '+' | '-' | '' = '', hidden = false) => maskAmount(formatAmount(value, sign), hidden);
 }
 
 function SectionCard({ children }: { children: ReactNode }) {
@@ -191,6 +193,7 @@ function TrendAnalysis({
   currentPeriod: boolean;
   hidden: boolean;
 }) {
+  const currency = useReportCurrency();
   const palette = usePalette();
   const series = useMemo(() => {
     const flows = reportDayFlows(analytics.days, true);
@@ -255,6 +258,7 @@ function ExpenseMixSummary({
   hidden: boolean;
   formatShare: (amount: number) => string;
 }) {
+  const currency = useReportCurrency();
   const palette = usePalette();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const title = t('report.expenseMixPeriodTotal');
@@ -362,6 +366,7 @@ function CategoryAnalysis({
   hidden: boolean;
   onOpenDetail: (id?: string) => void;
 }) {
+  const currency = useReportCurrency();
   const palette = usePalette();
   const colors = useCategoryColors();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -541,6 +546,7 @@ function CategoryChangeAnalysis({
   hidden: boolean;
   onOpenDetail: (id: string) => void;
 }) {
+  const currency = useReportCurrency();
   const palette = usePalette();
   const colors = useCategoryColors();
   const rows = useMemo(() => {
@@ -725,6 +731,7 @@ function CategoryChangeAnalysis({
 }
 
 function TopExpensesAnalysis() {
+  const currency = useReportCurrency();
   useLocalePreference();
   const params = useLocalSearchParams<'/report/[view]', RouteParams>();
   const router = useRouter();
@@ -990,6 +997,7 @@ function ExpenseRankingSummary({
   summary: { top: ReportAnalytics['topExpenses']; totalCount: number; totalAmount: number };
   hidden: boolean;
 }) {
+  const currency = useReportCurrency();
   const palette = usePalette();
   const topTotal = top.reduce((sum, item) => sum + item.amount, 0);
   const remainingCount = totalCount - top.length;
@@ -1054,6 +1062,7 @@ function expenseCategoryName(category: Category | undefined): string {
 type WaterfallItem = { label: string; delta: number; color: string };
 
 function WaterfallChart({ rows, hidden }: { rows: WaterfallItem[]; hidden: boolean }) {
+  const currency = useReportCurrency();
   const palette = usePalette();
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const W = 328;
@@ -1242,6 +1251,7 @@ function BalanceAnalysis({
   currentPeriod: boolean;
   hidden: boolean;
 }) {
+  const currency = useReportCurrency();
   const palette = usePalette();
   const colors = useCategoryColors();
   const totals = useMemo(
@@ -1314,6 +1324,7 @@ function MemberAmountBar({
   metric: 'income' | 'expense';
   hidden: boolean;
 }) {
+  const currency = useReportCurrency();
   const palette = usePalette();
   const [width, setWidth] = useState(0);
   const [labelWidth, setLabelWidth] = useState(0);
@@ -1368,6 +1379,7 @@ function MemberAnalysis({
   categories: Category[];
   hidden: boolean;
 }) {
+  const currency = useReportCurrency();
   const palette = usePalette();
   const colors = useCategoryColors();
   const membersById = new Map(members.map((member) => [member.id, member]));
@@ -1508,6 +1520,7 @@ function RhythmAnalysis({
   dimension: Dimension;
   hidden: boolean;
 }) {
+  const currency = useReportCurrency();
   const palette = usePalette();
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
@@ -1772,6 +1785,7 @@ function CategoryDetail({
   timeZone: string;
   members: FamilyMember[];
 }) {
+  const currency = useReportCurrency();
   const router = useRouter();
   const palette = usePalette();
   const categoryColors = useCategoryColors();
@@ -2093,6 +2107,7 @@ function DayAmountSheet({
   hidden: boolean;
   onClose: () => void;
 }) {
+  const currency = useReportCurrency();
   const palette = usePalette();
   return (
     <Modal visible={!!day} transparent animationType="slide" onRequestClose={onClose}>
@@ -2123,6 +2138,7 @@ function TransactionPeekSheet({
   dateLabel?: string;
   onClose: () => void;
 }) {
+  const currency = useReportCurrency();
   const palette = usePalette();
   return (
     <Modal visible={!!item} transparent animationType="slide" onRequestClose={onClose}>

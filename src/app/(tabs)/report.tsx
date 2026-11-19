@@ -1,3 +1,5 @@
+import { useFamilyCurrency } from '@/features/family/currency-context';
+import { useCurrencyDraft } from '@/features/family/use-currency-draft';
 import { onlineManager, useQueryClient } from '@tanstack/react-query';
 /**
  * 报表（Tab 2，流程 9 完整版）：周/月/年维度切换 + 收支结余概览 + 结余率仪表 + 消费趋势折线
@@ -87,7 +89,7 @@ import { displayCategoryName, i18n, INTL_LOCALE, t, useLocalePreference } from '
 import { fromI18nLanguage } from '@/i18n/locale';
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { buildCategoryHierarchy, categoryDescendantIds, type CategoryHierarchy } from '@/lib/category-hierarchy';
-import { calendarDateInTimeZone, currentPeriod, formatAmount, maskAmount, signForNet } from '@/lib/format';
+import { calendarDateInTimeZone, currentPeriod, maskAmount, signForNet } from '@/lib/format';
 import { memberDisplayName } from '@/lib/member-name';
 import { isNetworkAvailable, requestNetworkRecovery, useNetworkAvailable } from '@/lib/query-network';
 import {
@@ -244,6 +246,7 @@ function previousEqualRange(start: Date, end: Date): { start: Date; end: Date; l
 }
 
 export default function ReportScreen() {
+  const { formatAmount } = useFamilyCurrency();
   const { setInsights } = useReportInsights();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -1874,6 +1877,7 @@ function IncomeTargetCard({
   hidden: boolean;
   onOpen: () => void;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   const progress = target > 0 ? Math.min(1, income / target) : 0;
   const activeTarget = target > 0 ? Math.round(target * (targets.activeRatio / 100)) : 0;
   const passiveTarget = Math.max(0, target - activeTarget);
@@ -1984,6 +1988,7 @@ function TargetMetric({
   color: string;
   hidden: boolean;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   const pct = target > 0 ? Math.round((value / target) * 100) : 0;
   return (
     <View style={styles.targetMetric}>
@@ -2009,12 +2014,15 @@ function IncomeTargetSheet({
   onSave: (targets: IncomeTargets) => void;
   onClose: () => void;
 }) {
+  const { code, symbol } = useFamilyCurrency();
+  const currencyDraft = useCurrencyDraft(undefined, visible);
   const palette = useSheetPalette();
   const [annual, setAnnual] = useState(() => centsToYuanText(targets.annual));
   const [custom, setCustom] = useState(() => centsToYuanText(targets.custom));
   const [activeRatio, setActiveRatio] = useState(() => String(targets.activeRatio));
 
   const save = () => {
+    if (!currencyDraft.check(code)) return;
     const ratio = Math.max(0, Math.min(100, Math.round(Number(activeRatio) || DEFAULT_INCOME_TARGETS.activeRatio)));
     onSave({ annual: yuanTextToCents(annual), custom: yuanTextToCents(custom), activeRatio: ratio });
     onClose();
@@ -2024,8 +2032,11 @@ function IncomeTargetSheet({
     <PageSheet visible={visible} onClose={onClose}>
       <View style={[styles.root, { backgroundColor: palette.base }]}>
         <SafeAreaView edges={['top', 'left', 'right']} style={styles.flex}>
-          <SheetHeader title={t('report.incomeTarget')} onClose={onClose} onConfirm={save} />
+          <SheetHeader title={t('report.incomeTarget')} onClose={onClose} onConfirm={save} confirmDisabled={!code} />
           <View style={styles.customRangeContent}>
+            <Text style={{ color: palette.textSecondary }}>
+              {t('currency.inputHint', { code: code ?? '—', symbol })}
+            </Text>
             <TargetInputCard
               label={t('report.annualTarget')}
               value={annual}
@@ -2079,6 +2090,7 @@ function TargetInputCard({
 }
 
 function buildFinancialInsights({
+  formatAmount,
   income,
   expense,
   expenseTotal,
@@ -2093,6 +2105,7 @@ function buildFinancialInsights({
   hidden,
   nowMs,
 }: {
+  formatAmount: ReturnType<typeof useFamilyCurrency>['formatAmount'];
   income: number;
   expense: number;
   expenseTotal: number;
@@ -2215,8 +2228,10 @@ function FinancialInsightsCard({
   hidden: boolean;
   onPress: (insights: FinancialInsight[]) => void;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   const [nowMs] = useState(() => Date.now());
   const insights = buildFinancialInsights({
+    formatAmount,
     income,
     expense,
     expenseTotal,
@@ -2307,9 +2322,11 @@ function FinancialInsightsDetailSheet({
   hidden: boolean;
   onClose: () => void;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   const palette = useSheetPalette();
   const [nowMs] = useState(() => Date.now());
   const insights = buildFinancialInsights({
+    formatAmount,
     income,
     expense,
     expenseTotal,
@@ -2543,6 +2560,7 @@ function ScopeOverviewCard({
   hidden: boolean;
   onOpenComparison?: () => void;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   const { width, fontScale } = useWindowDimensions();
   const rateText = rate == null ? '—' : `${Math.round(rate * 100)}%`;
   if (futurePeriod) {
@@ -2627,7 +2645,7 @@ function ScopeOverviewCard({
         expense: maskAmount(formatAmount(expense, '-'), hidden),
         balance: maskAmount(formatAmount(balance, signForNet(balance)), hidden),
         suffix: currentPeriod ? t('report.overviewInProgress') : '',
-      })}${comparison ? ` · ${comparison.shortLabel} · ${comparisonChangeText(scope, comparison, hidden)}` : ''}`}
+      })}${comparison ? ` · ${comparison.shortLabel} · ${comparisonChangeText(scope, comparison, hidden, formatAmount)}` : ''}`}
       style={[styles.monthlyOverview, { backgroundColor: palette.card }]}
     >
       <View style={styles.overviewHeader}>
@@ -2674,7 +2692,7 @@ function ScopeOverviewCard({
         </Text>
         {comparison ? (
           <Text style={{ color: palette.textPrimary, fontWeight: '600' }}>
-            {comparisonChangeText(scope, comparison, hidden)}
+            {comparisonChangeText(scope, comparison, hidden, formatAmount)}
           </Text>
         ) : null}
         {onOpenComparison ? <SymbolView name="chevron.right" size={13} tintColor={palette.textSecondary} /> : null}
@@ -2683,7 +2701,12 @@ function ScopeOverviewCard({
   );
 }
 
-function comparisonChangeText(scope: ReportScope, comparison: FamilyComparison, hidden: boolean): string {
+function comparisonChangeText(
+  scope: ReportScope,
+  comparison: FamilyComparison,
+  hidden: boolean,
+  formatAmount: ReturnType<typeof useFamilyCurrency>['formatAmount'],
+): string {
   const change = reportComparisonChange(
     comparison.currentValues[scope],
     comparison.previousValues[scope],
@@ -2775,6 +2798,7 @@ function AmountTrendCard({
   onOpen,
   metric,
 }: AmountTrendProps & { metric: 'income' | 'expense' }) {
+  const { formatAmount } = useFamilyCurrency();
   const selectedIndex = series.length - 1;
   const patternId = `trend-${useId().replace(/:/g, '')}`;
   const { width, fontScale } = useWindowDimensions();
@@ -2938,6 +2962,7 @@ function BalanceWaterfallCard({
   hidden: boolean;
   onOpen?: () => void;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   const { locale } = useLocalePreference();
   const topCategories = categories.slice(0, 4);
   const topTotal = topCategories.reduce((sum, item) => sum + item.amount, 0);
@@ -3143,6 +3168,7 @@ function MonthlyBudgetCard({
   hidden: boolean;
   onOpen?: () => void;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   if (!total || total <= 0) {
     return (
       <View style={[styles.card, styles.budgetCard, { backgroundColor: palette.card }]}>
@@ -3261,6 +3287,7 @@ function MonthlyExpenseCategoryCard({
   onOpenDetail: (detail: CategoryDetail) => void;
   emptyText?: string;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   const { locale } = useLocalePreference();
   const { fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(0);
@@ -3555,6 +3582,7 @@ function SavingsGoalsCard({
   hidden: boolean;
   onOpen: () => void;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   if (loading) {
     return (
       <View style={[styles.card, styles.goalsCard, { backgroundColor: palette.card }]}>
@@ -3749,6 +3777,7 @@ function CategoryDetailSheet({
   hidden: boolean;
   onClose: () => void;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   const palette = useSheetPalette();
   const catColors = useCategoryColors();
   const { locale } = useLocalePreference();
@@ -4049,6 +4078,7 @@ function CategoryDetailTrendChart({
   palette: ReturnType<typeof usePalette>;
   hidden: boolean;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const selected = selectedIndex == null ? null : (series[selectedIndex] ?? null);
   const W = 320;
@@ -4145,6 +4175,7 @@ function MemberAnalysisSheet({
   hidden: boolean;
   onClose: () => void;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   const palette = useSheetPalette();
   const catColors = useCategoryColors();
   const { locale } = useLocalePreference();

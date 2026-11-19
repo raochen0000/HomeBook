@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { Tables } from '@/lib/database.types';
+import { CURRENCY_HEADER, type CurrencyCode } from '@/lib/currency';
 import { supabase } from '@/lib/supabase';
 
 import { queryKeys } from './keys';
@@ -26,6 +27,7 @@ export function useBudget(period: string) {
 
 export type SaveBudgetInput = {
   familyId: string;
+  expectedCurrency: CurrencyCode;
   period: string;
   totalAmount: number;
   alertEnabled: boolean;
@@ -34,13 +36,15 @@ export type SaveBudgetInput = {
 
 /** 保存预算：由服务端在同一事务内校验并替换一级分类预算。 */
 export async function saveBudget(input: SaveBudgetInput): Promise<void> {
-  const { error } = await supabase.rpc('save_family_budget', {
-    p_family_id: input.familyId,
-    p_period: input.period,
-    p_total_amount: input.totalAmount,
-    p_alert_enabled: input.alertEnabled,
-    p_categories: input.categories.filter((category) => category.amount > 0),
-  });
+  const { error } = await supabase
+    .rpc('save_family_budget', {
+      p_family_id: input.familyId,
+      p_period: input.period,
+      p_total_amount: input.totalAmount,
+      p_alert_enabled: input.alertEnabled,
+      p_categories: input.categories.filter((category) => category.amount > 0),
+    })
+    .setHeader(CURRENCY_HEADER, input.expectedCurrency);
   if (error) throw error;
 }
 

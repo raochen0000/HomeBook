@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { useFamilyCurrency } from '@/features/family/currency-context';
 import { useTheme } from '@/hooks/use-theme';
 import {
   TEST_ACCOUNTS,
@@ -26,6 +27,7 @@ import {
 import { supabase } from '@/lib/supabase';
 
 export default function DevScreen() {
+  const { code, formatAmount } = useFamilyCurrency();
   const theme = useTheme();
   const [email, setEmail] = useState<string | null>(null);
   const [log, setLog] = useState<string>('（操作结果会显示在这里）');
@@ -98,7 +100,9 @@ export default function DevScreen() {
           <ThemedView type="background" style={styles.row}>
             {button('我的 profile', () => run('getMyProfile', getMyProfile))}
             {button('确保有家庭', () => run('ensureFamily', () => ensureFamily()))}
-            {button('记一笔 ¥25.80', () => run('addSampleExpense', () => addSampleExpense()))}
+            {button(`记一笔 ${formatAmount(2580)}`, () =>
+              run('addSampleExpense', () => addSampleExpense(2580, '午饭', code ?? 'CNY')),
+            )}
             {button('读概览', () => run('fetchOverview', fetchOverview))}
           </ThemedView>
 

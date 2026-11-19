@@ -9,6 +9,7 @@ import {
   type TransactionCursor,
 } from '@/features/home/home-data';
 import type { Tables, TablesInsert } from '@/lib/database.types';
+import { CURRENCY_HEADER, type CurrencyCode } from '@/lib/currency';
 import { supabase } from '@/lib/supabase';
 
 import { queryKeys } from './keys';
@@ -19,11 +20,12 @@ export type Transaction = Tables<'transactions'>;
 export type NewTransaction = Pick<
   TablesInsert<'transactions'>,
   'family_id' | 'type' | 'amount' | 'category_id' | 'recorder_user_id' | 'note' | 'occurred_at'
->;
+> & { expectedCurrency: CurrencyCode };
 
 /** 编辑流水可改字段（family_id 创建后不可变，不在此列）。 */
 export type EditTransaction = {
   id: string;
+  expectedCurrency: CurrencyCode;
   type: 'expense' | 'income';
   amount: number;
   category_id: string;
@@ -106,7 +108,13 @@ export function useHomeTransactionFeed(familyId: string | null | undefined) {
 }
 
 export async function createTransaction(input: NewTransaction): Promise<Transaction> {
-  const { data, error } = await supabase.from('transactions').insert(input).select('*').single();
+  const { expectedCurrency, ...row } = input;
+  const { data, error } = await supabase
+    .from('transactions')
+    .insert(row)
+    .select('*')
+    .single()
+    .setHeader(CURRENCY_HEADER, expectedCurrency);
   if (error) throw error;
   return data;
 }
@@ -127,8 +135,14 @@ export function useCreateTransaction() {
 
 /** 编辑流水：仅更新可改字段（family_id 不可变，由 DB 触发器兜底拒绝）。 */
 export async function updateTransaction(input: EditTransaction): Promise<Transaction> {
-  const { id, ...patch } = input;
-  const { data, error } = await supabase.from('transactions').update(patch).eq('id', id).select('*').single();
+  const { id, expectedCurrency, ...patch } = input;
+  const { data, error } = await supabase
+    .from('transactions')
+    .update(patch)
+    .eq('id', id)
+    .select('*')
+    .single()
+    .setHeader(CURRENCY_HEADER, expectedCurrency);
   if (error) throw error;
   return data;
 }

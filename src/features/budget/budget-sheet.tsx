@@ -1,3 +1,5 @@
+import { useFamilyCurrency } from '@/features/family/currency-context';
+import { useCurrencyDraft } from '@/features/family/use-currency-draft';
 /**
  * 预算（流程 8）：查看本月总预算/已用/剩余 + 分类预算执行条；仅户主可设置/调整。
  * 「已用」口径排除储蓄类流水（与报表一致）。预警一律按总预算计算；分类超支单独高亮。
@@ -39,7 +41,7 @@ import { Radius, Space, useCategoryColors, usePalette, useSheetPalette } from '@
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { budgetLevel, daysToMonthEnd } from '@/lib/budget';
 import { categoryColorKey } from '@/lib/category-style';
-import { currentPeriodInTimeZone, formatAmount, monthLabel } from '@/lib/format';
+import { currentPeriodInTimeZone, monthLabel } from '@/lib/format';
 import { isNetworkAvailable } from '@/lib/query-network';
 
 const toCents = (raw: string) => Math.round(Number(raw || '0') * 100);
@@ -169,6 +171,7 @@ function BudgetView({
   isOwner: boolean;
   onEdit: () => void;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   const catColors = useCategoryColors();
   useLocalePreference();
   const catsQ = useCategories('expense');
@@ -277,10 +280,12 @@ function BudgetView({
 
 // ── 设置 / 调整预算（户主）──────────────────────────────────────────────────
 function Editor({ period, onBack }: { period: string; onBack: () => void }) {
+  const { code, symbol } = useFamilyCurrency();
   const palette = useSheetPalette();
   useLocalePreference();
   const catColors = useCategoryColors();
   const familyQ = useMyFamily();
+  const currencyDraft = useCurrencyDraft(familyQ.data?.id);
   const budgetQ = useBudget(period);
   const catsQ = useCategories('expense');
   const layoutQ = useCategoryLayout();
@@ -319,6 +324,8 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
   const overAllocated = totalCents > 0 && catSum > totalCents;
   const canSave =
     totalCents > 0 &&
+    !!currencyDraft.draftCode &&
+    !currencyDraft.verifying &&
     !saveM.isPending &&
     layoutQ.isSuccess &&
     catsQ.isSuccess &&
@@ -346,8 +353,11 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
     }
     const doSave = async () => {
       try {
+        const expectedCurrency = await currencyDraft.verify();
+        if (!expectedCurrency) return;
         await saveM.mutateAsync({
           familyId: fid,
+          expectedCurrency,
           period,
           totalAmount: totalCents,
           alertEnabled,
@@ -355,6 +365,7 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
         });
         onBack();
       } catch (e) {
+        if (await currencyDraft.handleConflict(e)) return;
         Alert.alert(t('account.saveFailed'), (e as Error).message ?? String(e), alertOk());
       }
     };
@@ -395,6 +406,9 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
               </Pressable>
             ) : null}
             <Text style={[styles.groupTitle, { color: palette.textSecondary }]}>{t('budget.monthTotal')}</Text>
+            <Text style={{ color: palette.textSecondary }}>
+              {t('currency.inputHint', { code: code ?? '—', symbol })}
+            </Text>
             <TextInput
               style={[styles.bigAmount, { backgroundColor: palette.card, color: palette.textPrimary }]}
               placeholder="0.00"

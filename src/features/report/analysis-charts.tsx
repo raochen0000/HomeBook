@@ -1,28 +1,31 @@
+import { useFamilyCurrency } from '@/features/family/currency-context';
 import { useId, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Defs, Line, Pattern, Rect } from 'react-native-svg';
 
 import { Radius, Space, usePalette } from '@/constants/design';
 import { i18n, t } from '@/i18n';
-import { formatAmount, maskAmount, signForNet } from '@/lib/format';
+import { maskAmount, signForNet } from '@/lib/format';
 import { reportChartScale, reportComparisonChange } from '@/lib/report-presentation';
 
 type Metric = 'income' | 'expense' | 'balance';
 type ComparisonValues = { income: number; expense: number; balance: number; hasRecords: boolean };
 
-function amount(value: number, hidden: boolean, signed = false): string {
-  return maskAmount(formatAmount(value, signed || value < 0 ? signForNet(value) : ''), hidden);
-}
-
 function metricTitle(metric: Metric): string {
   return t(metric === 'balance' ? 'report.balance' : `record.${metric}`);
 }
 
-function metricAmount(value: number, metric: Metric, hidden: boolean): string {
-  return maskAmount(
-    formatAmount(value, metric === 'income' ? '+' : metric === 'expense' ? '-' : signForNet(value)),
-    hidden,
-  );
+function useChartAmounts() {
+  const { formatAmount } = useFamilyCurrency();
+  return {
+    amount: (value: number, hidden: boolean, signed = false) =>
+      maskAmount(formatAmount(value, signed || value < 0 ? signForNet(value) : ''), hidden),
+    metricAmount: (value: number, metric: Metric, hidden: boolean) =>
+      maskAmount(
+        formatAmount(value, metric === 'income' ? '+' : metric === 'expense' ? '-' : signForNet(value)),
+        hidden,
+      ),
+  };
 }
 
 function Axis({
@@ -88,6 +91,7 @@ export function ComparisonChart({
   footer: string;
   hidden: boolean;
 }) {
+  const { amount, metricAmount } = useChartAmounts();
   const palette = usePalette();
   const { width: screenWidth, fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(Math.max(1, screenWidth - 40));
@@ -267,6 +271,7 @@ export function TrendChart({
   currentPeriod: boolean;
   average: number;
 }) {
+  const { amount, metricAmount } = useChartAmounts();
   const palette = usePalette();
   const { width: screenWidth, fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(Math.max(1, screenWidth - 40));

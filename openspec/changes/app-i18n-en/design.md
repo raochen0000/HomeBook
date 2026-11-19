@@ -51,6 +51,8 @@ PRD §18.3.5 已定该组合。SDK 56 的 Localization 指南把 `react-i18next`
 
 ### 4. 日期与金额
 
+> 历史说明：该多语言改造完成后，家庭货币功能已替代下文固定 `¥` 的旧约束，现行规则见 PRD §2.6。
+
 `format.ts` 的问候语、今天/昨天、`M月` 改走 `i18n.t` + `Intl.DateTimeFormat`（locale 为 `zh-CN` / `en-US`）。金额仍 `¥` 与两位小数，不跟语言变币种。调用点在 render 中执行，以便切语言后刷新。
 
 ### 5. 推送 locale 挂在设备令牌上

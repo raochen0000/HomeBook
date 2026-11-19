@@ -17,9 +17,9 @@
 
 ### 1.2 金额约定（重要）
 
-- **所有金额字段统一以「分」为单位，类型 `bigint`**，避免浮点误差。
-  - 例：`¥123.45` 存为 `12345`。
-- 前端负责「分 ↔ 元」换算与展示；接口传输一律传「分」。
+- **所有金额字段统一以所选家庭货币的百分之一为单位，类型 `bigint`**，避免浮点误差。首版支持的货币均保留两位小数。
+  - 例：`¥123.45` 或 `$123.45` 均存为 `12345`，货币由所属家庭决定。
+- 前端负责最小单位与展示金额的换算；改变家庭货币不会换算或修改已有整数。
 
 ### 1.3 删除约定
 
@@ -95,9 +95,12 @@ erDiagram
 | `cover_url`                 | string    | null     | Supabase Storage 家庭封面 URL；无封面时前端用暖色默认底 / 插画占位（加入预览卡、家庭页头用，PRD §3.5 / 流程 4） |
 | `owner_user_id`             | UUID      | FK→USER  | 户主，**每家唯一**                                                                                              |
 | `timezone`                  | string    | not null | 账期时区（创建时落定，见 PRD §2.5）                                                                             |
+| `currency_code`             | text      | not null | 家庭统一货币代码，旧家庭默认 CNY；仅户主可修改（PRD §2.6）                                                     |
 | `member_count`              | int       | ≤ 5      | 冗余计数，便于上限校验                                                                                          |
 | `status`                    | enum      |          | `active` / `dissolved`                                                                                          |
 | `created_at` / `updated_at` | timestamp |          |                                                                                                                 |
+
+`currency_code` 受支持列表约束。新建家庭使用 `create_family_with_currency` 在一个事务内写入初始值，旧的 `create_family` 继续默认 CNY。新客户端的金额写入携带草稿货币并在服务端锁定家庭记录后比较；无标识的旧客户端金额写入只允许用于 CNY 家庭。后台定时作业无用户会话，直接沿用当时的家庭货币。旧客户端对非 CNY 家庭仍可能错误显示 `¥`，上线前须另行解决访问及升级策略。
 
 ### 3.3 MEMBERSHIP（成员关系）
 

@@ -222,6 +222,7 @@ export type Database = {
           avatar_url: string | null;
           cover_url: string | null;
           created_at: string;
+          currency_code: string;
           id: string;
           member_count: number;
           name: string;
@@ -235,6 +236,7 @@ export type Database = {
           avatar_url?: string | null;
           cover_url?: string | null;
           created_at?: string;
+          currency_code?: string;
           id?: string;
           member_count?: number;
           name: string;
@@ -248,6 +250,7 @@ export type Database = {
           avatar_url?: string | null;
           cover_url?: string | null;
           created_at?: string;
+          currency_code?: string;
           id?: string;
           member_count?: number;
           name?: string;
@@ -1179,6 +1182,7 @@ export type Database = {
           avatar_url: string | null;
           cover_url: string | null;
           created_at: string;
+          currency_code: string;
           id: string;
           member_count: number;
           name: string;
@@ -1194,6 +1198,10 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      create_family_with_currency: {
+        Args: { p_name: string; p_timezone: string; p_currency_code: string };
+        Returns: Database['public']['Tables']['families']['Row'];
       };
       create_invitation: {
         Args: { p_force_new?: boolean };
@@ -1341,6 +1349,7 @@ export type Database = {
           avatar_url: string | null;
           cover_url: string | null;
           created_at: string;
+          currency_code: string;
           id: string;
           member_count: number;
           name: string;
@@ -1444,6 +1453,7 @@ export type Database = {
           avatar_url: string | null;
           cover_url: string | null;
           created_at: string;
+          currency_code: string;
           id: string;
           member_count: number;
           name: string;

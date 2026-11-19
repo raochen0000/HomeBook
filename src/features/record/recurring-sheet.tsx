@@ -1,3 +1,5 @@
+import { useFamilyCurrency } from '@/features/family/currency-context';
+import { useCurrencyDraft } from '@/features/family/use-currency-draft';
 /**
  * 定时收支编辑面板（PRD §18 自定义能力）。复用记账面板（record-sheet）的视觉语言：
  * 原生 pageSheet 壳 + 支出/收入分段 + 大号金额 + 自定义键盘 + 分类网格 + 记账人（户主可选）。
@@ -122,6 +124,8 @@ export function RecurringSheet({ visible, onClose, familyId, recorderId, editing
 }
 
 function RecurringForm({ familyId, recorderId, editing, onClose, onSaved }: Omit<RecurringSheetProps, 'visible'>) {
+  const { symbol } = useFamilyCurrency();
+  const currencyDraft = useCurrencyDraft(familyId);
   const palette = useSheetPalette();
   useLocalePreference();
   const catColors = useCategoryColors();
@@ -186,6 +190,7 @@ function RecurringForm({ familyId, recorderId, editing, onClose, onSaved }: Omit
     cents > 0 &&
     !!effectiveCategoryId &&
     !!familyId &&
+    !!currencyDraft.draftCode &&
     !saving &&
     categoriesQ.data !== undefined &&
     layoutQ.data !== undefined &&
@@ -227,9 +232,7 @@ function RecurringForm({ familyId, recorderId, editing, onClose, onSaved }: Omit
           categoriesQ.refetch({ throwOnError: true, cancelRefetch: false }).then((r) => r.data),
           layoutQ.refetch({ throwOnError: true, cancelRefetch: false }).then((r) => r.data),
           hiddenQ.refetch({ throwOnError: true, cancelRefetch: false }).then((r) => r.data),
-          familyQ.isStale || familyQ.isError
-            ? familyQ.refetch({ throwOnError: true, cancelRefetch: false }).then((r) => r.data)
-            : familyQ.data,
+          familyQ.refetch({ throwOnError: true, cancelRefetch: false }).then((r) => r.data),
           membersQ.isStale || membersQ.isError
             ? membersQ.refetch({ throwOnError: true, cancelRefetch: false }).then((r) => r.data)
             : membersQ.data,
@@ -240,6 +243,8 @@ function RecurringForm({ familyId, recorderId, editing, onClose, onSaved }: Omit
         Alert.alert(t('record.networkRetry'), undefined, alertOk());
         return;
       }
+      const expectedCurrency = currencyDraft.check(latestFamily.currency_code);
+      if (!expectedCurrency) return;
       const selectable = selectableRecordCategories(
         buildCategoryHierarchy(latestCategories, latestLayout),
         type,
@@ -264,6 +269,7 @@ function RecurringForm({ familyId, recorderId, editing, onClose, onSaved }: Omit
       if (editing) {
         await updateM.mutateAsync({
           id: editing.id,
+          expectedCurrency,
           type,
           amount: cents,
           category_id: effectiveCategoryId,
@@ -277,6 +283,7 @@ function RecurringForm({ familyId, recorderId, editing, onClose, onSaved }: Omit
       } else {
         await createM.mutateAsync({
           family_id: familyId,
+          expectedCurrency,
           recorder_user_id: recorderUserId,
           created_by: recorderId,
           type,
@@ -294,6 +301,7 @@ function RecurringForm({ familyId, recorderId, editing, onClose, onSaved }: Omit
       onSaved?.();
       onClose();
     } catch (e) {
+      if (await currencyDraft.handleConflict(e)) return;
       if (writeStarted && isLikelyNetworkError(e))
         Alert.alert(t('record.recurringSaveUncertain'), undefined, alertOk());
       else if (isSaveAttemptTimeout(e) || isLikelyNetworkError(e))
@@ -383,7 +391,7 @@ function RecurringForm({ familyId, recorderId, editing, onClose, onSaved }: Omit
 
         {/* 大号金额 */}
         <View style={styles.amountRow}>
-          <Text style={[styles.amountSign, { color: amountColor }]}>{`${sign}¥`}</Text>
+          <Text style={[styles.amountSign, { color: amountColor }]}>{`${sign}${symbol}`}</Text>
           <Text style={[styles.amountInt, { color: amountColor }]}>{parts.integer}</Text>
           {parts.hasDot ? <Text style={[styles.amountDec, { color: amountColor }]}>{`.${parts.decimal}`}</Text> : null}
         </View>

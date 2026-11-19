@@ -1,3 +1,4 @@
+import { useFamilyCurrency } from '@/features/family/currency-context';
 /**
  * 首页 UI 组件（@expo/ui/swift-ui 原生 SwiftUI 渲染）。
  * 视觉对齐参考图 + DESIGN.md：浅灰底 + 白卡、分类圆底图标、两段式金额、收支语义色。
@@ -30,7 +31,7 @@ import { ListUserAvatar } from '@/components/list-user-avatar';
 import { Radius, Space, Typography, usePalette } from '@/constants/design';
 import { t } from '@/i18n';
 import { budgetLevel, budgetStage } from '@/lib/budget';
-import { amountParts, formatAmount, signForNet } from '@/lib/format';
+import { signForNet } from '@/lib/format';
 
 // ── 两段式金额：整数主字号 + 小数降一档（DESIGN §8）────────────────────────────
 export function AmountText({
@@ -48,7 +49,9 @@ export function AmountText({
   decimalSize: number;
   weight?: 'regular' | 'medium' | 'semibold' | 'bold';
 }) {
+  const { amountParts } = useFamilyCurrency();
   const p = amountParts(cents, sign);
+  if (!p) return <Text modifiers={[font({ size: integerSize, weight }), foregroundColor(color)]}>—</Text>;
   return (
     <HStack spacing={0} alignment="firstTextBaseline">
       <Text modifiers={[font({ size: integerSize, weight }), foregroundColor(color)]}>
@@ -246,6 +249,7 @@ export function DayGroup({
   /** 流水内容相对分组卡片边缘的内边距。 */
   rowInsets?: ContentInsets;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   const palette = usePalette();
   // 定宽 = 屏宽 − 页边距：header 在系统默认缩进的可用区内居中，溢出对称，
   // 从而左右边缘与上方 Hero 卡 / 分组白卡对齐（系统 header 缩进不可直接清零）。
@@ -332,6 +336,7 @@ function MaskOrAmount({
   weight?: 'regular' | 'medium' | 'semibold' | 'bold';
   hidden: boolean;
 }) {
+  const { symbol } = useFamilyCurrency();
   const boxHeight = amountLineHeight(integerSize);
   return (
     <HStack modifiers={[frame({ height: boxHeight })]}>
@@ -350,7 +355,7 @@ function MaskOrAmount({
           <HStack spacing={0} alignment="firstTextBaseline">
             <Text
               modifiers={[font({ size: integerSize, weight }), foregroundColor(color)]}
-            >{`${sign ?? ''}¥••••`}</Text>
+            >{`${sign ?? ''}${symbol}••••`}</Text>
             <Text modifiers={[font({ size: decimalSize, weight: 'regular' }), foregroundColor(color)]}>.••</Text>
           </HStack>
         ) : null}
@@ -372,6 +377,7 @@ function ProgressCaption({
   totalCents: number;
   daysLeft: number;
 }) {
+  const { formatAmount, symbol } = useFamilyCurrency();
   const palette = usePalette();
   const lineHeight = Typography.footnote.lineHeight;
   const visible = t('home.usedCaption', {
@@ -379,7 +385,7 @@ function ProgressCaption({
     total: formatAmount(totalCents, ''),
     days: daysLeft,
   });
-  const masked = t('home.usedCaptionMasked', { days: daysLeft });
+  const masked = t('home.usedCaptionMasked', { days: daysLeft, symbol });
   const caption = hidden ? masked : visible;
   const textMods = [font({ size: 12 }), foregroundColor(palette.textSecondary), lineLimit(1), truncationMode('tail')];
   return (

@@ -11,6 +11,7 @@ import { useEffect, useRef } from 'react';
 import { AppState, InteractionManager } from 'react-native';
 
 import { generateDueRecurring, queryKeys } from '@/api';
+import { useFamilyCurrency } from '@/features/family/currency-context';
 import { useSession } from '@/lib/auth';
 
 const LAST_CATCHUP_KEY = 'recurring.lastCatchupDate';
@@ -27,10 +28,11 @@ export function useRecurringCatchup() {
   const { session, offline } = useSession();
   const userId = offline ? null : (session?.user.id ?? null);
   const qc = useQueryClient();
+  const { code } = useFamilyCurrency();
   const running = useRef(false);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || !code) return;
     let active = true;
     let initialPaintPending = true;
     let yieldTimer: ReturnType<typeof setTimeout> | null = null;
@@ -43,7 +45,7 @@ export function useRecurringCatchup() {
       if (last === today) return; // 今天已补记过，跳过
       running.current = true;
       try {
-        const n = await generateDueRecurring();
+        const n = await generateDueRecurring(code);
         await AsyncStorage.setItem(LAST_CATCHUP_KEY, today).catch(() => {});
         if (active && n > 0) {
           await Promise.all([
@@ -74,5 +76,5 @@ export function useRecurringCatchup() {
       if (yieldTimer) clearTimeout(yieldTimer);
       sub.remove();
     };
-  }, [userId, qc]);
+  }, [userId, qc, code]);
 }

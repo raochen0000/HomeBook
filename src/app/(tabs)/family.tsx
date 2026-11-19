@@ -1,3 +1,4 @@
+import { useFamilyCurrency } from '@/features/family/currency-context';
 /**
  * 家庭（Tab 3）：有家庭·户主 → 身份仪表盘（hero + 成员 + 快捷功能带实时角标 + 家庭管理）；
  * 无家庭 → 创建/加入兜底；非户主成员 → 仪表盘 + 退出家庭。
@@ -52,16 +53,17 @@ import { SavingsSheet } from '@/features/savings/savings-sheet';
 import { TAB_HEADER_ESTIMATED_HEIGHT, useCollapsibleHeader } from '@/features/shared/use-collapsible-header';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { budgetLevel, daysToMonthEnd } from '@/lib/budget';
-import { currentPeriodInTimeZone, formatAmount } from '@/lib/format';
+import { currentPeriodInTimeZone } from '@/lib/format';
 import { memberDisplayName } from '@/lib/member-name';
 import { isNetworkAvailable } from '@/lib/query-network';
 
-/** 瓦片角标用的紧凑金额：分 → 「¥1,280」（取整到元，带千分位）。 */
-function formatCny(cents: number): string {
-  return `¥${Math.round(cents / 100).toLocaleString('en-US')}`;
+/** Compact household amount used in the budget tile. */
+function formatCompactAmount(cents: number, symbol: string): string {
+  return symbol ? `${symbol}${Math.round(cents / 100).toLocaleString('en-US')}` : '—';
 }
 
 export default function FamilyScreen() {
+  const { symbol } = useFamilyCurrency();
   const palette = usePalette();
   useLocalePreference();
   const insets = useSafeAreaInsets();
@@ -146,7 +148,7 @@ export default function FamilyScreen() {
     : budgetTotal == null
       ? t('settings.notSet')
       : budgetRemaining >= 0
-        ? t('common.leftover', { amount: formatCny(budgetRemaining) })
+        ? t('common.leftover', { amount: formatCompactAmount(budgetRemaining, symbol) })
         : t('common.overBudget');
 
   // ── 储蓄目标：数量角标 + 「家庭当下」精选目标（截止日最近的进行中目标）──
@@ -491,13 +493,22 @@ export default function FamilyScreen() {
                     />
                   </>
                 ) : (
-                  <ManageRow
-                    icon="rectangle.portrait.and.arrow.right"
-                    title={t('family.leave')}
-                    sub={t('family.leaveSub')}
-                    onPress={onLeave}
-                    danger
-                  />
+                  <>
+                    <ManageRow
+                      icon="gearshape"
+                      title={t('family.settings')}
+                      sub={t('currency.memberSettings')}
+                      onPress={() => setSettingsOpen(true)}
+                    />
+                    <View style={[styles.divider, { backgroundColor: palette.separator }]} />
+                    <ManageRow
+                      icon="rectangle.portrait.and.arrow.right"
+                      title={t('family.leave')}
+                      sub={t('family.leaveSub')}
+                      onPress={onLeave}
+                      danger
+                    />
+                  </>
                 )}
               </View>
             </View>
@@ -661,6 +672,7 @@ function FamilyCollaborationCard({
   onViewLatest: () => void;
   onRetry: () => void;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   const palette = usePalette();
   useLocalePreference();
   const hasTodayActivity = todayCount > 0 && latestTransaction != null;
@@ -872,6 +884,7 @@ function FamilyNowCard({
   onSavingsList: () => void;
   onGoalDetail: (id: string) => void;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   const level = budgetLevel(budgetPct);
   useLocalePreference();
   const budgetColor = level === 'danger' ? palette.danger : level === 'warning' ? palette.warning : palette.accent;

@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { Tables } from '@/lib/database.types';
+import { CURRENCY_HEADER, type CurrencyCode } from '@/lib/currency';
 import { supabase } from '@/lib/supabase';
 
 import { queryKeys } from './keys';
@@ -46,6 +47,7 @@ export function useSavingsEntries(goalId: string | null) {
 
 export type NewGoal = {
   family_id: string;
+  expectedCurrency: CurrencyCode;
   name: string;
   target_amount: number;
   deadline?: string | null;
@@ -53,7 +55,13 @@ export type NewGoal = {
 };
 
 export async function createGoal(input: NewGoal): Promise<SavingsGoal> {
-  const { data, error } = await supabase.from('savings_goals').insert(input).select().single();
+  const { expectedCurrency, ...row } = input;
+  const { data, error } = await supabase
+    .from('savings_goals')
+    .insert(row)
+    .select()
+    .single()
+    .setHeader(CURRENCY_HEADER, expectedCurrency);
   if (error) throw error;
   return data;
 }
@@ -61,15 +69,24 @@ export async function createGoal(input: NewGoal): Promise<SavingsGoal> {
 export async function updateGoal(
   id: string,
   patch: { name?: string; target_amount?: number; deadline?: string | null; note?: string | null },
+  expectedCurrency: CurrencyCode,
 ): Promise<SavingsGoal> {
-  const { data, error } = await supabase.from('savings_goals').update(patch).eq('id', id).select().single();
+  const { data, error } = await supabase
+    .from('savings_goals')
+    .update(patch)
+    .eq('id', id)
+    .select()
+    .single()
+    .setHeader(CURRENCY_HEADER, expectedCurrency);
   if (error) throw error;
   return data;
 }
 
 /** 删除目标：已存余额回吐为收入流水（仅户主，走 RPC 保证原子）。 */
-export async function deleteGoal(goalId: string): Promise<void> {
-  const { error } = await supabase.rpc('delete_savings_goal', { p_goal_id: goalId });
+export async function deleteGoal(goalId: string, expectedCurrency: CurrencyCode): Promise<void> {
+  const { error } = await supabase
+    .rpc('delete_savings_goal', { p_goal_id: goalId })
+    .setHeader(CURRENCY_HEADER, expectedCurrency);
   if (error) throw error;
 }
 
@@ -95,19 +112,23 @@ export function useUpdateGoal() {
   return useGoalMutation(
     ({
       id,
+      expectedCurrency,
       ...patch
     }: {
       id: string;
+      expectedCurrency: CurrencyCode;
       name?: string;
       target_amount?: number;
       deadline?: string | null;
       note?: string | null;
-    }) => updateGoal(id, patch),
+    }) => updateGoal(id, patch, expectedCurrency),
   );
 }
 
 export function useDeleteGoal() {
-  return useGoalMutation((goalId: string) => deleteGoal(goalId));
+  return useGoalMutation(({ goalId, expectedCurrency }: { goalId: string; expectedCurrency: CurrencyCode }) =>
+    deleteGoal(goalId, expectedCurrency),
+  );
 }
 
 /** 存入：金额单位分；version 为读取目标时的乐观锁版本号。 */
@@ -115,14 +136,17 @@ export async function savingsDeposit(
   goalId: string,
   amountCents: number,
   version: number,
+  expectedCurrency: CurrencyCode,
   note = '',
 ): Promise<SavingsGoal> {
-  const { data, error } = await supabase.rpc('savings_deposit', {
-    p_goal_id: goalId,
-    p_amount: amountCents,
-    p_note: note,
-    p_expected_version: version,
-  });
+  const { data, error } = await supabase
+    .rpc('savings_deposit', {
+      p_goal_id: goalId,
+      p_amount: amountCents,
+      p_note: note,
+      p_expected_version: version,
+    })
+    .setHeader(CURRENCY_HEADER, expectedCurrency);
   if (error) throw error;
   return data;
 }
@@ -131,14 +155,17 @@ export async function savingsWithdraw(
   goalId: string,
   amountCents: number,
   version: number,
+  expectedCurrency: CurrencyCode,
   note = '',
 ): Promise<SavingsGoal> {
-  const { data, error } = await supabase.rpc('savings_withdraw', {
-    p_goal_id: goalId,
-    p_amount: amountCents,
-    p_note: note,
-    p_expected_version: version,
-  });
+  const { data, error } = await supabase
+    .rpc('savings_withdraw', {
+      p_goal_id: goalId,
+      p_amount: amountCents,
+      p_note: note,
+      p_expected_version: version,
+    })
+    .setHeader(CURRENCY_HEADER, expectedCurrency);
   if (error) throw error;
   return data;
 }
@@ -158,16 +185,22 @@ function useSavingsMutation<TArgs>(fn: (args: TArgs) => Promise<unknown>) {
   });
 }
 
-export type SavingsArgs = { goalId: string; amountCents: number; version: number; note?: string };
+export type SavingsArgs = {
+  goalId: string;
+  amountCents: number;
+  version: number;
+  expectedCurrency: CurrencyCode;
+  note?: string;
+};
 
 export function useSavingsDeposit() {
-  return useSavingsMutation(({ goalId, amountCents, version, note }: SavingsArgs) =>
-    savingsDeposit(goalId, amountCents, version, note),
+  return useSavingsMutation(({ goalId, amountCents, version, expectedCurrency, note }: SavingsArgs) =>
+    savingsDeposit(goalId, amountCents, version, expectedCurrency, note),
   );
 }
 
 export function useSavingsWithdraw() {
-  return useSavingsMutation(({ goalId, amountCents, version, note }: SavingsArgs) =>
-    savingsWithdraw(goalId, amountCents, version, note),
+  return useSavingsMutation(({ goalId, amountCents, version, expectedCurrency, note }: SavingsArgs) =>
+    savingsWithdraw(goalId, amountCents, version, expectedCurrency, note),
   );
 }

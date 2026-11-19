@@ -1,5 +1,6 @@
 /** 家庭 / profile 数据访问 + 家庭相关 RPC（创建、邀请、加入）。 */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { getLocales } from 'expo-localization';
 
 import {
   pickAndUploadAvatar,
@@ -10,6 +11,7 @@ import {
   type PickedFamilyCover,
 } from '@/adapters/storage';
 import type { Tables } from '@/lib/database.types';
+import { initialCurrencyForDevice, type CurrencyCode } from '@/lib/currency';
 import { buildLedgerMembers, type LedgerMember } from '@/lib/member-name';
 import { validateNickname } from '@/lib/profile';
 import { supabase } from '@/lib/supabase';
@@ -125,14 +127,15 @@ export async function fetchMyFamily(): Promise<Family | null> {
   return data;
 }
 
-export function useMyFamily() {
-  return useQuery({ queryKey: queryKeys.family, queryFn: fetchMyFamily, networkMode: 'always' });
+export function useMyFamily(enabled = true) {
+  return useQuery({ queryKey: queryKeys.family, queryFn: fetchMyFamily, networkMode: 'always', enabled });
 }
 
 export async function createFamily(name: string, timezone = 'Asia/Shanghai'): Promise<Family> {
-  const { data, error } = await supabase.rpc('create_family', {
+  const { data, error } = await supabase.rpc('create_family_with_currency', {
     p_name: name,
     p_timezone: timezone,
+    p_currency_code: initialCurrencyForDevice(getLocales()[0]?.currencyCode),
   });
   if (error) throw error;
   return data;
@@ -308,19 +311,26 @@ export type FamilySettingsInput = {
   slogan: string;
   avatarUrl: string | null;
   coverUrl: string | null;
+  currencyCode: CurrencyCode;
+  expectedCurrencyCode: CurrencyCode;
 };
 
 export async function updateFamilySettings(familyId: string, input: FamilySettingsInput): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('families')
     .update({
       name: input.name,
       slogan: input.slogan,
       avatar_url: input.avatarUrl,
       cover_url: input.coverUrl,
+      currency_code: input.currencyCode,
     })
-    .eq('id', familyId);
+    .eq('id', familyId)
+    .eq('currency_code', input.expectedCurrencyCode)
+    .select('id')
+    .maybeSingle();
   if (error) throw error;
+  if (!data) throw new Error('HOUSEHOLD_SETTINGS_CHANGED');
 }
 
 /** 改家庭名（仅户主）。成功后刷新 family 缓存。 */

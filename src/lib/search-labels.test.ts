@@ -18,14 +18,14 @@ describe('summarizeSelectedLabels', () => {
 
 describe('compactAmountFilterLabel', () => {
   it('formats amount chips in the default locale', () => {
-    expect(compactAmountFilterLabel('', '')).toBe('金额');
-    expect(compactAmountFilterLabel('100', '500')).toBe('¥100–500');
-    expect(compactAmountFilterLabel('10000', '50000')).toBe('¥1万–5万');
-    expect(compactAmountFilterLabel('100', '')).toBe('¥100+');
-    expect(compactAmountFilterLabel('', '500')).toBe('≤¥500');
+    expect(compactAmountFilterLabel('', '', '¥')).toBe('金额');
+    expect(compactAmountFilterLabel('100', '500', '¥')).toBe('¥100–500');
+    expect(compactAmountFilterLabel('10000', '50000', '¥')).toBe('¥1万–5万');
+    expect(compactAmountFilterLabel('100', '', '¥')).toBe('¥100+');
+    expect(compactAmountFilterLabel('', '500', '¥')).toBe('≤¥500');
     setAppLocale('en');
-    expect(compactAmountFilterLabel('10000', '50000')).toBe('¥10k–50k');
-    expect(compactAmountFilterLabel('', '')).toBe('Amount');
+    expect(compactAmountFilterLabel('10000', '50000', '¥')).toBe('¥10k–50k');
+    expect(compactAmountFilterLabel('', '', '¥')).toBe('Amount');
   });
 });
 

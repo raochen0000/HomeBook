@@ -1,3 +1,4 @@
+import { useFamilyCurrency } from '@/features/family/currency-context';
 import { SymbolView } from 'expo-symbols';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -7,7 +8,7 @@ import { PageSheet } from '@/components/page-sheet';
 import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
 import { Radius, Space, usePalette, useSheetPalette } from '@/constants/design';
 import { t } from '@/i18n';
-import { formatAmount, maskAmount } from '@/lib/format';
+import { maskAmount } from '@/lib/format';
 import { type Dimension } from '@/lib/report';
 import { buildExpensePeriodStats, type ExpenseDay } from './more-stats';
 
@@ -21,10 +22,6 @@ function periodLabel(range: Range) {
   const label = (d: Date) => `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
   return `${label(range.start)} – ${label(end)}`;
 }
-function amount(value: number, hidden: boolean) {
-  return maskAmount(formatAmount(Math.round(value), ''), hidden);
-}
-
 export function MoreStatsEntryCard({
   days,
   range,
@@ -60,6 +57,8 @@ export function MoreStatsSheet({
   dimension,
   ...props
 }: Props & { visible: boolean; onClose: () => void; dimension: Dimension }) {
+  const { formatAmount } = useFamilyCurrency();
+  const amount = (value: number, hidden: boolean) => maskAmount(formatAmount(Math.round(value), ''), hidden);
   const palette = useSheetPalette();
   const { width } = useWindowDimensions();
   const stats = useMemo(

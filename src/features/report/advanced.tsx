@@ -1,3 +1,4 @@
+import { useFamilyCurrency } from '@/features/family/currency-context';
 /**
  * P1 高级报表卡（PRD §11.5.1）：结余率仪表 / 累计同期对比 / 收支对比双柱 / 分类环比
  * / 大额支出 Top 5 / 收入结构。
@@ -16,7 +17,7 @@ import { ReportCardHeader, ReportInfoButton, ReportPreviewCard } from '@/feature
 import { Donut } from '@/features/report/donut';
 import { i18n, t } from '@/i18n';
 import { fromI18nLanguage } from '@/i18n/locale';
-import { formatAmount, maskAmount, signForNet } from '@/lib/format';
+import { maskAmount, signForNet } from '@/lib/format';
 import type { CumulativeSeries, PeriodFlow } from '@/lib/report';
 
 type Palette = ReturnType<typeof usePalette>;
@@ -164,6 +165,7 @@ export function CumulativeCard({
   palette: Palette;
   hidden?: boolean;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   const W = 320;
   const H = 132;
   const axisW = 34;
@@ -295,6 +297,7 @@ export function IncomeExpenseCard({
   currentPeriod?: boolean;
   onOpen?: () => void;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const W = 320;
   const H = 150;
@@ -532,6 +535,7 @@ export function CategoryMomCard({
   onRetry: () => void;
   onOpen?: () => void;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   return (
     <ReportPreviewCard
       onPress={failed || loading ? undefined : onOpen}
@@ -621,6 +625,7 @@ export function TopExpensesCard({
   hidden?: boolean;
   onOpen: () => void;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   const [infoOpen, setInfoOpen] = useState(false);
   const previewItems = items.slice(0, 5);
   const max = Math.max(1, ...previewItems.map((item) => item.amount));
@@ -690,6 +695,7 @@ export function IncomeStructureCard({
   onOpenCategory?: (slice: IncomeSlice) => void;
   onOpenAnalysis?: () => void;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   if (slices.length === 0) {
     return (
       <ReportPreviewCard onPress={onOpenAnalysis} style={[styles.card, { backgroundColor: palette.card }]}>

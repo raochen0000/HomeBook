@@ -398,7 +398,7 @@ begin
   -- ════════════════════════════════════════════════════════════════════════
   insert into public.notifications (user_id, type, channel, payload, read_at, created_at, pushed_at) values
     (v_uids[1], 'budget_alert',    'in_app',
-       jsonb_build_object('text','娱乐 本月预算已用满（¥60 / ¥60）','period','2026-07'),
+       jsonb_build_object('text','娱乐 本月预算已用满','period','2026-07'),
        null, now() - interval '2 hours', now()),
     (v_uids[1], 'monthly_summary', 'in_app',
        jsonb_build_object('period','2026-06'),

@@ -1,3 +1,4 @@
+import { useFamilyCurrency } from '@/features/family/currency-context';
 import {
   Button as NativeButton,
   DatePicker,
@@ -314,6 +315,7 @@ export function AmountFilterCard({
   onChange: (filters: SearchFilters) => void;
   onSlidingChange: (sliding: boolean) => void;
 }) {
+  const { symbol } = useFamilyCurrency();
   const palette = useSheetPalette();
   const [sliderDraft, setSliderDraft] = useState<AmountSliderDraft | null>(null);
   const sliderSession = useRef<ReturnType<typeof createAmountSliderSession> | null>(null);
@@ -351,7 +353,7 @@ export function AmountFilterCard({
       title={t('search.amount')}
       summary={
         filters.amountMinYuan || filters.amountMaxYuan
-          ? compactAmountFilterLabel(filters.amountMinYuan, filters.amountMaxYuan)
+          ? compactAmountFilterLabel(filters.amountMinYuan, filters.amountMaxYuan, symbol)
           : t('common.all')
       }
     >
@@ -388,7 +390,7 @@ export function AmountFilterCard({
               {t(key === 'amountMinYuan' ? 'search.minAmount' : 'search.maxAmount')}
             </Text>
             <View style={styles.valueRow}>
-              <Text style={{ color: palette.textPrimary }}>¥</Text>
+              <Text style={{ color: palette.textPrimary }}>{symbol}</Text>
               <TextInput
                 accessibilityLabel={t(key === 'amountMinYuan' ? 'search.minAmount' : 'search.maxAmount')}
                 keyboardType="decimal-pad"

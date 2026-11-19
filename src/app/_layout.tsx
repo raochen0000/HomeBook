@@ -6,6 +6,7 @@ import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-c
 import { LaunchScreenOverlay } from '@/components/launch-screen';
 import { ToastHost } from '@/components/toast';
 import { NotificationGate } from '@/features/notifications/notification-gate';
+import { FamilyCurrencyProvider } from '@/features/family/currency-context';
 import { useNotificationObserver } from '@/features/notifications/use-notification-observer';
 import { usePushRegistration } from '@/features/notifications/use-push-registration';
 import { useRecurringCatchup } from '@/features/record/use-recurring-catchup';
@@ -25,7 +26,9 @@ export default function RootLayout() {
         <LocalePreferenceProvider>
           <SessionProvider>
             <QueryCacheProvider>
-              <AppShell />
+              <FamilyCurrencyProvider>
+                <AppShell />
+              </FamilyCurrencyProvider>
             </QueryCacheProvider>
           </SessionProvider>
         </LocalePreferenceProvider>

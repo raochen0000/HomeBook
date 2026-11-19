@@ -63,13 +63,14 @@ function trimNumberText(value: string): string {
   return n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 }
 
-export function compactAmountFilterLabel(minYuan: string, maxYuan: string): string {
+export function compactAmountFilterLabel(minYuan: string, maxYuan: string, symbol: string): string {
   const min = minYuan.trim();
   const max = maxYuan.trim();
   if (!min && !max) return t('search.amount');
-  if (min && max) return `¥${trimNumberText(min)}–${trimNumberText(max)}`;
-  if (min) return `¥${trimNumberText(min)}+`;
-  return `≤¥${trimNumberText(max)}`;
+  if (!symbol) return '—';
+  if (min && max) return `${symbol}${trimNumberText(min)}–${trimNumberText(max)}`;
+  if (min) return `${symbol}${trimNumberText(min)}+`;
+  return `≤${symbol}${trimNumberText(max)}`;
 }
 
 export function isAmountFilterUnrestricted(minYuan: string, maxYuan: string): boolean {

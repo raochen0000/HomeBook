@@ -5,6 +5,8 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { useFamilyCurrency } from '@/features/family/currency-context';
+import { CURRENCY_HEADER, type CurrencyCode } from '@/lib/currency';
 import type { Tables, TablesInsert } from '@/lib/database.types';
 import { supabase } from '@/lib/supabase';
 
@@ -29,11 +31,12 @@ export type NewRecurringRule = Pick<
   | 'frequency'
   | 'start_date'
   | 'end_date'
->;
+> & { expectedCurrency: CurrencyCode };
 
 /** 编辑规则可改字段（family_id / created_by 创建后不可变，不在此列）。 */
 export type EditRecurringRule = {
   id: string;
+  expectedCurrency?: CurrencyCode;
   type?: 'expense' | 'income';
   amount?: number;
   category_id?: string;
@@ -64,7 +67,13 @@ export function useRecurringRules() {
 }
 
 export async function createRecurringRule(input: NewRecurringRule): Promise<RecurringRule> {
-  const { data, error } = await supabase.from('recurring_transactions').insert(input).select('*').single();
+  const { expectedCurrency, ...row } = input;
+  const { data, error } = await supabase
+    .from('recurring_transactions')
+    .insert(row)
+    .select('*')
+    .single()
+    .setHeader(CURRENCY_HEADER, expectedCurrency);
   if (error) throw error;
   return data;
 }
@@ -79,8 +88,10 @@ export function useCreateRecurringRule() {
 
 /** 编辑规则（含 enabled 开关）：只更新传入字段。 */
 export async function updateRecurringRule(input: EditRecurringRule): Promise<RecurringRule> {
-  const { id, ...patch } = input;
-  const { data, error } = await supabase.from('recurring_transactions').update(patch).eq('id', id).select('*').single();
+  const { id, expectedCurrency, ...patch } = input;
+  const request = supabase.from('recurring_transactions').update(patch).eq('id', id).select('*').single();
+  if (expectedCurrency) request.setHeader(CURRENCY_HEADER, expectedCurrency);
+  const { data, error } = await request;
   if (error) throw error;
   return data;
 }
@@ -108,8 +119,10 @@ export function useDeleteRecurringRule() {
 }
 
 /** 补记当前家庭到期的定时收支（幂等 RPC），返回本次新生成条数。 */
-export async function generateDueRecurring(): Promise<number> {
-  const { data, error } = await supabase.rpc('generate_due_recurring_transactions');
+export async function generateDueRecurring(expectedCurrency: CurrencyCode): Promise<number> {
+  const { data, error } = await supabase
+    .rpc('generate_due_recurring_transactions')
+    .setHeader(CURRENCY_HEADER, expectedCurrency);
   if (error) throw error;
   return data ?? 0;
 }
@@ -117,8 +130,9 @@ export async function generateDueRecurring(): Promise<number> {
 /** 新建或编辑后尝试补记已到期的规则；生成后失效流水缓存。 */
 export function useGenerateDueRecurring() {
   const qc = useQueryClient();
+  const { code } = useFamilyCurrency();
   return useMutation({
-    mutationFn: generateDueRecurring,
+    mutationFn: () => (code ? generateDueRecurring(code) : Promise.resolve(0)),
     onSuccess: (n) => {
       if (n > 0) {
         qc.invalidateQueries({ queryKey: queryKeys.transactions });

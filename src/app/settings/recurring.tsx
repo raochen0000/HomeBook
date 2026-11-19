@@ -1,3 +1,4 @@
+import { useFamilyCurrency } from '@/features/family/currency-context';
 /**
  * G10.2 定时收支（PRD §18 自定义能力）。原生 SwiftUI List 实现。
  *
@@ -25,11 +26,11 @@ import { Space, useCategoryColors, usePalette } from '@/constants/design';
 import { RecurringSheet } from '@/features/record/recurring-sheet';
 import { Caption, SettingsList } from '@/features/settings/native-list';
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
-import { formatAmount } from '@/lib/format';
 
 type IconName = ComponentProps<typeof Image>['systemName'];
 
 export default function RecurringScreen() {
+  const { formatAmount } = useFamilyCurrency();
   const palette = usePalette();
   useLocalePreference();
   const catColors = useCategoryColors();

@@ -1,6 +1,32 @@
 /** 简体中文文案。key 结构须与 en.ts 对齐。 */
 const zhHans = {
   appName: 'HomeBook',
+  currency: {
+    title: '记账货币',
+    hint: '全家共用同一种记账货币，仅户主可修改。',
+    choose: '选择记账货币',
+    confirmTitle: '更改家庭记账货币？',
+    confirmBody:
+      '从 {{before}} 更改为 {{after}} 后，历史账单、预算、储蓄目标和定时收支都将使用新货币。金额数字不变，也不会按汇率换算。请确认这些金额原本就是新货币金额。',
+    changedTitle: '家庭货币已更改',
+    changedBody: '家庭现在使用 {{currency}}。请检查金额后再次保存。',
+    conflictRetry: '家庭货币状态刚刚变化，请检查金额后再次保存。',
+    unavailable: '家庭货币暂不可用，请联网重试。',
+    inputHint: '金额单位：{{code}}（{{symbol}}）',
+    settingsChanged: '家庭设置已发生变化，请重新打开后再试。',
+    memberSettings: '查看家庭资料和记账规则',
+    cny: '人民币',
+    usd: '美元',
+    gbp: '英镑',
+    eur: '欧元',
+    cad: '加拿大元',
+    aud: '澳大利亚元',
+    nzd: '新西兰元',
+    sgd: '新加坡元',
+    hkd: '港元',
+    twd: '新台币',
+    myr: '马来西亚令吉',
+  },
   common: {
     save: '保存',
     cancel: '取消',
@@ -263,7 +289,7 @@ const zhHans = {
     setBudgetCta: '设置本月预算，掌握可支配额度',
     waitOwnerBudget: '待户主设置预算',
     usedCaption: '已用 {{used}} / {{total}} · 距月底 {{days}} 天',
-    usedCaptionMasked: '已用 ¥•••• / ¥•••• · 距月底 {{days}} 天',
+    usedCaptionMasked: '已用 {{symbol}}•••• / {{symbol}}•••• · 距月底 {{days}} 天',
   },
   record: {
     title: '记一笔',

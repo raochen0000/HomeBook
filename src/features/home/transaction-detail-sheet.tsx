@@ -1,3 +1,4 @@
+import { useFamilyCurrency } from '@/features/family/currency-context';
 /**
  * 流水详情（只读）：列表项点击后从底部升起、贴合内容高度的 bottom sheet（抓手可下拉关 / 点遮罩关）。
  * 内容短且固定，用系统 pageSheet 会在底部留大片空白；RN Modal 无 detent / 自适应高度，故自绘贴合内容
@@ -21,7 +22,7 @@ import { i18n } from '@/i18n/instance';
 import { fromI18nLanguage, INTL_LOCALE } from '@/i18n/locale';
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { buildCategoryHierarchy, categoryPath } from '@/lib/category-hierarchy';
-import { clockTime, formatAmount, maskAmount, signForType } from '@/lib/format';
+import { clockTime, maskAmount, signForType } from '@/lib/format';
 import { memberDisplayName } from '@/lib/member-name';
 
 /** 下拉超过此位移（pt）即判定为关闭，否则弹回原位。 */
@@ -92,6 +93,7 @@ function Body({
   onClose: () => void;
   hidden: boolean;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   const palette = usePalette();
   useLocalePreference();
   const insets = useSafeAreaInsets();

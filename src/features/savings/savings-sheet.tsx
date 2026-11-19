@@ -1,3 +1,5 @@
+import { useFamilyCurrency } from '@/features/family/currency-context';
+import { useCurrencyDraft } from '@/features/family/use-currency-draft';
 /**
  * 储蓄目标（流程 7）：列表 / 详情 / 新建·编辑 / 存入·取出，单 Modal 内 view 状态切换。
  * - 所有成员可创建、存入、取出；仅户主可删除（删除回吐余额为收入流水，走 RPC）。
@@ -28,7 +30,7 @@ import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cac
 import { Radius, Space, usePalette, useSheetPalette } from '@/constants/design';
 import { alertOk, t, useLocalePreference } from '@/i18n';
 import { INTL_LOCALE } from '@/i18n/locale';
-import { formatAmount } from '@/lib/format';
+
 import { isNetworkAvailable } from '@/lib/query-network';
 
 const MAX_ACTIVE = 5;
@@ -155,6 +157,7 @@ function GoalList({
   loading: boolean;
   setView: (v: ViewState) => void;
 }) {
+  const { formatAmount } = useFamilyCurrency();
   useLocalePreference();
   const onNew = () => {
     if (goals.length >= MAX_ACTIVE) {
@@ -231,6 +234,8 @@ function GoalDetail({
   onBack: () => void;
   setView: (v: ViewState) => void;
 }) {
+  const { formatAmount } = useFamilyCurrency();
+  const currencyDraft = useCurrencyDraft(goal.family_id);
   const palette = useSheetPalette();
   const { locale } = useLocalePreference();
   const profileQ = useMyProfile();
@@ -258,9 +263,12 @@ function GoalDetail({
           style: 'destructive',
           onPress: async () => {
             try {
-              await deleteM.mutateAsync(goal.id);
+              const expectedCurrency = await currencyDraft.verify();
+              if (!expectedCurrency) return;
+              await deleteM.mutateAsync({ goalId: goal.id, expectedCurrency });
               onBack();
             } catch (e) {
+              if (await currencyDraft.handleConflict(e)) return;
               Alert.alert(t('home.deleteFailed'), (e as Error).message ?? String(e), alertOk());
             }
           },
@@ -405,9 +413,11 @@ function deadlineFromMonths(months: number | null): string | null {
 }
 
 function GoalForm({ goal, onBack }: { goal: SavingsGoal | null; onBack: () => void }) {
+  const { code, symbol } = useFamilyCurrency();
   const palette = useSheetPalette();
   useLocalePreference();
   const familyQ = useMyFamily();
+  const currencyDraft = useCurrencyDraft(goal?.family_id ?? familyQ.data?.id);
   const createM = useCreateGoal();
   const updateM = useUpdateGoal();
   const isEdit = !!goal;
@@ -420,7 +430,8 @@ function GoalForm({ goal, onBack }: { goal: SavingsGoal | null; onBack: () => vo
 
   const saving = createM.isPending || updateM.isPending;
   const targetCents = toCents(target);
-  const canSave = name.trim() !== '' && targetCents > 0 && !saving;
+  const canSave =
+    name.trim() !== '' && targetCents > 0 && !!currencyDraft.draftCode && !currencyDraft.verifying && !saving;
 
   const resolveDeadline = (): string | null | undefined => {
     if (preset === 'keep') return undefined; // 不修改
@@ -432,10 +443,13 @@ function GoalForm({ goal, onBack }: { goal: SavingsGoal | null; onBack: () => vo
     if (!canSave) return;
     const trimmed = name.trim();
     try {
+      const expectedCurrency = await currencyDraft.verify();
+      if (!expectedCurrency) return;
       if (isEdit) {
         const deadline = resolveDeadline();
         await updateM.mutateAsync({
           id: goal.id,
+          expectedCurrency,
           name: trimmed,
           target_amount: targetCents,
           note: note.trim() || null,
@@ -449,6 +463,7 @@ function GoalForm({ goal, onBack }: { goal: SavingsGoal | null; onBack: () => vo
         }
         await createM.mutateAsync({
           family_id: fid,
+          expectedCurrency,
           name: trimmed,
           target_amount: targetCents,
           deadline: deadlineFromMonths(DEADLINE_PRESETS.find((x) => x.key === preset)?.months ?? null),
@@ -457,6 +472,7 @@ function GoalForm({ goal, onBack }: { goal: SavingsGoal | null; onBack: () => vo
       }
       onBack();
     } catch (e) {
+      if (await currencyDraft.handleConflict(e)) return;
       Alert.alert(t('account.saveFailed'), (e as Error).message ?? String(e), alertOk());
     }
   };
@@ -484,7 +500,7 @@ function GoalForm({ goal, onBack }: { goal: SavingsGoal | null; onBack: () => vo
           />
         </Field>
 
-        <Field label={t('savings.amount')} palette={palette}>
+        <Field label={`${t('savings.amount')} · ${code ?? '—'} (${symbol})`} palette={palette}>
           <TextInput
             style={[styles.input, { backgroundColor: palette.card, color: palette.textPrimary }]}
             placeholder="0.00"
@@ -544,6 +560,8 @@ function TxnForm({
   onBack: () => void;
   onAchieved: (name: string) => void;
 }) {
+  const { formatAmount, code, symbol } = useFamilyCurrency();
+  const currencyDraft = useCurrencyDraft(goal.family_id);
   const palette = useSheetPalette();
   useLocalePreference();
   const depositM = useSavingsDeposit();
@@ -555,15 +573,18 @@ function TxnForm({
   const cents = toCents(raw);
   const saving = depositM.isPending || withdrawM.isPending;
   const overWithdraw = !isDep && cents > goal.saved_amount;
-  const canSave = cents > 0 && !overWithdraw && !saving;
+  const canSave = cents > 0 && !!currencyDraft.draftCode && !currencyDraft.verifying && !overWithdraw && !saving;
 
   const handleSave = async () => {
     if (!canSave) return;
     try {
+      const expectedCurrency = await currencyDraft.verify();
+      if (!expectedCurrency) return;
       const wasAchieved = !!goal.achieved_at;
       if (isDep) {
         const updated = (await depositM.mutateAsync({
           goalId: goal.id,
+          expectedCurrency,
           amountCents: cents,
           version: goal.version,
           note,
@@ -572,10 +593,17 @@ function TxnForm({
         // 首次达成 → 中性达成提示（PRD §9.6：仅首次触发一次；DESIGN §12 去礼花）
         if (!wasAchieved && updated?.achieved_at) onAchieved(goal.name);
       } else {
-        await withdrawM.mutateAsync({ goalId: goal.id, amountCents: cents, version: goal.version, note });
+        await withdrawM.mutateAsync({
+          goalId: goal.id,
+          amountCents: cents,
+          version: goal.version,
+          expectedCurrency,
+          note,
+        });
         onBack();
       }
     } catch (e) {
+      if (await currencyDraft.handleConflict(e)) return;
       Alert.alert(
         isDep ? t('savings.depositFail') : t('savings.withdrawFail'),
         (e as Error).message ?? String(e),
@@ -597,6 +625,9 @@ function TxnForm({
       <ScrollView contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled">
         <Text style={{ color: palette.textSecondary, paddingHorizontal: Space[1] }}>
           {t('savings.savedOf', { name: goal.name, amount: formatAmount(goal.saved_amount, '') })}
+        </Text>
+        <Text style={{ color: palette.textSecondary, paddingHorizontal: Space[1] }}>
+          {t('currency.inputHint', { code: code ?? '—', symbol })}
         </Text>
         <TextInput
           style={[styles.bigAmount, { backgroundColor: palette.card, color: isDep ? palette.expense : palette.income }]}

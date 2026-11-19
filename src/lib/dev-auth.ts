@@ -4,6 +4,7 @@
  * 测试账号必须由 `supabase/dev_seed.sql` 预置；这里仅执行登录，
  * 不会因为认证失败而注册账号或发送认证邮件。
  */
+import { CURRENCY_HEADER, type CurrencyCode } from './currency';
 import { supabase } from './supabase';
 
 export type TestAccount = {
@@ -82,8 +83,8 @@ export async function joinFamily(code: string) {
   return data;
 }
 
-/** 记一笔示例支出（默认 ¥25.80 餐饮），用于验证写入 + RLS。 */
-export async function addSampleExpense(amountCents = 2580, note = '午饭') {
+/** 记一笔示例支出（默认 25.80 餐饮），用于验证写入 + RLS。 */
+export async function addSampleExpense(amountCents = 2580, note = '午饭', expectedCurrency: CurrencyCode = 'CNY') {
   const profile = await getMyProfile();
   if (!profile?.current_family_id) throw new Error('请先创建/加入家庭');
 
@@ -107,7 +108,8 @@ export async function addSampleExpense(amountCents = 2580, note = '午饭') {
       recorder_user_id: profile.id,
     })
     .select('id, amount, note, occurred_at')
-    .single();
+    .single()
+    .setHeader(CURRENCY_HEADER, expectedCurrency);
   if (error) throw error;
   return data;
 }

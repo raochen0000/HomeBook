@@ -1,3 +1,4 @@
+import { useFamilyCurrency } from '@/features/family/currency-context';
 /**
  * 月度总结（流程 9 / PRD §11.5.2）：独立 push 页（`/summary`）、可翻月的单一视图。
  * 用户会久留、来回翻月查看数据，故为带系统返回头的独立页面，而非 Modal（DESIGN §9.9 规则 3）。
@@ -49,7 +50,7 @@ import {
 import { StatementProgress, SummaryLoadErrorState } from '@/features/report/monthly-summary-ui';
 import { SummaryStat } from '@/features/report/summary-stat';
 import { displayCategoryName, t, useLocalePreference } from '@/i18n';
-import { currentPeriodInTimeZone, formatAmount } from '@/lib/format';
+import { currentPeriodInTimeZone } from '@/lib/format';
 import { isNetworkAvailable, requestNetworkRecovery } from '@/lib/query-network';
 
 /** 「YYYY 年 M 月」基础标题；进行中实例在外层追加「· 截至今日」。 */
@@ -63,6 +64,7 @@ export function MonthlySummaryScreen({ initialPeriod }: { initialPeriod?: string
 }
 
 function Screen({ initialPeriod }: { initialPeriod?: string }) {
+  const { formatAmount } = useFamilyCurrency();
   const router = useRouter();
   const palette = usePalette();
   const { locale } = useLocalePreference();
