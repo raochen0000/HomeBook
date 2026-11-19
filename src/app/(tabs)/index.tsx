@@ -53,7 +53,6 @@ import {
 import { ThemedText } from '@/components/themed-text';
 import { toast } from '@/components/toast';
 import { Radius, Space, TabBarInset, useCategoryColors, usePalette } from '@/constants/design';
-import { BudgetSheet } from '@/features/budget/budget-sheet';
 import {
   DayGroup,
   EndOfListHint,
@@ -328,7 +327,6 @@ export default function HomeScreen() {
   const router = useRouter();
   const openSummary = (period: string) => router.push({ pathname: '/summary', params: { period } });
   // 预算设置（降级态户主 CTA）。
-  const [budgetOpen, setBudgetOpen] = useState(false);
 
   // 记账面板状态：editing=null 为新建，否则编辑该流水。
   const [sheet, setSheet] = useState<{ open: boolean; editing: Transaction | null; familyId: string }>({
@@ -554,7 +552,7 @@ export default function HomeScreen() {
                     hidden={amountsHidden}
                     onToggleHidden={toggleAmounts}
                     onPress={() => openSummary(period)}
-                    onSetBudget={() => setBudgetOpen(true)}
+                    onSetBudget={() => router.push('/budget')}
                     showBudgetPrompt={overview.status === 'ready'}
                     contentInsets={HOME_CONTENT_INSETS.hero}
                     pageHorizontalInset={HOME_CONTENT_INSETS.dayHeaderHorizontal}
@@ -757,7 +755,6 @@ export default function HomeScreen() {
       {/* 月度总结为独立 push 页（/summary），入口在脉搏卡与月初提醒，见 openSummary。 */}
 
       {/* 预算设置（降级态户主 CTA → 流程 8） */}
-      <BudgetSheet visible={budgetOpen} onClose={() => setBudgetOpen(false)} />
 
       {/* 流水详情弹窗（点击列表项 → 只读详情；点遮罩/X 关闭） */}
       <TransactionDetailSheet

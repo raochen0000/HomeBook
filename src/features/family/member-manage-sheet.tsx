@@ -1,8 +1,8 @@
 /**
  * 成员管理（流程 5/6 收口）：户主在此查看成员名册、转让户主、移除成员，并可邀请家人。
- * 仅户主入口可达（家庭页 → 家庭管理 → 成员管理）。
+ * 从家庭协作卡进入，户主可管理其他成员。
  * 点其他成员弹系统操作单（转让 / 移除）；移除 / 转让复用 DangerConfirmSheet 的「输入昵称 + 滑动确认」闸门。
- * 邀请页为独立 pageSheet，由父层（家庭页）打开——本页先关闭再请求父层开，避免 pageSheet 叠加（DESIGN §9.9）。
+ * 邀请面板由成员管理页打开，关闭后回到成员名册。
  */
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
@@ -10,8 +10,6 @@ import { ActionSheetIOS, Pressable, ScrollView, StyleSheet, Text, View } from 'r
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useMemberships, useMyProfile, useRemoveMember, useTransferOwnership, type FamilyMembership } from '@/api';
-import { PageSheet } from '@/components/page-sheet';
-import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
 import { UserAvatar } from '@/components/user-avatar';
 import { Radius, Space, useSheetPalette } from '@/constants/design';
 import { MAX_FAMILY_MEMBERS } from '@/constants/family';
@@ -24,24 +22,8 @@ function joinLabel(iso: string): string {
   return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`;
 }
 
-export function MemberManageSheet({
-  visible,
-  onClose,
-  onRequestInvite,
-  onDismiss,
-}: {
-  visible: boolean;
-  onClose: () => void;
-  /** 关闭本页并请求父层打开邀请页（pageSheet 不叠加，故先关再开，DESIGN §9.9）。 */
-  onRequestInvite: () => void;
-  /** 本页完全消失后回调，供父层在 dismiss 动画结束后再打开邀请页。 */
-  onDismiss?: () => void;
-}) {
-  return (
-    <PageSheet visible={visible} onClose={onClose} onDismiss={onDismiss}>
-      <Body onClose={onClose} onRequestInvite={onRequestInvite} />
-    </PageSheet>
-  );
+export function MemberManageScreen({ onClose, onRequestInvite }: { onClose: () => void; onRequestInvite: () => void }) {
+  return <Body onClose={onClose} onRequestInvite={onRequestInvite} />;
 }
 
 function Body({ onClose, onRequestInvite }: { onClose: () => void; onRequestInvite: () => void }) {
@@ -79,10 +61,7 @@ function Body({ onClose, onRequestInvite }: { onClose: () => void; onRequestInvi
 
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]}>
-      <SafeAreaView edges={['top', 'left', 'right']} style={styles.flex}>
-        {/* 悬浮磨砂标题区（自动保存型：纯标题，DESIGN §9.9）；关闭靠下滑手势 */}
-        <SheetHeader title={t('family.members')} />
-
+      <SafeAreaView edges={['left', 'right']} style={styles.flex}>
         <ScrollView contentContainerStyle={styles.content}>
           {/* 计数 + 邀请 */}
           <View style={styles.countRow}>
@@ -167,7 +146,7 @@ function Body({ onClose, onRequestInvite }: { onClose: () => void; onRequestInvi
         onConfirm={async () => {
           if (transferTarget) await transferM.mutateAsync(transferTarget.userId);
         }}
-        // 确认框退出后再关本页，回到家庭页并刷新为普通成员。同步关掉两层 Modal 会让 pageSheet 卡住。
+        // 确认框退出后返回家庭页并刷新为普通成员。
         onSuccess={onClose}
         onClose={() => setTransferTarget(null)}
       />
@@ -189,7 +168,7 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontSize: 17, fontWeight: '600', textAlign: 'center' },
   action: { fontSize: 16 },
   content: {
-    paddingTop: SHEET_CONTENT_TOP_PADDING,
+    paddingTop: Space[4],
     paddingHorizontal: Space[6],
     paddingBottom: Space[12],
     gap: Space[3],

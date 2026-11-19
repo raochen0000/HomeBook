@@ -56,24 +56,7 @@ function daysLeft(deadline: string | null): number | null {
   return Math.ceil((d.getTime() - now.getTime()) / 86400000);
 }
 
-export function SavingsSheet({
-  visible,
-  onClose,
-  initialGoalId,
-}: {
-  visible: boolean;
-  onClose: () => void;
-  /** 直接进入某目标详情（F9 深链，用于家庭页「家庭当下」卡点击）；为空则落列表。 */
-  initialGoalId?: string | null;
-}) {
-  return (
-    <PageSheet visible={visible} onClose={onClose}>
-      <Body initialGoalId={initialGoalId} />
-    </PageSheet>
-  );
-}
-
-function Body({ initialGoalId }: { initialGoalId?: string | null }) {
+export function SavingsScreen({ initialGoalId }: { initialGoalId?: string | null }) {
   const palette = useSheetPalette();
   useLocalePreference();
   const goalsQ = useSavingsGoals();
@@ -82,18 +65,30 @@ function Body({ initialGoalId }: { initialGoalId?: string | null }) {
   const [view, setView] = useState<ViewState>(
     initialGoalId ? { mode: 'detail', goalId: initialGoalId } : { mode: 'list' },
   );
-
+  const [open, setOpen] = useState(!!initialGoalId);
   const goals = goalsQ.data ?? [];
-  const currentGoal = (id: string) => goals.find((g) => g.id === id) ?? null;
+  const show = (next: ViewState) => {
+    setView(next);
+    setOpen(next.mode !== 'list');
+  };
+  const close = () => setOpen(false);
+  const goal = view.mode === 'detail' || view.mode === 'txn' ? goals.find((item) => item.id === view.goalId) : null;
+  const failed =
+    !goalsQ.data &&
+    (goalsQ.isError ||
+      familyQ.isError ||
+      profileQ.isError ||
+      (goalsQ.fetchStatus === 'paused' && !isNetworkAvailable()));
 
-  let content: React.ReactNode;
-  if (view.mode === 'list') {
-    content =
-      !goalsQ.data &&
-      (goalsQ.isError ||
-        familyQ.isError ||
-        profileQ.isError ||
-        (goalsQ.fetchStatus === 'paused' && !isNetworkAvailable())) ? (
+  return (
+    <View style={[styles.root, { backgroundColor: palette.base }]}>
+      {goalsQ.data ? (
+        <CacheInlineNotice
+          failed={hasSettledRefreshFailure([goalsQ, familyQ, profileQ])}
+          updatedAt={goalsQ.dataUpdatedAt}
+        />
+      ) : null}
+      {failed ? (
         <Pressable
           accessibilityRole="button"
           onPress={() => {
@@ -112,35 +107,26 @@ function Body({ initialGoalId }: { initialGoalId?: string | null }) {
           palette={palette}
           goals={goals}
           loading={goalsQ.isLoading || (!goalsQ.data && goalsQ.isPending)}
-          setView={setView}
+          setView={show}
         />
-      );
-  } else if (view.mode === 'form') {
-    content = <GoalForm goal={view.goal} onBack={() => setView({ mode: 'list' })} />;
-  } else if (view.mode === 'txn') {
-    const g = currentGoal(view.goalId);
-    content = g ? (
-      <TxnForm
-        goal={g}
-        dir={view.dir}
-        onBack={() => setView({ mode: 'detail', goalId: g.id })}
-        onAchieved={(name) => toast.success(t('savings.achieved', { name }))}
-      />
-    ) : null;
-  } else {
-    const g = currentGoal(view.goalId);
-    content = g ? <GoalDetail goal={g} onBack={() => setView({ mode: 'list' })} setView={setView} /> : null;
-  }
-
-  return (
-    <View style={[styles.root, { backgroundColor: palette.base }]}>
-      {goalsQ.data ? (
-        <CacheInlineNotice
-          failed={hasSettledRefreshFailure([goalsQ, familyQ, profileQ])}
-          updatedAt={goalsQ.dataUpdatedAt}
-        />
-      ) : null}
-      {content}
+      )}
+      <PageSheet visible={open} onClose={close} onDismiss={() => setView({ mode: 'list' })} allowSwipeDismissal>
+        {view.mode === 'detail' && goal ? <GoalDetail goal={goal} onBack={close} setView={setView} /> : null}
+        {view.mode === 'form' ? (
+          <GoalForm
+            goal={view.goal}
+            onBack={() => (view.goal ? setView({ mode: 'detail', goalId: view.goal.id }) : close())}
+          />
+        ) : null}
+        {view.mode === 'txn' && goal ? (
+          <TxnForm
+            goal={goal}
+            dir={view.dir}
+            onBack={() => setView({ mode: 'detail', goalId: goal.id })}
+            onAchieved={(name) => toast.success(t('savings.achieved', { name }))}
+          />
+        ) : null}
+      </PageSheet>
     </View>
   );
 }
@@ -168,9 +154,8 @@ function GoalList({
   };
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.flex}>
+    <SafeAreaView edges={['left', 'right']} style={styles.flex}>
       {/* 悬浮磨砂标题区（自动保存型：纯标题，DESIGN §9.9）；关闭靠下滑手势 */}
-      <SheetHeader title={t('savings.title')} />
 
       {loading ? (
         <View style={styles.center}>
@@ -278,11 +263,11 @@ function GoalDetail({
   };
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.flex}>
+    <SafeAreaView edges={['left', 'right']} style={styles.flex}>
       {/* 子视图：仅返回（DESIGN §9.9）；「编辑」入口移入内容区 */}
-      <SheetHeader title={goal.name} onBack={onBack} />
+      <SheetHeader title={goal.name} onClose={onBack} />
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingTop: SHEET_CONTENT_TOP_PADDING }]}>
         <View style={[styles.detailCard, { backgroundColor: palette.card }]}>
           <Text style={[styles.detailSaved, { color: palette.textPrimary }]}>
             {formatAmount(goal.saved_amount, '')}
@@ -478,11 +463,11 @@ function GoalForm({ goal, onBack }: { goal: SavingsGoal | null; onBack: () => vo
   };
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.flex}>
+    <SafeAreaView edges={['left', 'right']} style={styles.flex}>
       {/* 显式保存型：返回 + ✓（DESIGN §9.9） */}
       <SheetHeader
         title={isEdit ? t('savings.edit') : t('savings.create')}
-        onBack={onBack}
+        onClose={onBack}
         onConfirm={handleSave}
         confirmDisabled={!canSave}
       />
@@ -613,7 +598,7 @@ function TxnForm({
   };
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.flex}>
+    <SafeAreaView edges={['left', 'right']} style={styles.flex}>
       {/* 显式保存型：返回 + ✓（DESIGN §9.9） */}
       <SheetHeader
         title={isDep ? t('savings.deposit') : t('savings.withdraw')}
@@ -701,7 +686,7 @@ const styles = StyleSheet.create({
   action: { fontSize: 16, minWidth: 36 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Space[2], paddingHorizontal: Space[6] },
   content: {
-    paddingTop: SHEET_CONTENT_TOP_PADDING,
+    paddingTop: Space[4],
     paddingHorizontal: Space[6],
     paddingBottom: Space[12],
     gap: Space[3],
@@ -763,9 +748,11 @@ const styles = StyleSheet.create({
   field: { gap: Space[2] },
   input: { height: 50, borderRadius: Radius.md, paddingHorizontal: Space[4], fontSize: 16 },
   bigAmount: {
-    height: 72,
+    minHeight: 72,
     borderRadius: Radius.md,
     paddingHorizontal: Space[4],
+    paddingVertical: 0,
+    textAlignVertical: 'center',
     fontSize: 36,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],

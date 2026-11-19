@@ -33,10 +33,10 @@ import {
   type Category,
   type CategoryType,
 } from '@/api';
-import { PageSheet } from '@/components/page-sheet';
 import { CategoryLoadError } from '@/components/category-load-error';
 import { useCategoryLoadTimeout } from '@/components/use-category-load-timeout';
-import { SHEET_CONTENT_TOP_PADDING, SHEET_HEADER_HEIGHT, SheetHeader } from '@/components/sheet-header';
+import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
+import { PageSheet } from '@/components/page-sheet';
 import { Radius, Space, useCategoryColors, usePalette, useSheetPalette } from '@/constants/design';
 import { isLikelyNetworkError } from '@/features/record/save-attempt';
 import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
@@ -302,25 +302,31 @@ type ViewState =
 /** 兜底分类不可隐藏，保证记账时每种类型至少有一个可选分类。 */
 const PROTECTED_SYSTEM_NAMES = new Set(['其他支出', '其他收入']);
 
-export function CategoryManageSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  return (
-    <PageSheet visible={visible} onClose={onClose}>
-      <Body />
-    </PageSheet>
-  );
-}
-
-function Body() {
+export function CategoryManageScreen() {
   const palette = useSheetPalette();
   useLocalePreference();
-  const [view, setView] = useState<ViewState>({ mode: 'list' });
-
-  // 单壳内切换「列表 / 编辑器」，不再嵌套第二层 pageSheet（DESIGN §9.9：pageSheet 不叠加）。
-  if (view.mode === 'move') return <MoveCategory category={view.category} onBack={() => setView({ mode: 'list' })} />;
-  if (view.mode !== 'list') {
-    return <Editor view={view} onBack={() => setView({ mode: 'list' })} />;
-  }
-  return <List palette={palette} setView={setView} />;
+  const [view, setView] = useState<Exclude<ViewState, { mode: 'list' }> | null>(null);
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <List
+        palette={palette}
+        setView={(next) => {
+          if (next.mode !== 'list') {
+            setView(next);
+            setOpen(true);
+          }
+        }}
+      />
+      <PageSheet visible={open} onClose={() => setOpen(false)} onDismiss={() => setView(null)} allowSwipeDismissal>
+        {view?.mode === 'move' ? (
+          <MoveCategory category={view.category} onBack={() => setOpen(false)} />
+        ) : view ? (
+          <Editor view={view} onBack={() => setOpen(false)} />
+        ) : null}
+      </PageSheet>
+    </>
+  );
 }
 
 // ── 列表 ─────────────────────────────────────────────────────────────────────
@@ -612,7 +618,6 @@ function List({ palette, setView }: { palette: ReturnType<typeof usePalette>; se
   if (!catsQ.data || !layoutQ.data || !hiddenQ.data)
     return (
       <View style={styles.root}>
-        <SheetHeader title={t('category.title')} />
         <CategoryLoadError
           onRetry={() =>
             Promise.all([familyQ.refetch(), profileQ.refetch(), catsQ.refetch(), layoutQ.refetch(), hiddenQ.refetch()])
@@ -623,9 +628,8 @@ function List({ palette, setView }: { palette: ReturnType<typeof usePalette>; se
 
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]}>
-      <SafeAreaView edges={['top', 'left', 'right']} style={styles.flex}>
+      <SafeAreaView edges={['left', 'right']} style={styles.flex}>
         {/* 悬浮磨砂标题区（自动保存型：纯标题，DESIGN §9.9）；关闭靠下滑手势 */}
-        <SheetHeader title={t('category.title')} />
 
         {/* 支出 / 收入：iOS 原生分段控件（SwiftUI Picker.segmented） */}
         <Host style={styles.segmentHost}>
@@ -737,8 +741,8 @@ function MoveCategory({ category, onBack }: { category: Category; onBack: () => 
   };
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]}>
-      <SafeAreaView edges={['top', 'left', 'right']} style={styles.flex}>
-        <SheetHeader title={t('category.moveTitle')} onBack={onBack} />
+      <SafeAreaView edges={['left', 'right']} style={styles.flex}>
+        <SheetHeader title={t('category.moveTitle')} onClose={onBack} />
         <ScrollView contentContainerStyle={[styles.content, styles.moveContent]}>
           {currentParent ? (
             <Pressable style={styles.row} onPress={() => void choose(null)}>
@@ -910,7 +914,7 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
 
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]}>
-      <SafeAreaView edges={['top', 'left', 'right']} style={styles.flex}>
+      <SafeAreaView edges={['left', 'right']} style={styles.flex}>
         {/* 显式保存型：返回 + ✓（DESIGN §9.9） */}
         <SheetHeader
           title={
@@ -922,7 +926,7 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
                   ? t('category.addChild')
                   : t('category.add')
           }
-          onBack={onBack}
+          onClose={onBack}
           onConfirm={handleSave}
           confirmDisabled={!trimmed || saving || !layoutQ.isSuccess}
         />
@@ -988,7 +992,7 @@ const styles = StyleSheet.create({
   },
   title: { flex: 1, fontSize: 17, fontWeight: '600', textAlign: 'center' },
   action: { fontSize: 16 },
-  segmentHost: { height: 34, marginTop: SHEET_HEADER_HEIGHT, marginHorizontal: Space[4] },
+  segmentHost: { height: 34, marginTop: Space[4], marginHorizontal: Space[4] },
   content: { paddingHorizontal: Space[6], paddingTop: Space[4], paddingBottom: Space[12], gap: Space[5] },
   moveContent: { paddingTop: SHEET_CONTENT_TOP_PADDING },
   addRow: {

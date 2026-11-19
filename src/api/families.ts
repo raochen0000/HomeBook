@@ -352,6 +352,35 @@ export function useUpdateFamilySettings() {
   });
 }
 
+export type FamilySettingsChange =
+  | { field: 'name' | 'slogan'; value: string }
+  | { field: 'avatar_url' | 'cover_url'; value: string }
+  | { field: 'currency_code'; value: CurrencyCode; expected: CurrencyCode };
+
+export function useUpdateFamilySetting() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ familyId, change }: { familyId: string; change: FamilySettingsChange }) => {
+      const update =
+        change.field === 'name'
+          ? { name: change.value }
+          : change.field === 'slogan'
+            ? { slogan: change.value }
+            : change.field === 'avatar_url'
+              ? { avatar_url: change.value }
+              : change.field === 'cover_url'
+                ? { cover_url: change.value }
+                : { currency_code: change.value };
+      const query = supabase.from('families').update(update).eq('id', familyId);
+      const guarded = change.field === 'currency_code' ? query.eq('currency_code', change.expected) : query;
+      const { data, error } = await guarded.select('id').maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('HOUSEHOLD_SETTINGS_CHANGED');
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.family }),
+  });
+}
+
 /**
  * 选图 → 压缩 → 上传 → 写回 profile.avatar_url 的一站式 mutation。
  * 用户取消选图时 data 为 null（UI 静默处理，不当作成功也不报错）。

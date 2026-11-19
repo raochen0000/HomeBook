@@ -58,7 +58,6 @@ import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-heade
 import { ThemedText } from '@/components/themed-text';
 import { UserAvatar } from '@/components/user-avatar';
 import { Radius, Space, TabBarInset, useCategoryColors, usePalette, useSheetPalette } from '@/constants/design';
-import { BudgetSheet } from '@/features/budget/budget-sheet';
 import { CategoryMomCard, IncomeExpenseCard, TopExpensesCard, type TopItem } from '@/features/report/advanced';
 import {
   ReportCardHeader,
@@ -76,7 +75,6 @@ import { MoreStatsEntryCard } from '@/features/report/more-stats-ui';
 import type { ReportAnalysisView } from '@/features/report/analysis-pages';
 import { useReportInsights, type FinancialInsight } from '@/features/report/insights-context';
 import { isOfflinePeriodUnavailable } from '@/features/report/period-availability';
-import { SavingsSheet } from '@/features/savings/savings-sheet';
 import { TAB_HEADER_ESTIMATED_HEIGHT, useCollapsibleHeader } from '@/features/shared/use-collapsible-header';
 import { hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { displayCategoryName, i18n, INTL_LOCALE, t, useLocalePreference } from '@/i18n';
@@ -363,8 +361,6 @@ export default function ReportScreen() {
   const customEnd = customEndOverride ?? defaultCustomEnd;
   const customStart = customStartOverride ?? defaultCustomStart;
   const [customOpen, setCustomOpen] = useState(false);
-  const [savingsOpen, setSavingsOpen] = useState(false);
-  const [budgetOpen, setBudgetOpen] = useState(false);
 
   const range = useMemo(() => {
     if (dimension !== 'custom') return periodRange(dimension, anchor);
@@ -1131,7 +1127,7 @@ export default function ReportScreen() {
                 projected={projectedExpense}
                 palette={palette}
                 hidden={privacy}
-                onOpen={selectedMonthIsCurrent ? () => setBudgetOpen(true) : undefined}
+                onOpen={selectedMonthIsCurrent ? () => router.push('/budget') : undefined}
               />
             ),
         }
@@ -1344,7 +1340,7 @@ export default function ReportScreen() {
         onRetry={() => void savingsQ.refetch()}
         palette={palette}
         hidden={privacy}
-        onOpen={() => setSavingsOpen(true)}
+        onOpen={() => router.push('/savings')}
       />
     ),
     more_stats: null,
@@ -1715,8 +1711,6 @@ export default function ReportScreen() {
         onSave={saveIncomeTargets}
         onClose={() => setIncomeTargetOpen(false)}
       />
-      <SavingsSheet visible={savingsOpen} onClose={() => setSavingsOpen(false)} />
-      <BudgetSheet visible={budgetOpen} onClose={() => setBudgetOpen(false)} />
     </View>
   );
 }

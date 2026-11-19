@@ -10,7 +10,7 @@ import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -40,17 +40,12 @@ import { toast } from '@/components/toast';
 import { UserAvatar } from '@/components/user-avatar';
 import { Radius, Space, TabBarInset, usePalette } from '@/constants/design';
 import { MAX_FAMILY_MEMBERS } from '@/constants/family';
-import { BudgetSheet } from '@/features/budget/budget-sheet';
-import { CategoryManageSheet } from '@/features/category/manage-sheet';
 import { DangerConfirmSheet } from '@/features/family/danger-confirm-sheet';
 import { InviteSheet } from '@/features/family/invite-sheet';
-import { MemberManageSheet } from '@/features/family/member-manage-sheet';
 import { ScanSheet } from '@/features/family/scan-sheet';
-import { FamilySettingsSheet } from '@/features/family/settings-sheet';
 import { TransactionDetailSheet } from '@/features/home/transaction-detail-sheet';
 import { NotificationCenterSheet } from '@/features/notifications/center-sheet';
 import { RecordSheet } from '@/features/record/record-sheet';
-import { SavingsSheet } from '@/features/savings/savings-sheet';
 import { TAB_HEADER_ESTIMATED_HEIGHT, useCollapsibleHeader } from '@/features/shared/use-collapsible-header';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { budgetLevel, daysToMonthEnd } from '@/lib/budget';
@@ -90,19 +85,12 @@ export default function FamilyScreen() {
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
-  const [memberManageOpen, setMemberManageOpen] = useState(false);
-  const [budgetOpen, setBudgetOpen] = useState(false);
-  const [savingsOpen, setSavingsOpen] = useState(false);
   // 「家庭当下」点某目标 → 深链到该目标详情（F9）；从瓦片进则为 null（落列表）。
-  const [savingsGoalId, setSavingsGoalId] = useState<string | null>(null);
-  const [categoryOpen, setCategoryOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [notifyOpen, setNotifyOpen] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
   const [detailTransaction, setDetailTransaction] = useState<Transaction | null>(null);
   const [dissolveOpen, setDissolveOpen] = useState(false);
   // 成员管理页请求打开邀请页的待办标记（先关成员管理，其 dismiss 后再开邀请页）。
-  const pendingInviteRef = useRef(false);
 
   const myId = profileQ.data?.id;
   const family = familyQ.data;
@@ -231,7 +219,7 @@ export default function FamilyScreen() {
   };
 
   // 解散走「输入家庭名 + 滑动确认」对话框（流程 5），见底部 DangerConfirmSheet。
-  // 成员移除 / 户主转让已收口到「成员管理」页（MemberManageSheet）。
+  // 成员移除 / 户主转让已收口到「成员管理」页。
   const onDissolve = () => setDissolveOpen(true);
 
   const onInvite = () => {
@@ -242,14 +230,8 @@ export default function FamilyScreen() {
     setInviteOpen(true);
   };
 
-  const openSavingsList = () => {
-    setSavingsGoalId(null);
-    setSavingsOpen(true);
-  };
-  const openGoalDetail = (id: string) => {
-    setSavingsGoalId(id);
-    setSavingsOpen(true);
-  };
+  const openSavingsList = () => router.push('/savings');
+  const openGoalDetail = (id: string) => router.push({ pathname: '/savings', params: { goalId: id } });
 
   const loading = profileQ.isLoading || familyQ.isLoading;
   const busy = createFamilyM.isPending || leaveM.isPending || dissolveM.isPending;
@@ -405,7 +387,7 @@ export default function FamilyScreen() {
                   savingsMessage={savingsMessage}
                   activeGoalCount={activeGoalCount}
                   isOwner={isOwner}
-                  onBudget={() => setBudgetOpen(true)}
+                  onBudget={() => router.push('/budget')}
                   onSavingsList={openSavingsList}
                   onGoalDetail={openGoalDetail}
                 />
@@ -423,7 +405,7 @@ export default function FamilyScreen() {
                   latestCategoryName={latestMonthCategory}
                   latestRecorderName={latestMonthRecorder}
                   canInvite={isOwner && family.member_count < MAX_FAMILY_MEMBERS}
-                  onManage={() => setMemberManageOpen(true)}
+                  onManage={() => router.push('/family-members')}
                   onRecord={() => setRecordOpen(true)}
                   onInvite={onInvite}
                   onViewLatest={() => setDetailTransaction(stats.latestMonthTransaction)}
@@ -448,13 +430,13 @@ export default function FamilyScreen() {
                   icon="square.grid.2x2.fill"
                   title={t('family.categories')}
                   sub={t('family.categoriesSub')}
-                  onPress={() => setCategoryOpen(true)}
+                  onPress={() => router.push('/categories')}
                 />
                 <QuickTile
                   icon="chart.pie.fill"
                   title={t('family.budget')}
                   sub={budgetSub}
-                  onPress={() => setBudgetOpen(true)}
+                  onPress={() => router.push('/budget')}
                 />
                 <QuickTile
                   icon="target"
@@ -483,7 +465,7 @@ export default function FamilyScreen() {
                       icon="gearshape"
                       title={t('family.settings')}
                       sub={t('family.settingsSub')}
-                      onPress={() => setSettingsOpen(true)}
+                      onPress={() => router.push('/family-settings')}
                     />
                     <View style={[styles.divider, { backgroundColor: palette.separator }]} />
                     <ManageRow
@@ -500,7 +482,7 @@ export default function FamilyScreen() {
                       icon="gearshape"
                       title={t('family.settings')}
                       sub={t('currency.memberSettings')}
-                      onPress={() => setSettingsOpen(true)}
+                      onPress={() => router.push('/family-settings')}
                     />
                     <View style={[styles.divider, { backgroundColor: palette.separator }]} />
                     <ManageRow
@@ -549,21 +531,6 @@ export default function FamilyScreen() {
       </View>
       <InviteSheet visible={inviteOpen} onClose={() => setInviteOpen(false)} />
       <ScanSheet visible={scanOpen} onClose={() => setScanOpen(false)} />
-      {/* 成员管理里的「邀请家人」先关本页、待其 dismiss 动画结束再开邀请页，避免 pageSheet 叠加。 */}
-      <MemberManageSheet
-        visible={memberManageOpen}
-        onClose={() => setMemberManageOpen(false)}
-        onRequestInvite={() => {
-          pendingInviteRef.current = true;
-          setMemberManageOpen(false);
-        }}
-        onDismiss={() => {
-          if (pendingInviteRef.current) {
-            pendingInviteRef.current = false;
-            setInviteOpen(true);
-          }
-        }}
-      />
       <DangerConfirmSheet
         visible={dissolveOpen}
         title={t('family.dissolve')}
@@ -576,7 +543,6 @@ export default function FamilyScreen() {
         }}
         onClose={() => setDissolveOpen(false)}
       />
-      <BudgetSheet visible={budgetOpen} onClose={() => setBudgetOpen(false)} />
       <RecordSheet
         visible={recordOpen}
         editing={null}
@@ -589,16 +555,6 @@ export default function FamilyScreen() {
         transaction={detailTransaction}
         onClose={() => setDetailTransaction(null)}
       />
-      <SavingsSheet
-        visible={savingsOpen}
-        initialGoalId={savingsGoalId}
-        onClose={() => {
-          setSavingsOpen(false);
-          setSavingsGoalId(null);
-        }}
-      />
-      <CategoryManageSheet visible={categoryOpen} onClose={() => setCategoryOpen(false)} />
-      <FamilySettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <NotificationCenterSheet visible={notifyOpen} onClose={() => setNotifyOpen(false)} />
     </View>
   );

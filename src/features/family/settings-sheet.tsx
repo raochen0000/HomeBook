@@ -28,7 +28,8 @@ import {
   pickFamilyCoverImage,
   useMyFamily,
   useMyProfile,
-  useUpdateFamilySettings,
+  useUpdateFamilySetting,
+  type FamilySettingsChange,
   useUploadFamilyAvatar,
   useUploadFamilyCover,
 } from '@/api';
@@ -54,15 +55,11 @@ function compactTimezone(timezone: string | null | undefined): string {
   return timezone === 'Asia/Shanghai' || !timezone ? t('family.tzShanghai') : timezone;
 }
 
-export function FamilySettingsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  return (
-    <PageSheet visible={visible} onClose={onClose}>
-      <Body onClose={onClose} />
-    </PageSheet>
-  );
+export function FamilySettingsScreen() {
+  return <Body />;
 }
 
-function Body({ onClose }: { onClose: () => void }) {
+function Body() {
   const palette = useSheetPalette();
   useLocalePreference();
   const profileQ = useMyProfile();
@@ -97,7 +94,6 @@ function Body({ onClose }: { onClose: () => void }) {
       key={family.id}
       family={family}
       isOwner={isOwner}
-      onClose={onClose}
       failed={hasSettledRefreshFailure([familyQ, profileQ])}
       updatedAt={familyQ.dataUpdatedAt}
     />
@@ -107,19 +103,17 @@ function Body({ onClose }: { onClose: () => void }) {
 function SettingsForm({
   family,
   isOwner,
-  onClose,
   failed,
   updatedAt,
 }: {
   family: Family;
   isOwner: boolean;
-  onClose: () => void;
   failed: boolean;
   updatedAt: number;
 }) {
   const palette = useSheetPalette();
   useLocalePreference();
-  const saveSettingsM = useUpdateFamilySettings();
+  const saveSettingM = useUpdateFamilySetting();
   const uploadAvatarM = useUploadFamilyAvatar();
   const uploadCoverM = useUploadFamilyCover();
   const [name, setName] = useState(family.name);
@@ -129,12 +123,16 @@ function SettingsForm({
   const [coverDraft, setCoverDraft] = useState<PickedFamilyCover | null>(null);
   const [nameTouched, setNameTouched] = useState(false);
   const [sloganTouched, setSloganTouched] = useState(false);
-  const [initialCurrency] = useState<CurrencyCode | null>(() =>
+  const [initialCurrency, setInitialCurrency] = useState<CurrencyCode | null>(() =>
     isCurrencyCode(family.currency_code) ? family.currency_code : null,
   );
   const [currency, setCurrency] = useState<CurrencyCode | null>(initialCurrency);
   const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
-  const saveInFlight = useRef(false);
+  const [currencyDraft, setCurrencyDraft] = useState<CurrencyCode | null>(initialCurrency);
+  const [currencySaving, setCurrencySaving] = useState(false);
+  const currencySavingRef = useRef(false);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const lastRequestedText = useRef({ name: family.name, slogan: family.slogan });
   const visibleCurrency = isOwner ? currency : isCurrencyCode(family.currency_code) ? family.currency_code : null;
 
   const nextName = name.trim();
@@ -142,27 +140,35 @@ function SettingsForm({
   const nameValid = nextName.length >= NAME_MIN && nextName.length <= NAME_MAX;
   const sloganValid = nextSlogan.length >= SLOGAN_MIN && nextSlogan.length <= SLOGAN_MAX;
   const uploading = uploadAvatarM.isPending || uploadCoverM.isPending;
-  const dirty =
-    nextName !== family.name ||
-    nextSlogan !== family.slogan ||
-    avatarUrl !== family.avatar_url ||
-    coverUrl !== family.cover_url ||
-    currency !== initialCurrency;
-  const canSave =
-    isOwner &&
-    dirty &&
-    nameValid &&
-    sloganValid &&
-    !!currency &&
-    !!initialCurrency &&
-    !uploading &&
-    !saveSettingsM.isPending;
+  const saveChange = (change: FamilySettingsChange) => {
+    const operation = saveQueue.current.then(async () => {
+      if (!isNetworkAvailable()) throw new Error(t('currency.unavailable'));
+      await saveSettingM.mutateAsync({ familyId: family.id, change });
+    });
+    saveQueue.current = operation.catch(() => undefined);
+    return operation;
+  };
+
+  const saveText = (field: 'name' | 'slogan', value: string) => {
+    const trimmed = value.trim();
+    const valid = field === 'name' ? nameValid : sloganValid;
+    if (!isOwner || !valid || trimmed === lastRequestedText.current[field]) return;
+    const previous = lastRequestedText.current[field];
+    lastRequestedText.current[field] = trimmed;
+    void saveChange({ field, value: trimmed }).catch(() => {
+      if (lastRequestedText.current[field] === trimmed) lastRequestedText.current[field] = previous;
+      Alert.alert(t('account.saveFailed'), undefined, alertOk());
+    });
+  };
 
   const changeAvatar = async () => {
     if (!isOwner || uploading) return;
     try {
       const url = await uploadAvatarM.mutateAsync(family.id);
-      if (url) setAvatarUrl(url);
+      if (url) {
+        await saveChange({ field: 'avatar_url', value: url });
+        setAvatarUrl(url);
+      }
     } catch (error) {
       Alert.alert(t('family.avatarFail'), uploadFailureDetail(error), alertOk());
     }
@@ -182,72 +188,38 @@ function SettingsForm({
     if (!isOwner || uploading) return;
     try {
       const url = await uploadCoverM.mutateAsync({ familyId: family.id, image, crop });
-      if (url) setCoverUrl(url);
+      if (url) {
+        await saveChange({ field: 'cover_url', value: url });
+        setCoverUrl(url);
+      }
       setCoverDraft(null);
     } catch (error) {
       Alert.alert(t('family.coverFail'), uploadFailureDetail(error), alertOk());
     }
   };
 
-  const save = async () => {
-    if (!canSave || !currency || !initialCurrency || saveInFlight.current) return;
-    if (!isNetworkAvailable()) {
-      Alert.alert(t('currency.unavailable'), undefined, alertOk());
-      return;
-    }
-    saveInFlight.current = true;
+  const confirmCurrency = async () => {
+    if (!currencyDraft || !initialCurrency || currencyDraft === initialCurrency || currencySavingRef.current) return;
+    currencySavingRef.current = true;
+    setCurrencySaving(true);
     try {
-      await saveSettingsM.mutateAsync({
-        familyId: family.id,
-        input: {
-          name: nextName,
-          slogan: nextSlogan,
-          avatarUrl,
-          coverUrl,
-          currencyCode: currency,
-          expectedCurrencyCode: initialCurrency,
-        },
-      });
-      onClose();
-    } catch (error) {
-      const message =
-        typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string'
-          ? error.message
-          : String(error);
-      Alert.alert(
-        t('account.saveFailed'),
-        message === 'HOUSEHOLD_SETTINGS_CHANGED' ? t('currency.settingsChanged') : message,
-        alertOk(),
-      );
+      await saveChange({ field: 'currency_code', value: currencyDraft, expected: initialCurrency });
+      setCurrency(currencyDraft);
+      setInitialCurrency(currencyDraft);
+      setCurrencyPickerOpen(false);
+    } catch {
+      Alert.alert(t('account.saveFailed'), t('currency.settingsChanged'), alertOk());
     } finally {
-      saveInFlight.current = false;
+      currencySavingRef.current = false;
+      setCurrencySaving(false);
     }
-  };
-
-  const confirmSave = () => {
-    if (!canSave || !currency || !initialCurrency) return;
-    if (currency === initialCurrency) {
-      void save();
-      return;
-    }
-    Alert.alert(
-      t('currency.confirmTitle'),
-      t('currency.confirmBody', {
-        before: `${t(CURRENCIES[initialCurrency].nameKey)} ${initialCurrency}`,
-        after: `${t(CURRENCIES[currency].nameKey)} ${currency}`,
-      }),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        { text: t('common.confirm'), onPress: () => void save() },
-      ],
-    );
   };
 
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]}>
-      <SafeAreaView edges={['top', 'left', 'right']} style={styles.flex}>
+      <SafeAreaView edges={['left', 'right']} style={styles.flex}>
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[styles.content, { paddingTop: Space[4] }]}
           keyboardShouldPersistTaps="handled"
           contentInsetAdjustmentBehavior="automatic"
         >
@@ -315,7 +287,10 @@ function SettingsForm({
               label={t('family.name')}
               value={name}
               onChangeText={setName}
-              onBlur={() => setNameTouched(true)}
+              onBlur={() => {
+                setNameTouched(true);
+                saveText('name', name);
+              }}
               editable={isOwner && !uploading}
               maxLength={NAME_MAX}
               count={nextName.length}
@@ -330,7 +305,10 @@ function SettingsForm({
               label={t('family.motto')}
               value={slogan}
               onChangeText={setSlogan}
-              onBlur={() => setSloganTouched(true)}
+              onBlur={() => {
+                setSloganTouched(true);
+                saveText('slogan', slogan);
+              }}
               editable={isOwner && !uploading}
               maxLength={SLOGAN_MAX}
               count={nextSlogan.length}
@@ -362,7 +340,6 @@ function SettingsForm({
             </Text>
           </View>
           <View style={styles.ruleHint} accessible accessibilityLabel={t('family.tzHint')}>
-            <SymbolView name="info.circle" tintColor={palette.textTertiary} size={15} />
             <Text style={[styles.ruleHintText, { color: palette.textTertiary }]} numberOfLines={1}>
               {t('family.tzHint')}
             </Text>
@@ -371,7 +348,10 @@ function SettingsForm({
           <Pressable
             style={[styles.ruleCard, { backgroundColor: palette.card }]}
             disabled={!isOwner || !visibleCurrency || uploading}
-            onPress={() => setCurrencyPickerOpen(true)}
+            onPress={() => {
+              setCurrencyDraft(currency);
+              setCurrencyPickerOpen(true);
+            }}
             accessibilityRole={isOwner ? 'button' : 'text'}
             accessibilityLabel={`${t('currency.title')} · ${visibleCurrency ? `${t(CURRENCIES[visibleCurrency].nameKey)} ${visibleCurrency} ${CURRENCIES[visibleCurrency].symbol}` : '—'}`}
           >
@@ -392,12 +372,6 @@ function SettingsForm({
             <Text style={[styles.readOnlyHint, { color: palette.textTertiary }]}>{t('family.ownerOnlyEdit')}</Text>
           ) : null}
         </ScrollView>
-        <SheetHeader
-          title={t('family.settings')}
-          onClose={onClose}
-          onConfirm={isOwner ? confirmSave : undefined}
-          confirmDisabled={!canSave}
-        />
       </SafeAreaView>
       <CoverCropSheet
         key={coverDraft?.uri}
@@ -410,12 +384,14 @@ function SettingsForm({
       />
       <CurrencyPickerSheet
         visible={currencyPickerOpen}
-        selected={currency}
-        onClose={() => setCurrencyPickerOpen(false)}
-        onSelect={(next) => {
-          setCurrency(next);
-          setCurrencyPickerOpen(false);
+        selected={currencyDraft}
+        current={initialCurrency}
+        saving={currencySaving}
+        onClose={() => {
+          if (!currencySaving) setCurrencyPickerOpen(false);
         }}
+        onSelect={setCurrencyDraft}
+        onConfirm={() => void confirmCurrency()}
       />
     </View>
   );
@@ -424,13 +400,19 @@ function SettingsForm({
 function CurrencyPickerSheet({
   visible,
   selected,
+  current,
+  saving,
   onClose,
   onSelect,
+  onConfirm,
 }: {
   visible: boolean;
   selected: CurrencyCode | null;
+  current: CurrencyCode | null;
+  saving: boolean;
   onClose: () => void;
   onSelect: (code: CurrencyCode) => void;
+  onConfirm: () => void;
 }) {
   const palette = useSheetPalette();
   return (
@@ -438,25 +420,40 @@ function CurrencyPickerSheet({
       <View style={[styles.flex, { backgroundColor: palette.base }]}>
         <SafeAreaView style={styles.flex} edges={['top', 'left', 'right']}>
           <ScrollView contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
-            {CURRENCY_CODES.map((code) => (
-              <Pressable
-                key={code}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: selected === code }}
-                onPress={() => onSelect(code)}
-                style={[styles.ruleCard, { backgroundColor: palette.card }]}
-              >
-                <View style={styles.currencyPickerText}>
-                  <Text style={[styles.ruleLabel, { color: palette.textPrimary }]}>{t(CURRENCIES[code].nameKey)}</Text>
-                  <Text style={[styles.currencyPickerCode, { color: palette.textSecondary }]}>
-                    {`${code} · ${CURRENCIES[code].symbol}`}
+            <View style={styles.currencyGrid}>
+              {CURRENCY_CODES.map((code) => (
+                <Pressable
+                  key={code}
+                  accessibilityRole="radio"
+                  accessibilityLabel={`${t(CURRENCIES[code].nameKey)} ${code} ${CURRENCIES[code].symbol}`}
+                  accessibilityState={{ selected: selected === code, disabled: saving }}
+                  disabled={saving}
+                  onPress={() => onSelect(code)}
+                  style={[
+                    styles.currencyTile,
+                    { backgroundColor: palette.card, borderColor: selected === code ? palette.accent : 'transparent' },
+                  ]}
+                >
+                  {selected === code ? (
+                    <View style={styles.currencyCheck}>
+                      <SymbolView name="checkmark" tintColor={palette.accent} size={16} />
+                    </View>
+                  ) : null}
+                  <Text style={[styles.currencySymbol, { color: palette.textPrimary }]}>{CURRENCIES[code].symbol}</Text>
+                  <Text style={[styles.currencyName, { color: palette.textSecondary }]}>
+                    {t(CURRENCIES[code].nameKey)}
                   </Text>
-                </View>
-                {selected === code ? <SymbolView name="checkmark" tintColor={palette.accent} size={16} /> : null}
-              </Pressable>
-            ))}
+                </Pressable>
+              ))}
+            </View>
+            <Text style={[styles.ruleHintText, { color: palette.textSecondary }]}>{t('currency.changeHint')}</Text>
           </ScrollView>
-          <SheetHeader title={t('currency.choose')} onClose={onClose} />
+          <SheetHeader
+            title={t('currency.choose')}
+            onClose={onClose}
+            onConfirm={onConfirm}
+            confirmDisabled={saving || !selected || selected === current}
+          />
         </SafeAreaView>
       </View>
     </PageSheet>
@@ -818,8 +815,19 @@ const styles = StyleSheet.create({
   },
   ruleLabel: { flexShrink: 0, fontSize: 16, lineHeight: 22, fontWeight: '500' },
   ruleValue: { flex: 1, minWidth: 0, fontSize: 15, lineHeight: 21, textAlign: 'right' },
-  currencyPickerText: { flex: 1, minWidth: 0, gap: 2, paddingVertical: Space[2] },
-  currencyPickerCode: { fontSize: 14, lineHeight: 20 },
+  currencyGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Space[2] },
+  currencyTile: {
+    width: '31%',
+    minHeight: 92,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderRadius: Radius.lg,
+    padding: Space[2],
+  },
+  currencyCheck: { position: 'absolute', top: Space[2], right: Space[2] },
+  currencySymbol: { fontSize: 25, lineHeight: 32, fontWeight: '600' },
+  currencyName: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
   ruleHint: { minHeight: 24, flexDirection: 'row', alignItems: 'center', gap: Space[2], paddingHorizontal: Space[2] },
   ruleHintText: { flex: 1, fontSize: 13, lineHeight: 18 },
   readOnlyHint: { fontSize: 13, lineHeight: 18, paddingHorizontal: Space[1], marginTop: Space[2] },

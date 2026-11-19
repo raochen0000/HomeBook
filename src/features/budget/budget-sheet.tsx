@@ -34,14 +34,14 @@ import {
   useSaveBudget,
   type Category,
 } from '@/api';
-import { PageSheet } from '@/components/page-sheet';
 import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
+import { PageSheet } from '@/components/page-sheet';
 import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { Radius, Space, useCategoryColors, usePalette, useSheetPalette } from '@/constants/design';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { budgetLevel, daysToMonthEnd } from '@/lib/budget';
 import { categoryColorKey } from '@/lib/category-style';
-import { currentPeriodInTimeZone, monthLabel } from '@/lib/format';
+import { currentPeriodInTimeZone } from '@/lib/format';
 import { isNetworkAvailable } from '@/lib/query-network';
 
 const toCents = (raw: string) => Math.round(Number(raw || '0') * 100);
@@ -59,19 +59,11 @@ function sanitizeAmountInput(raw: string): string {
   return `${intPart}.${fracPart}`;
 }
 
-export function BudgetSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  return (
-    <PageSheet visible={visible} onClose={onClose}>
-      <Body />
-    </PageSheet>
-  );
-}
-
 function levelColor(level: 'normal' | 'warning' | 'danger', palette: ReturnType<typeof usePalette>) {
   return level === 'danger' ? palette.danger : level === 'warning' ? palette.warning : palette.accent;
 }
 
-function Body() {
+export function BudgetScreen() {
   const palette = useSheetPalette();
   useLocalePreference();
   const profileQ = useMyProfile();
@@ -84,10 +76,6 @@ function Body() {
   const isOwner = familyQ.data?.owner_user_id === profileQ.data?.id;
   const used = progressQ.data ?? { usedAmount: 0, byCategory: new Map<string, number>() };
 
-  if (editing) {
-    return <Editor period={period} onBack={() => setEditing(false)} />;
-  }
-
   const budget = budgetQ.data?.budget ?? null;
   const cats = budgetQ.data?.categories ?? [];
   const missing = budgetQ.data === undefined || (!!budget && progressQ.data === undefined);
@@ -96,9 +84,8 @@ function Body() {
 
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]}>
-      <SafeAreaView edges={['top', 'left', 'right']} style={styles.flex}>
+      <SafeAreaView edges={['left', 'right']} style={styles.flex}>
         {/* 悬浮磨砂标题区（自动保存/预览型：纯标题，DESIGN §9.9）；onClose 由下滑手势承担 */}
-        <SheetHeader title={t('budget.titled', { month: monthLabel(new Date()) })} />
         {!missing ? (
           <CacheInlineNotice
             failed={hasSettledRefreshFailure([budgetQ, progressQ, familyQ, profileQ])}
@@ -150,6 +137,9 @@ function Body() {
           />
         )}
       </SafeAreaView>
+      <PageSheet visible={editing} onClose={() => setEditing(false)} allowSwipeDismissal>
+        <Editor period={period} onBack={() => setEditing(false)} />
+      </PageSheet>
     </View>
   );
 }
@@ -381,15 +371,15 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
 
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]}>
-      <SafeAreaView edges={['top', 'left', 'right']} style={styles.flex}>
+      <SafeAreaView edges={['left', 'right']} style={styles.flex}>
         {/* 显式保存型：返回 + ✓（DESIGN §9.9） */}
-        <SheetHeader title={t('budget.title')} onBack={onBack} onConfirm={handleSave} confirmDisabled={!canSave} />
+        <SheetHeader title={t('budget.title')} onClose={onBack} onConfirm={handleSave} confirmDisabled={!canSave} />
 
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView
             ref={scrollRef}
             style={styles.flex}
-            contentContainerStyle={styles.content}
+            contentContainerStyle={[styles.content, { paddingTop: SHEET_CONTENT_TOP_PADDING }]}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
           >
@@ -507,7 +497,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   content: {
-    paddingTop: SHEET_CONTENT_TOP_PADDING,
+    paddingTop: Space[4],
     paddingHorizontal: Space[6],
     paddingBottom: Space[12],
     gap: Space[3],

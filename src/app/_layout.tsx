@@ -92,6 +92,11 @@ function AppShell() {
             <Stack.Protected guard={signedIn}>
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="search" />
+              <Stack.Screen name="family-members" />
+              <Stack.Screen name="family-settings" />
+              <Stack.Screen name="categories" />
+              <Stack.Screen name="budget" />
+              <Stack.Screen name="savings" />
               <Stack.Screen name="summary" />
               <Stack.Screen name="report/[view]" />
               <Stack.Screen name="about" />

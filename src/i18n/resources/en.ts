@@ -5,6 +5,8 @@ const en = {
     title: 'Household currency',
     hint: 'Everyone uses the same currency. Only the owner can change it.',
     choose: 'Choose a currency',
+    changeHint:
+      'Past entries, budgets, savings goals and recurring entries use the new currency. Numbers stay the same and are not converted.',
     confirmTitle: 'Change household currency?',
     confirmBody:
       'Changing from {{before}} to {{after}} applies to past entries, budgets, savings goals and recurring entries. Numbers stay the same and are not converted. Confirm that these amounts were originally in the new currency.',
