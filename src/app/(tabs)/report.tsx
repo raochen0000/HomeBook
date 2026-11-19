@@ -59,13 +59,7 @@ import { ThemedText } from '@/components/themed-text';
 import { UserAvatar } from '@/components/user-avatar';
 import { Radius, Space, TabBarInset, useCategoryColors, usePalette, useSheetPalette } from '@/constants/design';
 import { BudgetSheet } from '@/features/budget/budget-sheet';
-import {
-  CategoryMomCard,
-  IncomeExpenseCard,
-  IncomeStructureCard,
-  TopExpensesCard,
-  type TopItem,
-} from '@/features/report/advanced';
+import { CategoryMomCard, IncomeExpenseCard, TopExpensesCard, type TopItem } from '@/features/report/advanced';
 import {
   ReportCardHeader,
   ReportPreviewCard,
@@ -1154,12 +1148,13 @@ export default function ReportScreen() {
       />
     ),
     expense_category: (
-      <MonthlyExpenseCategoryCard
+      <MonthlyCategoryCard
         key={topicSelectionKey}
         categories={byCat}
         total={expenseTotal}
         palette={palette}
         hidden={privacy}
+        type="expense"
         onOpenAnalysis={() => openAnalysis('category', expenseInput, 'expense')}
         onOpenDetail={(item) =>
           item.id === EXPENSE_CATEGORY_OTHER_ID
@@ -1265,14 +1260,20 @@ export default function ReportScreen() {
       />
     ),
     income_structure: (
-      <IncomeStructureCard
-        header={topicHeader(t('report.incomeStructure'))}
+      <MonthlyCategoryCard
         key={topicSelectionKey}
-        slices={incomeSlices}
+        categories={incomeSlices}
+        total={incomeSlices.reduce((sum, item) => sum + item.amount, 0)}
         palette={palette}
         hidden={privacy}
+        type="income"
         onOpenAnalysis={() => openAnalysis('category', incomeInput, 'income')}
-        onOpenCategory={(item) => openAnalysis('category-detail', incomeInput, 'income', item.id, 'income')}
+        onOpenDetail={(item) =>
+          item.id === EXPENSE_CATEGORY_OTHER_ID
+            ? openAnalysis('category-detail', incomeInput, 'income', undefined, 'income')
+            : openAnalysis('category-detail', incomeInput, 'income', item.id, 'income')
+        }
+        emptyText={t('report.emptyTopicIncome')}
       />
     ),
     more_stats: null,
@@ -1305,7 +1306,9 @@ export default function ReportScreen() {
         palette={palette}
         hidden={privacy}
         currentPeriod={isCurrent}
-        onOpen={() => openAnalysis('balance', familyInput, 'balance')}
+        onOpen={() =>
+          openAnalysis('balance', familyInput, 'balance', undefined, undefined, { balanceSource: 'income-expense' })
+        }
       />
     ),
     balance_waterfall: (
@@ -1318,7 +1321,9 @@ export default function ReportScreen() {
         categories={familyByCat}
         palette={palette}
         hidden={privacy}
-        onOpen={() => openAnalysis('balance', familyInput, 'balance')}
+        onOpen={() =>
+          openAnalysis('balance', familyInput, 'balance', undefined, undefined, { balanceSource: 'waterfall' })
+        }
       />
     ),
     savings_rate: (
@@ -1327,7 +1332,8 @@ export default function ReportScreen() {
         series={incomeExpense}
         palette={palette}
         currentPeriod={isCurrent}
-        onOpen={() => openAnalysis('balance', familyInput, 'balance')}
+        hidden={privacy}
+        onOpen={() => openAnalysis('balance', familyInput, 'balance', undefined, undefined, { balanceSource: 'rate' })}
       />
     ),
     savings_goals: (
@@ -3010,12 +3016,14 @@ function BalanceWaterfallCard({
               {row.label}
             </ThemedText>
             <View style={[styles.waterfallTrack, { backgroundColor: palette.base }]}>
-              <View
-                style={[
-                  styles.waterfallFill,
-                  { backgroundColor: row.color, width: `${Math.max(6, (row.amount / max) * 100)}%` },
-                ]}
-              />
+              {!hidden ? (
+                <View
+                  style={[
+                    styles.waterfallFill,
+                    { backgroundColor: row.color, width: `${Math.max(6, (row.amount / max) * 100)}%` },
+                  ]}
+                />
+              ) : null}
             </View>
             <ThemedText
               style={[styles.waterfallAmount, { color: row.color }]}
@@ -3036,11 +3044,13 @@ function SavingsRateTrendCard({
   series,
   palette,
   currentPeriod,
+  hidden,
   onOpen,
 }: {
   series: { label: string; income: number; expense: number }[];
   palette: ReturnType<typeof usePalette>;
   currentPeriod: boolean;
+  hidden: boolean;
   onOpen?: () => void;
 }) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
@@ -3073,11 +3083,15 @@ function SavingsRateTrendCard({
       <ReportCardHeader title={t('report.familyRate')} />
       <View style={styles.cardHeaderRow}>
         <ThemedText style={[styles.chartMeta, { color: palette.textSecondary }]}>
-          {latest == null ? t('report.noIncome') : t('report.periodRate', { pct: Math.round(latest * 100) })}
+          {hidden
+            ? '****'
+            : latest == null
+              ? t('report.noIncome')
+              : t('report.periodRate', { pct: Math.round(latest * 100) })}
           {currentPeriod ? ` · ${t('dates.inProgress')}` : ''}
         </ThemedText>
       </View>
-      {!hasData ? (
+      {hidden ? null : !hasData ? (
         <View style={styles.emptyBox}>
           <SymbolView name="chart.line.uptrend.xyaxis" tintColor={palette.textTertiary} size={36} />
           <ThemedText style={{ color: palette.textSecondary }}>{t('report.savingsRateZero')}</ThemedText>
@@ -3270,11 +3284,12 @@ function buildExpenseCategoryRows(categories: CatSlice[], otherColor: string): D
   ];
 }
 
-function MonthlyExpenseCategoryCard({
+function MonthlyCategoryCard({
   categories,
   total,
   palette,
   hidden,
+  type,
   onOpenAnalysis,
   onOpenDetail,
   emptyText = t('report.emptyMonthExpense'),
@@ -3283,11 +3298,14 @@ function MonthlyExpenseCategoryCard({
   total: number;
   palette: ReturnType<typeof usePalette>;
   hidden: boolean;
+  type: 'income' | 'expense';
   onOpenAnalysis: () => void;
   onOpenDetail: (detail: CategoryDetail) => void;
   emptyText?: string;
 }) {
   const { formatAmount } = useFamilyCurrency();
+  const title = t(type === 'income' ? 'report.incomeStructure' : 'report.expenseMix');
+  const sign = type === 'income' ? '+' : '-';
   const { locale } = useLocalePreference();
   const { fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(0);
@@ -3341,7 +3359,7 @@ function MonthlyExpenseCategoryCard({
     fontScale > 1.2 ||
     width < 300 ||
     hidden ||
-    rows.some((row) => row.name.length > 6 || formatAmount(row.amount, '-').length > 12);
+    rows.some((row) => row.name.length > 6 || formatAmount(row.amount, sign).length > 12);
   const openCategory = (category: DisplayCatSlice) =>
     onOpenDetail({
       id: category.id,
@@ -3355,10 +3373,10 @@ function MonthlyExpenseCategoryCard({
     }).format(total > 0 ? (amount / total) * 100 : 0);
   const label = (category: DisplayCatSlice) => {
     const percent = percentFor(category.amount);
-    return t('report.catShareA11y', {
+    return t(type === 'income' ? 'report.incomeCatShareA11y' : 'report.catShareA11y', {
       name: category.name,
       pct: hidden ? '****' : percent,
-      amount: maskAmount(formatAmount(category.amount, '-'), hidden),
+      amount: maskAmount(formatAmount(category.amount, sign), hidden),
     });
   };
   return (
@@ -3366,7 +3384,7 @@ function MonthlyExpenseCategoryCard({
       <Pressable accessible={false} onPress={onOpenAnalysis} style={StyleSheet.absoluteFill} />
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t('report.mixA11y', {
+        accessibilityLabel={t(type === 'income' ? 'report.incomeMixA11y' : 'report.mixA11y', {
           total: maskAmount(formatAmount(total, ''), hidden),
           count: categories.length,
         })}
@@ -3375,7 +3393,7 @@ function MonthlyExpenseCategoryCard({
         style={styles.cardHeaderRow}
       >
         <Text accessibilityRole="header" style={[styles.expenseMixTitle, { color: palette.textPrimary }]}>
-          {t('report.expenseMix')}
+          {title}
         </Text>
         <ThemedText style={[styles.expenseMixTotal, { color: palette.textPrimary }]}>
           {t('report.expenseMixTotal', { amount: maskAmount(formatAmount(total, ''), hidden) })}
@@ -3394,8 +3412,9 @@ function MonthlyExpenseCategoryCard({
                 slices={hidden ? [] : rows.map((row) => ({ value: row.amount, color: row.color }))}
                 size={140}
                 strokeWidth={22}
+                segmentGap={type === 'income' ? 2 : 0}
                 trackColor={palette.base}
-                accessibilityLabel={t('report.expenseMix')}
+                accessibilityLabel={title}
               />
               <View style={styles.monthlyCategoryList}>
                 {rows.map((row) => (
@@ -3416,7 +3435,7 @@ function MonthlyExpenseCategoryCard({
                       {hidden ? '****' : `${percentFor(row.amount)}%`}
                     </ThemedText>
                     <ThemedText style={[styles.monthlyCategoryAmount, { color: palette.textPrimary }]}>
-                      {maskAmount(formatAmount(row.amount, '-'), hidden)}
+                      {maskAmount(formatAmount(row.amount, sign), hidden)}
                     </ThemedText>
                   </Pressable>
                 ))}
@@ -3429,8 +3448,9 @@ function MonthlyExpenseCategoryCard({
                   slices={rows.map((row) => ({ value: row.amount, color: row.color }))}
                   size={donutSize}
                   strokeWidth={20}
+                  segmentGap={type === 'income' ? 2 : 0}
                   trackColor={palette.base}
-                  accessibilityLabel={t('report.expenseMix')}
+                  accessibilityLabel={title}
                 />
               </View>
               <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -3494,7 +3514,7 @@ function MonthlyExpenseCategoryCard({
                         marginLeft: 12,
                       }}
                     >
-                      {formatAmount(row.amount, '-')}
+                      {formatAmount(row.amount, sign)}
                     </Text>
                   </Pressable>
                 );

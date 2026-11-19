@@ -5,6 +5,7 @@ import { usePalette } from '@/constants/design';
 
 import { ReportAnalysisScreen, type ReportAnalysisView } from '@/features/report/analysis-pages';
 import { i18n, t, useLocalePreference } from '@/i18n';
+import { reportBalanceTitleKey } from '@/lib/report-presentation';
 
 function validView(value: string | undefined): value is ReportAnalysisView {
   return (
@@ -21,13 +22,13 @@ function validView(value: string | undefined): value is ReportAnalysisView {
   );
 }
 
-function titleFor(view: ReportAnalysisView, scope: string | undefined): string {
+function titleFor(view: ReportAnalysisView, scope: string | undefined, balanceSource: string | undefined): string {
   if (view === 'trend') return scope === 'income' ? t('report.incomeTrend') : t('report.expenseTrend');
   if (view === 'comparison') return t('report.comparisonDetails');
   if (view === 'category') return scope === 'income' ? t('report.incomeStructure') : t('report.expenseCategory');
   if (view === 'category-change') return t('report.categoryMom');
   if (view === 'top-expenses') return t('report.topExpenses');
-  if (view === 'balance') return t('report.balance');
+  if (view === 'balance') return t(reportBalanceTitleKey(balanceSource));
   if (view === 'member') return t('report.memberAnalysis');
   if (view === 'rhythm') return t('report.moreStats');
   if (view === 'insights') return t('report.insights');
@@ -37,16 +38,17 @@ function titleFor(view: ReportAnalysisView, scope: string | undefined): string {
 export default function ReportAnalysisRoute() {
   useLocalePreference();
   const palette = usePalette();
-  const { view, scope, period, type, dimension, start } = useLocalSearchParams<{
+  const { view, scope, period, type, dimension, start, balanceSource } = useLocalSearchParams<{
     view?: string;
     scope?: string;
     period?: string;
     type?: string;
     dimension?: string;
     start?: string;
+    balanceSource?: string;
   }>();
   const resolvedView = validView(view) ? view : 'insights';
-  const title = titleFor(resolvedView, scope);
+  const title = titleFor(resolvedView, scope, balanceSource);
   const bothFlows = ['comparison', 'balance', 'member', 'insights'].includes(resolvedView);
   const income = resolvedView === 'category-detail' ? type === 'income' : scope === 'income';
   const scopeLabel = bothFlows ? t('report.analysisScopeAll') : t(income ? 'record.income' : 'record.expense');

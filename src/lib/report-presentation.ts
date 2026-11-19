@@ -66,3 +66,10 @@ export function compactReportCards(
   }
   return blocks;
 }
+/** 结余分析共用内容，但导航标题应与来源卡片一致。 */
+export function reportBalanceTitleKey(source: string | undefined) {
+  if (source === 'income-expense') return 'report.familyFlowTrend';
+  if (source === 'waterfall') return 'report.familyBreakdown';
+  if (source === 'rate') return 'report.familyRate';
+  return 'report.balance';
+}

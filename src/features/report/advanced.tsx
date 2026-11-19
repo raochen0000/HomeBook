@@ -14,7 +14,6 @@ import Svg, { Circle, Defs, G, Line, Path, Pattern, Polyline, Rect, Text as SvgT
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Space, usePalette } from '@/constants/design';
 import { ReportCardHeader, ReportInfoButton, ReportPreviewCard } from '@/features/report/presentation';
-import { Donut } from '@/features/report/donut';
 import { i18n, t } from '@/i18n';
 import { fromI18nLanguage } from '@/i18n/locale';
 import { maskAmount, signForNet } from '@/lib/format';
@@ -33,7 +32,6 @@ export type TopItem = {
   amount: number;
   date: string;
 };
-export type IncomeSlice = { id: string; name: string; color: string; symbol: string; amount: number };
 
 // ── 极坐标 / 弧线 helper（仪表用）──────────────────────────────────────────────
 function polar(cx: number, cy: number, r: number, deg: number): readonly [number, number] {
@@ -679,72 +677,6 @@ export function TopExpensesCard({
   );
 }
 
-// ── 收入结构 ──────────────────────────────────────────────────────────────────
-export function IncomeStructureCard({
-  header,
-  slices,
-  palette,
-  hidden,
-  onOpenCategory,
-  onOpenAnalysis,
-}: {
-  header?: ReactNode;
-  slices: IncomeSlice[];
-  palette: Palette;
-  hidden?: boolean;
-  onOpenCategory?: (slice: IncomeSlice) => void;
-  onOpenAnalysis?: () => void;
-}) {
-  const { formatAmount } = useFamilyCurrency();
-  if (slices.length === 0) {
-    return (
-      <ReportPreviewCard onPress={onOpenAnalysis} style={[styles.card, { backgroundColor: palette.card }]}>
-        {header ?? <ReportCardHeader title={t('report.incomeStructure')} />}
-        <Text style={{ color: palette.textSecondary }}>{t('report.emptyTopicIncome')}</Text>
-      </ReportPreviewCard>
-    );
-  }
-  const total = slices.reduce((s, x) => s + x.amount, 0);
-  return (
-    <ReportPreviewCard onPress={onOpenAnalysis} style={[styles.card, { backgroundColor: palette.card }]}>
-      {header ?? <ReportCardHeader title={t('report.incomeStructure')} />}
-      <View style={styles.donutWrap}>
-        <Donut slices={slices.map((s) => ({ value: s.amount, color: s.color }))} trackColor={palette.base}>
-          <ThemedText style={[styles.donutCaption, { color: palette.textSecondary }]}>
-            {t('report.totalIncome')}
-          </ThemedText>
-          <ThemedText style={[styles.donutTotal, { color: palette.textPrimary }]}>
-            {maskAmount(formatAmount(total, ''), !!hidden)}
-          </ThemedText>
-        </Donut>
-      </View>
-      <View style={styles.list}>
-        {slices.map((s, i) => {
-          const pct = total > 0 ? Math.round((s.amount / total) * 100) : 0;
-          return (
-            <View key={s.id}>
-              {i > 0 ? <View style={[styles.divider, { backgroundColor: palette.separator }]} /> : null}
-              <Pressable style={styles.momRow} accessibilityRole="button" onPress={() => onOpenCategory?.(s)}>
-                <View style={[styles.dot, { backgroundColor: s.color }]}>
-                  <SymbolView name={s.symbol as Sym} tintColor="#FFFFFF" size={15} />
-                </View>
-                <ThemedText style={[styles.itemName, { color: palette.textPrimary }]} numberOfLines={1}>
-                  {s.name}
-                </ThemedText>
-                <ThemedText style={[styles.pct, { color: palette.textSecondary }]}>{pct}%</ThemedText>
-                <View style={styles.flex} />
-                <ThemedText style={[styles.itemAmount, { color: palette.income }]}>
-                  {maskAmount(formatAmount(s.amount, ''), !!hidden)}
-                </ThemedText>
-              </Pressable>
-            </View>
-          );
-        })}
-      </View>
-    </ReportPreviewCard>
-  );
-}
-
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   card: { borderRadius: Radius.lg, padding: Space[4] },
@@ -798,8 +730,4 @@ const styles = StyleSheet.create({
   topSub: { fontSize: 12, marginTop: 2 },
   barTrack: { height: 6, borderRadius: Radius.full, overflow: 'hidden', marginLeft: 35 },
   barFill: { height: '100%', borderRadius: Radius.full },
-  // 收入结构 donut
-  donutWrap: { alignItems: 'center', paddingVertical: Space[2] },
-  donutCaption: { fontSize: 12 },
-  donutTotal: { fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });

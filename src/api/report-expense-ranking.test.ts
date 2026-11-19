@@ -42,7 +42,7 @@ describe('fetchReportExpenseRanking', () => {
 
     expect(await fetchReportExpenseRanking(scope, null)).toEqual({ rows: [], nextCursor: null });
     const params = requestParams();
-    expect(params.get('select')).toBe('id,category_id,note,amount,occurred_at');
+    expect(params.get('select')).toBe('id,category_id,recorder_user_id,note,amount,occurred_at');
     expect(params.get('family_id')).toBe(`eq.${scope.familyId}`);
     expect(params.get('type')).toBe('eq.expense');
     expect(params.get('source')).toBe('eq.normal');
@@ -63,6 +63,7 @@ describe('fetchReportExpenseRanking', () => {
     const rows = Array.from({ length: 51 }, (_, index) => ({
       id: `00000000-0000-0000-0000-${String(51 - index).padStart(12, '0')}`,
       category_id: scope.categoryIds[0],
+      recorder_user_id: scope.memberIds[0],
       occurred_at: occurredAt,
       amount: 1250,
       note: null,
@@ -72,6 +73,7 @@ describe('fetchReportExpenseRanking', () => {
 
     const first = await fetchReportExpenseRanking(scope, null);
     expect(first.rows).toHaveLength(50);
+    expect(first.rows[0].recorderId).toBe(scope.memberIds[0]);
     expect(first.nextCursor).toEqual({ id: rows[49].id, amount: 1250, occurredAt });
     const second = await fetchReportExpenseRanking(scope, first.nextCursor);
     expect(second.rows.map((row) => row.id)).toEqual([rows[50].id]);

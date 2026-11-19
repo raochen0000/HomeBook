@@ -60,3 +60,14 @@ describe('cached status translations', () => {
     );
   });
 });
+
+describe('report balance period', () => {
+  afterEach(() => setAppLocale('zh'));
+
+  it('interpolates the period in both supported languages', () => {
+    setAppLocale('zh');
+    expect(t('report.periodBalance', { period: '本月' })).toBe('本月结余');
+    setAppLocale('en');
+    expect(t('report.periodBalance', { period: 'This month' })).toBe('This month balance');
+  });
+});

@@ -3,7 +3,18 @@ import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Polyline, Rect } from 'react-native-svg';
 
@@ -407,18 +418,18 @@ function CategoryAnalysis({
           ) : (
             <View style={styles.donutRow}>
               <Donut
-                slices={rows.map((row) => ({ value: row.amount, color: row.color }))}
+                slices={hidden ? [] : rows.map((row) => ({ value: row.amount, color: row.color }))}
                 size={152}
                 strokeWidth={24}
                 trackColor={palette.base}
                 accessibilityLabel={t('report.incomeStructure')}
-                onSlicePress={(index) => setSelectedId(rows[index]?.id ?? null)}
+                onSlicePress={hidden ? undefined : (index) => setSelectedId(rows[index]?.id ?? null)}
               />
               <View style={styles.donutSummary}>
                 {selected ? (
                   <>
                     <Text style={[styles.donutSummaryValue, { color: palette.textPrimary }]}>
-                      {Math.round((selected.amount / total) * 100)}%
+                      {formatShare(selected.amount)}
                     </Text>
                     <Text style={[styles.caption, { color: palette.textSecondary }]}>{selected.name}</Text>
                   </>
@@ -436,14 +447,8 @@ function CategoryAnalysis({
         <SectionCard>
           <View style={[styles.cardHeader, scope === 'expense' && styles.expenseMixRankingHeader]}>
             <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('report.categoryRanking')}</Text>
-            {scope === 'income' ? (
-              <Pressable accessibilityRole="button" onPress={() => onOpenDetail()} style={styles.textAction}>
-                <Text style={{ color: palette.accent }}>{t('report.viewCategoryDetail')}</Text>
-                <SymbolView name="chevron.right" tintColor={palette.accent} size={12} />
-              </Pressable>
-            ) : null}
           </View>
-          {(scope === 'expense' ? rows : rows.slice(0, 6)).map((row) => (
+          {rows.map((row) => (
             <Pressable
               key={row.id}
               accessibilityRole="button"
@@ -457,9 +462,7 @@ function CategoryAnalysis({
               >
                 {row.name}
               </Text>
-              <Text style={[styles.categoryPercent, { color: palette.textSecondary }]}>
-                {scope === 'expense' ? formatShare(row.amount) : `${Math.round((row.amount / total) * 100)}%`}
-              </Text>
+              <Text style={[styles.categoryPercent, { color: palette.textSecondary }]}>{formatShare(row.amount)}</Text>
               <Text style={[styles.amount, { color: scope === 'income' ? palette.income : palette.expense }]}>
                 {currency(row.amount, scope === 'income' ? '+' : '-', hidden)}
               </Text>
@@ -730,6 +733,98 @@ function CategoryChangeAnalysis({
   );
 }
 
+function TransactionLoadState({ query }: { query: ReturnType<typeof useTransaction> }) {
+  const palette = usePalette();
+  return (
+    <View accessibilityLiveRegion="polite">
+      {query.isError || query.fetchStatus === 'paused' ? (
+        <Pressable accessibilityRole="button" onPress={() => void query.refetch()} style={styles.loadMore}>
+          <Text style={{ color: palette.accent }}>
+            {t('common.loadFailed')} · {t('common.retry')}
+          </Text>
+        </Pressable>
+      ) : query.isSuccess ? (
+        <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('summary.entryUnavailable')}</Text>
+      ) : (
+        <ActivityIndicator accessibilityLabel={t('common.loading')} color={palette.accent} />
+      )}
+    </View>
+  );
+}
+
+function ReportTransactionRow({
+  item,
+  category,
+  categoryName,
+  member,
+  type,
+  timeZone,
+  hidden,
+  onPress,
+  style,
+}: {
+  item: { note: string | null; occurredAt: string; amount: number };
+  category: Category | null | undefined;
+  categoryName: string;
+  member: FamilyMember | undefined;
+  type: 'expense' | 'income';
+  timeZone?: string;
+  hidden: boolean;
+  onPress: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const currency = useReportCurrency();
+  const palette = usePalette();
+  const colors = useCategoryColors();
+  const categoryColor = colors[categoryColorKey(category?.name ?? '', type, category?.color_key)];
+  const memberName = member?.nickname ? memberDisplayName(member.nickname, member.departed) : t('common.member');
+  const dateLabel = new Intl.DateTimeFormat(i18n.language, {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone,
+  }).format(new Date(item.occurredAt));
+  const amountLabel = currency(item.amount, type === 'income' ? '+' : '-', hidden);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[
+        categoryName,
+        `${t('record.recorder')}: ${memberName}`,
+        dateLabel,
+        item.note?.trim(),
+        amountLabel,
+      ]
+        .filter(Boolean)
+        .join('，')}
+      onPress={onPress}
+      style={[styles.transactionRow, { borderBottomColor: palette.separator }, style]}
+    >
+      <View style={[styles.transactionCategoryIcon, { backgroundColor: categoryColor }]}>
+        <Image
+          source={`sf:${categorySymbol(category?.icon ?? null, type)}`}
+          tintColor="#FFFFFF"
+          style={{ width: 20, height: 20 }}
+        />
+      </View>
+      <View style={styles.flex}>
+        <Text style={{ color: palette.textPrimary }} numberOfLines={1}>
+          {categoryName}
+        </Text>
+        <View style={styles.transactionMeta}>
+          <UserAvatar avatarUrl={member?.avatar_url} nickname={member?.nickname || memberName} size={20} />
+          <Text style={[styles.caption, { color: palette.textSecondary, flexShrink: 1 }]}>{dateLabel}</Text>
+        </View>
+        {item.note?.trim() ? <Text style={[styles.caption, { color: palette.textSecondary }]}>{item.note}</Text> : null}
+      </View>
+      <Text style={{ color: type === 'income' ? palette.income : palette.expense }}>{amountLabel}</Text>
+    </Pressable>
+  );
+}
+
 function TopExpensesAnalysis() {
   const currency = useReportCurrency();
   useLocalePreference();
@@ -739,9 +834,13 @@ function TopExpensesAnalysis() {
   const palette = usePalette();
   const familyQ = useMyFamily();
   const categoriesQ = useAllCategories();
+  const layoutQ = useCategoryLayout();
+  const membersQ = useFamilyMembers();
   const prefsQ = useAccountingPrefs();
   const hidden = prefsQ.data?.amount_privacy ?? true;
-  const [selected, setSelected] = useState<ReportAnalytics['topExpenses'][number] | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const transactionQ = useTransaction(selectedId);
+  const transaction = transactionQ.data && !transactionQ.data.is_deleted ? transactionQ.data : null;
   const input = routeInput(params);
   const family = familyQ.data;
   const fullRanking = firstParam(params, 'ranking') === 'all';
@@ -776,28 +875,29 @@ function TopExpensesAnalysis() {
       : null,
   );
   const rankedRows = useMemo(() => {
-    const ranked = new Map<string, ReportAnalytics['topExpenses'][number]>();
-    for (const page of rankingQ.data?.pages ?? []) {
-      for (const item of page.rows) {
-        if (!ranked.has(item.id)) ranked.set(item.id, item);
-      }
-    }
+    const ranked = new Map(
+      (rankingQ.data?.pages ?? []).flatMap((page) => page.rows.map((item) => [item.id, item] as const)),
+    );
     return [...ranked.values()];
   }, [rankingQ.data]);
   const categoriesById = useMemo(
     () => new Map(categoriesQ.data?.map((category) => [category.id, category])),
     [categoriesQ.data],
   );
+  const hierarchy = useMemo(
+    () => buildCategoryHierarchy(categoriesQ.data ?? [], layoutQ.data ?? []),
+    [categoriesQ.data, layoutQ.data],
+  );
   const shortDate = new Intl.DateTimeFormat(i18n.language, {
     month: 'numeric',
     day: 'numeric',
     timeZone: family?.timezone,
   });
-  const fullDate = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeZone: family?.timezone });
   const listing = fullRanking || !!group;
   const rows = overview ? (summary?.top ?? []) : rankedRows;
   const restCount = summary ? summary.totalCount - summary.top.length : 0;
-  const available = !!categoriesQ.data && (listing ? !!rankingQ.data : !!summary);
+  const available =
+    !!categoriesQ.data && (!groupId || (!!membersQ.data && !!layoutQ.data)) && (listing ? !!rankingQ.data : !!summary);
 
   const openRanking = (next: { ranking: 'all' } | { rankingCategory: string }) =>
     router.push({ pathname: '/report/[view]', params: { ...params, ...next } });
@@ -805,6 +905,8 @@ function TopExpensesAnalysis() {
   const retry = () => {
     if (!family) void familyQ.refetch();
     if (!categoriesQ.data) void categoriesQ.refetch();
+    if (groupId && !membersQ.data) void membersQ.refetch();
+    if (groupId && !layoutQ.data) void layoutQ.refetch();
     if (rankingScope && !fullRanking && (!summary || summaryQ.isError)) void summaryQ.refetch();
     if (rankingScope && listing && (!rankingQ.data || rankingQ.isError)) void rankingQ.refetch();
   };
@@ -820,6 +922,8 @@ function TopExpensesAnalysis() {
       input.start >= input.end ||
       (!family && (familyQ.isError || familyQ.fetchStatus === 'paused' || familyQ.isSuccess)) ||
       (!categoriesQ.data && (categoriesQ.isError || categoriesQ.fetchStatus === 'paused')) ||
+      (!!groupId && !membersQ.data && (membersQ.isError || membersQ.fetchStatus === 'paused')) ||
+      (!!groupId && !layoutQ.data && (layoutQ.isError || layoutQ.fetchStatus === 'paused')) ||
       (!fullRanking && !summary && (summaryQ.isError || summaryQ.fetchStatus === 'paused')) ||
       (listing && !rankingQ.data && (rankingQ.isError || rankingQ.fetchStatus === 'paused'));
     return (
@@ -892,27 +996,54 @@ function TopExpensesAnalysis() {
           const amount = currency(item.amount, '-', hidden);
           const title = item.note?.trim() || categoryName;
           const detail = title === categoryName ? date : `${categoryName} · ${date}`;
-          return (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={[group ? null : index + 1, title, detail, amount].filter(Boolean).join(' · ')}
-              onPress={() => setSelected(item)}
-              style={({ pressed }) => [
-                styles.topExpenseRow,
-                { backgroundColor: palette.card, borderBottomColor: palette.separator, opacity: pressed ? 0.68 : 1 },
-              ]}
-            >
-              {group ? null : <Text style={[styles.topRank, { color: palette.textSecondary }]}>{index + 1}</Text>}
-              <ExpenseRankingCategoryIcon category={category} />
-              <View style={styles.expenseRankingRowHeader}>
-                <View style={styles.expenseRankingName}>
-                  <Text style={[styles.expenseRankingTitle, { color: palette.textPrimary }]}>{title}</Text>
-                  <Text style={[styles.caption, { color: palette.textSecondary }]}>{detail}</Text>
-                </View>
-                <Text style={[styles.amount, { color: palette.textPrimary }]}>{amount}</Text>
+          if (group) {
+            const recorderId = 'recorderId' in item ? item.recorderId : null;
+            const member = membersQ.data?.find((person) => person.id === recorderId);
+            const rowCategoryName =
+              (hierarchy.childrenByParent.get(item.categoryId)?.length ?? 0) > 0
+                ? t('category.unspecified')
+                : categoryName;
+            return (
+              <View style={{ backgroundColor: palette.card }}>
+                <ReportTransactionRow
+                  item={item}
+                  category={category}
+                  categoryName={rowCategoryName}
+                  member={member}
+                  type="expense"
+                  timeZone={family?.timezone}
+                  hidden={hidden}
+                  onPress={() => setSelectedId(item.id)}
+                  style={styles.topExpenseDetailRow}
+                />
+                {selectedId === item.id && !transaction ? <TransactionLoadState query={transactionQ} /> : null}
               </View>
-              <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={13} />
-            </Pressable>
+            );
+          }
+          return (
+            <View style={{ backgroundColor: palette.card }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={[group ? null : index + 1, title, detail, amount].filter(Boolean).join(' · ')}
+                onPress={() => setSelectedId(item.id)}
+                style={({ pressed }) => [
+                  styles.topExpenseRow,
+                  { backgroundColor: palette.card, borderBottomColor: palette.separator, opacity: pressed ? 0.68 : 1 },
+                ]}
+              >
+                {group ? null : <Text style={[styles.topRank, { color: palette.textSecondary }]}>{index + 1}</Text>}
+                <ExpenseRankingCategoryIcon category={category} />
+                <View style={styles.expenseRankingRowHeader}>
+                  <View style={styles.expenseRankingName}>
+                    <Text style={[styles.expenseRankingTitle, { color: palette.textPrimary }]}>{title}</Text>
+                    <Text style={[styles.caption, { color: palette.textSecondary }]}>{detail}</Text>
+                  </View>
+                  <Text style={[styles.amount, { color: palette.textPrimary }]}>{amount}</Text>
+                </View>
+                <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={13} />
+              </Pressable>
+              {selectedId === item.id && !transaction ? <TransactionLoadState query={transactionQ} /> : null}
+            </View>
           );
         }}
         ListFooterComponent={
@@ -979,12 +1110,11 @@ function TopExpensesAnalysis() {
           ) : null
         }
       />
-      <TransactionPeekSheet
-        item={selected}
-        type="expense"
+      <TransactionDetailSheet
+        visible={!!selectedId && !!transaction}
+        transaction={transaction}
         hidden={hidden}
-        dateLabel={selected ? fullDate.format(new Date(selected.occurredAt)) : undefined}
-        onClose={() => setSelected(null)}
+        onClose={() => setSelectedId(null)}
       />
     </>
   );
@@ -1089,41 +1219,45 @@ function WaterfallChart({ rows, hidden }: { rows: WaterfallItem[]; hidden: boole
 
   return (
     <>
-      <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} accessibilityRole="image">
-        <Line x1={left} y1={yOf(0)} x2={W - 8} y2={yOf(0)} stroke={palette.separator} strokeWidth="1" />
-        {rows.map((row, index) => {
-          const previous = cumulative[index] ?? 0;
-          const next = cumulative[index + 1] ?? previous;
-          const terminal = index === finalIndex;
-          const from = terminal ? 0 : previous;
-          const to = terminal ? previous : next;
-          const y = yOf(Math.max(from, to));
-          const height = Math.max(2, Math.abs(yOf(from) - yOf(to)));
-          const x = left + groupWidth * index + (groupWidth - barWidth) / 2;
-          return (
-            <Rect
-              key={row.label}
-              x={x}
-              y={y}
-              width={barWidth}
-              height={height}
-              rx={4}
-              fill={row.color}
-              opacity={terminal ? 1 : 0.88}
-              stroke={selectedIndex === index ? palette.accent : 'transparent'}
-              strokeWidth={selectedIndex === index ? 2 : 0}
-              onPress={() => setSelectedIndex(index)}
-            />
-          );
-        })}
-      </Svg>
-      <View style={styles.waterfallLabels}>
-        {rows.map((row) => (
-          <Text key={row.label} style={[styles.waterfallLabel, { color: palette.textSecondary }]} numberOfLines={1}>
-            {row.label}
-          </Text>
-        ))}
-      </View>
+      {!hidden ? (
+        <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} accessibilityRole="image">
+          <Line x1={left} y1={yOf(0)} x2={W - 8} y2={yOf(0)} stroke={palette.separator} strokeWidth="1" />
+          {rows.map((row, index) => {
+            const previous = cumulative[index] ?? 0;
+            const next = cumulative[index + 1] ?? previous;
+            const terminal = index === finalIndex;
+            const from = terminal ? 0 : previous;
+            const to = terminal ? previous : next;
+            const y = yOf(Math.max(from, to));
+            const height = Math.max(2, Math.abs(yOf(from) - yOf(to)));
+            const x = left + groupWidth * index + (groupWidth - barWidth) / 2;
+            return (
+              <Rect
+                key={row.label}
+                x={x}
+                y={y}
+                width={barWidth}
+                height={height}
+                rx={4}
+                fill={row.color}
+                opacity={terminal ? 1 : 0.88}
+                stroke={selectedIndex === index ? palette.accent : 'transparent'}
+                strokeWidth={selectedIndex === index ? 2 : 0}
+                onPress={() => setSelectedIndex(index)}
+              />
+            );
+          })}
+        </Svg>
+      ) : null}
+      {!hidden ? (
+        <View style={styles.waterfallLabels}>
+          {rows.map((row) => (
+            <Text key={row.label} style={[styles.waterfallLabel, { color: palette.textSecondary }]} numberOfLines={1}>
+              {row.label}
+            </Text>
+          ))}
+        </View>
+      ) : null}
       <View style={styles.waterfallList}>
         {rows.map((row, index) => (
           <Pressable
@@ -1155,9 +1289,11 @@ function WaterfallChart({ rows, hidden }: { rows: WaterfallItem[]; hidden: boole
 function BalanceRateChart({
   series,
   currentPeriod,
+  hidden,
 }: {
   series: { label: string; income: number; expense: number }[];
   currentPeriod: boolean;
+  hidden: boolean;
 }) {
   const palette = usePalette();
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
@@ -1183,6 +1319,8 @@ function BalanceRateChart({
     .join(' ');
   const selected = selectedIndex == null ? null : rates[selectedIndex];
   const latest = rates.at(-1)?.rate ?? null;
+
+  if (hidden) return <Text style={[styles.caption, { color: palette.textSecondary }]}>****</Text>;
 
   if (values.length === 0) {
     return (
@@ -1243,6 +1381,7 @@ function BalanceAnalysis({
   dimension,
   currentPeriod,
   hidden,
+  period,
 }: {
   analytics: ReportAnalytics;
   categories: Category[];
@@ -1250,6 +1389,7 @@ function BalanceAnalysis({
   dimension: Dimension;
   currentPeriod: boolean;
   hidden: boolean;
+  period: string;
 }) {
   const currency = useReportCurrency();
   const palette = usePalette();
@@ -1290,12 +1430,16 @@ function BalanceAnalysis({
   return (
     <>
       <SectionCard>
-        <Text style={[styles.eyebrow, { color: palette.textSecondary }]}>{t('report.periodBalance')}</Text>
+        <Text style={[styles.eyebrow, { color: palette.textSecondary }]}>{t('report.periodBalance', { period })}</Text>
         <Text style={[styles.heroAmount, { color: totals.balance < 0 ? palette.danger : palette.info }]}>
           {currency(totals.balance, signForNet(totals.balance), hidden)}
         </Text>
         <Text style={[styles.caption, { color: palette.textSecondary }]}>
-          {rate == null ? t('report.noIncome') : t('report.periodRate', { pct: Math.round(rate * 100) })}
+          {hidden
+            ? '****'
+            : rate == null
+              ? t('report.noIncome')
+              : t('report.periodRate', { pct: Math.round(rate * 100) })}
         </Text>
       </SectionCard>
       <SectionCard>
@@ -1306,7 +1450,7 @@ function BalanceAnalysis({
       <SectionCard>
         <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('report.savingsRateShort')}</Text>
         <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.balanceRateScopeHint')}</Text>
-        <BalanceRateChart series={flows} currentPeriod={currentPeriod} />
+        <BalanceRateChart series={flows} currentPeriod={currentPeriod} hidden={hidden} />
       </SectionCard>
     </>
   );
@@ -1788,7 +1932,6 @@ function CategoryDetail({
   const currency = useReportCurrency();
   const router = useRouter();
   const palette = usePalette();
-  const categoryColors = useCategoryColors();
   const rawParams = useLocalSearchParams<'/report/[view]', RouteParams>();
   const hierarchy = useMemo(() => buildCategoryHierarchy(categories, layout), [categories, layout]);
   const category = categoryId ? hierarchy.byId.get(categoryId) : null;
@@ -1832,21 +1975,8 @@ function CategoryDetail({
         .sort((a, b) => b.amount - a.amount),
     [analytics, type],
   );
-  const children = categoryId
-    ? type === 'income'
-      ? analytics.incomeCategoryChildren
-          .filter((item) => item.parentId === categoryId && item.amount > 0)
-          .map((item) => ({ id: item.categoryId, amount: item.amount }))
-      : analytics.expenseCategoryChildren
-          .filter((item) => item.parentId === categoryId && item.currentAmount > 0)
-          .map((item) => ({ id: item.categoryId, amount: item.currentAmount }))
-    : [];
   const firstPage = detailQ.data?.pages[0];
   const rows = detailQ.data?.pages.flatMap((page) => page.rows) ?? [];
-  const visibleChildren = directOnly ? [] : children;
-  const directAmount = directOnly
-    ? 0
-    : Math.max(0, (firstPage?.amount ?? 0) - visibleChildren.reduce((sum, item) => sum + item.amount, 0));
   const trend = useMemo(() => {
     const flows = (firstPage?.days ?? []).flatMap((item) => {
       const occurred_at = reportCalendarDayTimestamp(item.date);
@@ -1857,17 +1987,8 @@ function CategoryDetail({
       : incomeExpenseSeries(dimension, range.start, flows);
   }, [firstPage?.days, dimension, range, type]);
   const [selectedTransaction, setSelectedTransaction] = useState<(typeof rows)[number] | null>(null);
-  const transactionQ = useTransaction(type === 'expense' ? selectedTransaction?.id : null);
+  const transactionQ = useTransaction(selectedTransaction?.id);
   const transaction = transactionQ.data && !transactionQ.data.is_deleted ? transactionQ.data : null;
-  const dateFormatter = new Intl.DateTimeFormat(i18n.language, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone,
-  });
 
   if (!categoryId) {
     return (
@@ -1925,47 +2046,6 @@ function CategoryDetail({
           {t('report.allCount', { count: firstPage?.count ?? 0 })}
         </Text>
       </SectionCard>
-      {type === 'income' && (visibleChildren.length > 0 || directAmount > 0) ? (
-        <SectionCard>
-          <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('category.subcategories')}</Text>
-          {directAmount > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => pushCategory(categoryId, true)}
-              style={[styles.categoryRow, { borderBottomColor: palette.separator }]}
-            >
-              <Text style={[styles.categoryName, styles.flex, { color: palette.textPrimary }]}>
-                {t('category.unspecified')}
-              </Text>
-              <Text style={[styles.amount, { color: type === 'income' ? palette.income : palette.expense }]}>
-                {currency(directAmount, type === 'income' ? '+' : '-', hidden)}
-              </Text>
-              <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={14} />
-            </Pressable>
-          ) : null}
-          {visibleChildren.map((child) => {
-            const childCategory = hierarchy.byId.get(child.id);
-            return (
-              <Pressable
-                key={child.id}
-                accessibilityRole="button"
-                onPress={() => pushCategory(child.id)}
-                style={[styles.categoryRow, { borderBottomColor: palette.separator }]}
-              >
-                <Text style={[styles.categoryName, styles.flex, { color: palette.textPrimary }]} numberOfLines={1}>
-                  {childCategory
-                    ? displayCategoryName(childCategory.name, childCategory.is_system)
-                    : t('common.uncategorized')}
-                </Text>
-                <Text style={[styles.amount, { color: type === 'income' ? palette.income : palette.expense }]}>
-                  {currency(child.amount, type === 'income' ? '+' : '-', hidden)}
-                </Text>
-                <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={14} />
-              </Pressable>
-            );
-          })}
-        </SectionCard>
-      ) : null}
       <SectionCard>
         <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('report.catTrend', { name })}</Text>
         <TrendChart
@@ -1991,70 +2071,20 @@ function CategoryDetail({
                 : displayCategoryName(rowCategory.name, rowCategory.is_system)
               : t('common.uncategorized');
             const member = members.find((item) => item.id === row.recorderId);
-            const memberName = member?.nickname
-              ? memberDisplayName(member.nickname, member.departed)
-              : t('common.member');
-            const categoryColor =
-              categoryColors[categoryColorKey(rowCategory?.name ?? '', type, rowCategory?.color_key)];
-            const dateLabel = dateFormatter.format(new Date(row.occurredAt));
-            const amountLabel = currency(row.amount, type === 'income' ? '+' : '-', hidden);
             return (
               <View key={row.id}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={[
-                    categoryName,
-                    `${t('record.recorder')}: ${memberName}`,
-                    dateLabel,
-                    row.note?.trim(),
-                    amountLabel,
-                  ]
-                    .filter(Boolean)
-                    .join('，')}
+                <ReportTransactionRow
+                  item={row}
+                  category={rowCategory}
+                  categoryName={categoryName}
+                  member={member}
+                  type={type}
+                  timeZone={timeZone}
+                  hidden={hidden}
                   onPress={() => setSelectedTransaction(row)}
-                  style={[styles.transactionRow, { borderBottomColor: palette.separator }]}
-                >
-                  <View style={[styles.transactionCategoryIcon, { backgroundColor: categoryColor }]}>
-                    <Image
-                      source={`sf:${categorySymbol(rowCategory?.icon ?? null, type)}`}
-                      tintColor="#FFFFFF"
-                      style={{ width: 20, height: 20 }}
-                    />
-                  </View>
-                  <View style={styles.flex}>
-                    <Text style={{ color: palette.textPrimary }} numberOfLines={1}>
-                      {categoryName}
-                    </Text>
-                    <View style={styles.transactionMeta}>
-                      <UserAvatar avatarUrl={member?.avatar_url} nickname={member?.nickname || memberName} size={20} />
-                      <Text style={[styles.caption, { color: palette.textSecondary, flexShrink: 1 }]}>{dateLabel}</Text>
-                    </View>
-                    {row.note?.trim() ? (
-                      <Text style={[styles.caption, { color: palette.textSecondary }]}>{row.note}</Text>
-                    ) : null}
-                  </View>
-                  <Text style={{ color: type === 'income' ? palette.income : palette.expense }}>{amountLabel}</Text>
-                </Pressable>
-                {type === 'expense' && selectedTransaction?.id === row.id && !transaction ? (
-                  <View accessibilityLiveRegion="polite">
-                    {transactionQ.isError || transactionQ.fetchStatus === 'paused' ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => void transactionQ.refetch()}
-                        style={styles.loadMore}
-                      >
-                        <Text style={{ color: palette.accent }}>
-                          {t('common.loadFailed')} · {t('common.retry')}
-                        </Text>
-                      </Pressable>
-                    ) : transactionQ.isSuccess ? (
-                      <Text style={[styles.caption, { color: palette.textSecondary }]}>
-                        {t('summary.entryUnavailable')}
-                      </Text>
-                    ) : (
-                      <ActivityIndicator accessibilityLabel={t('common.loading')} color={palette.accent} />
-                    )}
-                  </View>
+                />
+                {selectedTransaction?.id === row.id && !transaction ? (
+                  <TransactionLoadState query={transactionQ} />
                 ) : null}
               </View>
             );
@@ -2079,21 +2109,12 @@ function CategoryDetail({
           </Pressable>
         ) : null}
       </SectionCard>
-      {type === 'expense' ? (
-        <TransactionDetailSheet
-          visible={!!selectedTransaction && !!transaction}
-          transaction={transaction}
-          hidden={hidden}
-          onClose={() => setSelectedTransaction(null)}
-        />
-      ) : (
-        <TransactionPeekSheet
-          item={selectedTransaction}
-          type={type}
-          hidden={hidden}
-          onClose={() => setSelectedTransaction(null)}
-        />
-      )}
+      <TransactionDetailSheet
+        visible={!!selectedTransaction && !!transaction}
+        transaction={transaction}
+        hidden={hidden}
+        onClose={() => setSelectedTransaction(null)}
+      />
     </>
   );
 }
@@ -2118,40 +2139,6 @@ function DayAmountSheet({
           <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{day?.date}</Text>
           <Text style={[styles.heroAmount, { color: palette.expense }]}>
             {day?.future ? t('report.futureDay') : currency(day?.amount ?? 0, '-', hidden)}
-          </Text>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
-function TransactionPeekSheet({
-  item,
-  type,
-  hidden,
-  dateLabel,
-  onClose,
-}: {
-  item: { id: string; note: string | null; amount: number; occurredAt: string } | null;
-  type: 'income' | 'expense';
-  hidden: boolean;
-  dateLabel?: string;
-  onClose: () => void;
-}) {
-  const currency = useReportCurrency();
-  const palette = usePalette();
-  return (
-    <Modal visible={!!item} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.modalRoot}>
-        <Pressable style={styles.modalScrim} onPress={onClose} />
-        <View style={[styles.peekSheet, { backgroundColor: palette.sheet }]}>
-          <View style={[styles.grabber, { backgroundColor: palette.separator }]} />
-          <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{item?.note || t('report.noNote')}</Text>
-          <Text style={[styles.caption, { color: palette.textSecondary }]}>
-            {dateLabel ?? item?.occurredAt.slice(0, 10)}
-          </Text>
-          <Text style={[styles.heroAmount, { color: type === 'income' ? palette.income : palette.expense }]}>
-            {currency(item?.amount ?? 0, type === 'income' ? '+' : '-', hidden)}
           </Text>
         </View>
       </View>
@@ -2381,6 +2368,7 @@ function ReportTopicAnalysisScreen({ view }: { view: Exclude<ReportAnalysisView,
               dimension={dimension}
               currentPeriod={currentPeriod}
               hidden={hidden}
+              period={period}
             />
           ) : null}
           {view === 'member' && incomeQ.data ? (
@@ -2635,6 +2623,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     paddingVertical: Space[2],
   },
+  topExpenseDetailRow: { marginHorizontal: Space[4] },
   transactionCategoryIcon: { width: 40, height: 40, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   transactionMeta: { flexDirection: 'row', alignItems: 'center', gap: Space[2] },
   loadMore: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },

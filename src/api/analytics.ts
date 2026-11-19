@@ -313,7 +313,7 @@ export async function fetchReportExpenseRanking(
   // PostgreSQL resolves these local midnights in the ledger's timezone, as in get_report_analytics.
   let query = supabase
     .from('transactions')
-    .select('id, category_id, note, amount, occurred_at')
+    .select('id, category_id, recorder_user_id, note, amount, occurred_at')
     .eq('family_id', input.familyId)
     .eq('is_deleted', false)
     .eq('type', 'expense')
@@ -341,6 +341,7 @@ export async function fetchReportExpenseRanking(
   const rows = data.slice(0, EXPENSE_RANKING_PAGE_SIZE).map((row) => ({
     id: row.id,
     categoryId: row.category_id,
+    recorderId: row.recorder_user_id,
     note: row.note,
     amount: row.amount,
     occurredAt: row.occurred_at,

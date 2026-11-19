@@ -6,7 +6,18 @@ import {
   reportChartScale,
   reportComparisonChange,
   reportComparisonRangeLabel,
+  reportBalanceTitleKey,
 } from './report-presentation';
+
+describe('balance analysis title', () => {
+  it('matches each source card and falls back for old or invalid links', () => {
+    expect(reportBalanceTitleKey('income-expense')).toBe('report.familyFlowTrend');
+    expect(reportBalanceTitleKey('waterfall')).toBe('report.familyBreakdown');
+    expect(reportBalanceTitleKey('rate')).toBe('report.familyRate');
+    expect(reportBalanceTitleKey(undefined)).toBe('report.balance');
+    expect(reportBalanceTitleKey('unknown')).toBe('report.balance');
+  });
+});
 
 describe('reportChartScale', () => {
   it('uses a shared zero baseline and keeps the comparison data close to the top of the axis', () => {

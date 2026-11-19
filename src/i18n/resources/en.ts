@@ -662,9 +662,11 @@ const en = {
     budgetOkDays: '{{days}} days left. Budget still on track',
     budgetOk: 'Budget on track',
     mixA11y: 'Expense mix, {{total}} across {{count}} categories',
+    incomeMixA11y: 'Income mix, {{total}} across {{count}} categories',
     mixChartA11y: 'Expense mix chart. Largest is {{name}}',
     noneYet: 'None yet',
     catShareA11y: '{{name}}, {{pct}}% of expense, {{amount}}',
+    incomeCatShareA11y: '{{name}}, {{pct}}% of income, {{amount}}',
     catShareHint: 'Tap for subcategories and entries',
     chartAvgExpense:
       'Live average expense {{amount}} over {{count}} periods with expenses (zero-amount periods excluded)',
