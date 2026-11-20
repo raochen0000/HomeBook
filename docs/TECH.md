@@ -294,29 +294,9 @@ git --version
 
 **迁移执行方式：** 源端仍通过只读审计与备份留存；目标 Cloud 项目使用 Supabase CLI `link` 后按版本化 migration 执行。禁止只在 Studio 手工补 DDL；若为 Cloud 兼容性修复，创建新的 migration 并提交。客户端 publishable key 无 DDL 权限。
 
-### 7.9 开发期测试登录
+### 7.9 开发与验收账号
 
-> 仅用于开发/调试，**勿用于生产**。测试项目可使用「邮箱注册 + `mailer_autoconfirm=true`」快速创建 A/B 账号，在真实 RLS 下验证接口；生产项目必须启用邮箱确认与自定义 SMTP。
-
-**测试账号**（A、B 两个，便于验证跨家庭隔离）：
-
-|     | 邮箱                  | 密码            |
-| --- | --------------------- | --------------- |
-| A   | `dev.a@homebook.test` | `devtest123456` |
-| B   | `dev.b@homebook.test` | `devtest123456` |
-
-**前端**：`src/app/dev.tsx` 是 `__DEV__` 门控的调试台（首页底部「→ Dev 调试台」入口，生产构建重定向回首页）；可一键登录 A/B、`create_family`、记一笔、读概览。复用逻辑在 `src/lib/dev-auth.ts`（`devSignIn` 仅登录已预置账号，不因失败自动注册、`ensureFamily`、`addSampleExpense`、`fetchOverview`）。
-
-**后端 / 接口**：`scripts/dev-token.sh` 从 `.env` 读 URL + anon key，登录拿 `access_token` 并可发起已鉴权请求：
-
-```bash
-scripts/dev-token.sh                                  # 打印 access_token
-scripts/dev-token.sh GET  /rest/v1/families?select=*  # 已鉴权 GET
-scripts/dev-token.sh POST /rest/v1/rpc/create_family '{"p_name":"家","p_timezone":"Asia/Shanghai"}'
-DEV_EMAIL=dev.b@homebook.test scripts/dev-token.sh ...  # 切 B 账号
-```
-
-> 测试账号不得迁入生产项目；生产验收使用专用测试身份，完成后按保留策略清理。
+开发与验收通过 App 的正常认证流程登录。开发环境使用独立测试身份，测试账号不得迁入生产项目。生产项目启用邮箱确认与自定义 SMTP，生产验收使用专用测试身份，完成后按保留策略清理。
 
 ---
 
