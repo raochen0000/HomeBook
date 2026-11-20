@@ -8,7 +8,7 @@ import { useFamilyCurrency } from '@/features/family/currency-context';
  */
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, G, Line, Path, Pattern, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
@@ -17,7 +17,7 @@ import { ReportCardHeader, ReportInfoButton, ReportPreviewCard } from '@/feature
 import { i18n, t } from '@/i18n';
 import { fromI18nLanguage } from '@/i18n/locale';
 import { maskAmount, signForNet } from '@/lib/format';
-import type { CumulativeSeries, PeriodFlow } from '@/lib/report';
+import { incomeExpenseChartScale, type CumulativeSeries, type PeriodFlow } from '@/lib/report';
 
 type Palette = ReturnType<typeof usePalette>;
 type Sym = SymbolViewProps['name'];
@@ -52,12 +52,14 @@ function chartTicks(max: number, count = 3): number[] {
 }
 
 function axisAmountLabel(value: number): string {
-  const yuan = Math.round(value / 100);
+  const sign = value < 0 ? '−' : '';
+  const yuan = Math.abs(value) / 100;
   if (yuan >= 10000 && fromI18nLanguage(i18n.language) === 'zh') {
-    return t('report.wan', { n: Math.round(yuan / 1000) / 10 });
+    return `${sign}${t('report.wan', { n: Math.round(yuan / 1000) / 10 })}`;
   }
-  if (yuan >= 1000) return `${Math.round(yuan / 100) / 10}k`;
-  return String(yuan);
+  if (yuan >= 1000) return `${sign}${Math.round(yuan / 100) / 10}k`;
+  if (yuan > 0 && yuan < 1) return `${sign}${Number(yuan.toFixed(2))}`;
+  return `${sign}${Math.round(yuan)}`;
 }
 
 function SvgYAxis({
@@ -280,233 +282,215 @@ function LegendDot({
   );
 }
 
-// ── 收支趋势（近 6 期分组双柱 + 结余折线）───────────────────────────────────────
+// ── 全家收支对比 ──────────────────────────────────────────────────────────────
 export function IncomeExpenseCard({
   series,
   palette,
   hidden,
   currentPeriod,
-  onOpen,
 }: {
   series: PeriodFlow[];
   palette: Palette;
   hidden?: boolean;
-  /** 当前期进行中时，末位柱形使用斜纹，并补充口径说明。 */
   currentPeriod?: boolean;
-  onOpen?: () => void;
 }) {
   const { formatAmount } = useFamilyCurrency();
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const W = 320;
-  const H = 150;
-  const axisW = 34;
-  const chartRight = W - 2;
-  const padY = 14;
-  const n = series.length;
-  const max = Math.max(1, ...series.flatMap((s) => [s.income, s.expense]));
-  const nonZeroCount = series.filter((s) => s.income > 0 || s.expense > 0).length;
-  const hasData = nonZeroCount >= 2;
-  const groupW = (chartRight - axisW) / n;
-  const barW = Math.min(13, groupW / 3.2);
-  const gap = 4;
-  const chartBottom = H - 16;
-  // 有值的柱至少 2px，避免小额完全不可见。
-  const hOf = (v: number) => (v > 0 ? Math.max(2, ((chartBottom - padY) * v) / max) : 0);
-
-  const cur = series[n - 1];
-  const balance = cur.income - cur.expense;
-  const balances = series.map((s) => s.income - s.expense);
-  const minBalance = Math.min(0, ...balances);
-  const maxBalance = Math.max(0, ...balances);
-  const balanceSpan = Math.max(1, maxBalance - minBalance);
-  const balanceY = (value: number) => padY + ((maxBalance - value) / balanceSpan) * (chartBottom - padY);
-  const balancePoints = balances.map((value, i) => `${axisW + groupW * i + groupW / 2},${balanceY(value)}`).join(' ');
-  const focusedIndex = selectedIndex ?? n - 1;
+  const width = 320;
+  const height = 188;
+  const axisWidth = 34;
+  const chartRight = width - 2;
+  const chartTop = 10;
+  const chartBottom = height - 10;
+  const count = series.length;
+  const groupWidth = (chartRight - axisWidth) / Math.max(1, count);
+  const barWidth = Math.min(18, groupWidth / 2);
+  const scale = incomeExpenseChartScale(series);
+  const yOf = (amount: number) => chartTop + scale.position(amount) * (chartBottom - chartTop);
+  const zeroY = yOf(0);
+  const focusedIndex = selectedIndex != null && selectedIndex < count ? selectedIndex : count - 1;
   const focused = series[focusedIndex];
-  const focusedBalance = focused.income - focused.expense;
-  const ticks = chartTicks(max);
+  const focusedBalance = focused ? focused.income - focused.expense : 0;
+  const hasData = series.some((item) => item.income > 0 || item.expense > 0);
+  const balancePoints = series
+    .map((item, index) => `${axisWidth + groupWidth * (index + 0.5)},${yOf(item.income - item.expense)}`)
+    .join(' ');
 
   return (
-    <ReportPreviewCard onPress={onOpen} style={[styles.card, { backgroundColor: palette.card }]}>
-      <ReportCardHeader title={t('report.familyFlowTrend')} />
-      <View style={styles.legendRow}>
-        <View style={styles.flex} />
-        <LegendDot color={palette.income} label={t('record.income')} palette={palette} />
-        <LegendDot color={palette.expense} label={t('record.expense')} palette={palette} />
-        <LegendDot color={palette.warning} label={t('report.balance')} palette={palette} />
+    <View style={[styles.card, { backgroundColor: palette.card }]}>
+      <View style={styles.flowHeader}>
+        <Text accessibilityRole="header" style={[styles.flowTitle, { color: palette.textPrimary }]}>
+          {t('report.familyFlowTrend')}
+        </Text>
+        <View style={styles.flowLegend}>
+          <LegendDot color={palette.income} label={t('record.income')} palette={palette} />
+          <LegendDot color={palette.expense} label={t('record.expense')} palette={palette} />
+          <LegendDot color={palette.info} label={t('report.balance')} palette={palette} />
+        </View>
       </View>
       {!hasData ? (
         <View style={styles.empty}>
           <SymbolView name="chart.bar.xaxis" tintColor={palette.textTertiary} size={36} />
           <ThemedText style={{ color: palette.textSecondary, textAlign: 'center' }}>
-            {t('report.trendNeedFlow', { count: nonZeroCount })}
+            {t('report.noTrendRecords')}
           </ThemedText>
         </View>
       ) : (
         <>
-          <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`}>
-            <Defs>
-              <Pattern id="current-month-stripe" width="8" height="8" patternUnits="userSpaceOnUse">
-                <Line x1="-2" y1="8" x2="8" y2="-2" stroke="#FFFFFF" strokeWidth="2" opacity="0.28" />
-                <Line x1="2" y1="12" x2="12" y2="2" stroke="#FFFFFF" strokeWidth="2" opacity="0.28" />
-              </Pattern>
-            </Defs>
-            <SvgYAxis
-              ticks={ticks}
-              width={axisW - 8}
-              yOf={(value) => chartBottom - ((chartBottom - padY) * value) / max}
-              chartRight={chartRight}
-              color={palette.textTertiary}
-              gridColor={palette.separator}
-              hidden={hidden}
-            />
-            <Line
-              x1={axisW}
-              y1={chartBottom}
-              x2={chartRight}
-              y2={chartBottom}
-              stroke={palette.separator}
-              strokeWidth="1"
-            />
-            {series.map((s, i) => {
-              const groupX = axisW + groupW * i;
-              const cx = groupX + groupW / 2;
-              const ih = hOf(s.income);
-              const eh = hOf(s.expense);
-              const isCurrent = currentPeriod && i === n - 1;
-              return (
-                <G key={i}>
-                  {isCurrent ? (
-                    <Rect
-                      x={groupX + 4}
-                      y={0}
-                      width={groupW - 8}
-                      height={chartBottom + 5}
-                      rx={10}
-                      fill={palette.info}
-                      opacity={0.18}
-                    />
-                  ) : null}
-                  {ih > 0 ? (
-                    <>
-                      <Rect
-                        x={cx - gap / 2 - barW}
-                        y={chartBottom - ih}
-                        width={barW}
-                        height={ih}
-                        rx={2.5}
-                        fill={palette.income}
-                      />
-                      {isCurrent ? (
-                        <Rect
-                          x={cx - gap / 2 - barW}
-                          y={chartBottom - ih}
-                          width={barW}
-                          height={ih}
-                          rx={2.5}
-                          fill="url(#current-month-stripe)"
-                        />
-                      ) : null}
-                    </>
-                  ) : null}
-                  {eh > 0 ? (
-                    <>
-                      <Rect
-                        x={cx + gap / 2}
-                        y={chartBottom - eh}
-                        width={barW}
-                        height={eh}
-                        rx={2.5}
-                        fill={palette.expense}
-                      />
-                      {isCurrent ? (
-                        <Rect
-                          x={cx + gap / 2}
-                          y={chartBottom - eh}
-                          width={barW}
-                          height={eh}
-                          rx={2.5}
-                          fill="url(#current-month-stripe)"
-                        />
-                      ) : null}
-                    </>
-                  ) : null}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.flowScroll}>
+            <View style={styles.flowChart}>
+              <View>
+                <Svg
+                  width="100%"
+                  height={height}
+                  viewBox={`0 0 ${width} ${height}`}
+                  preserveAspectRatio="none"
+                  accessible={false}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                >
+                  <Defs>
+                    <Pattern id="flow-current-stripe" width="8" height="8" patternUnits="userSpaceOnUse">
+                      <Line x1="-2" y1="8" x2="8" y2="-2" stroke="#FFFFFF" strokeWidth="2" opacity="0.28" />
+                      <Line x1="2" y1="12" x2="12" y2="2" stroke="#FFFFFF" strokeWidth="2" opacity="0.28" />
+                    </Pattern>
+                  </Defs>
                   <Rect
-                    x={groupX}
-                    y={0}
-                    width={groupW}
-                    height={chartBottom + 12}
-                    fill="transparent"
-                    onPress={() => setSelectedIndex(i)}
-                    accessibilityLabel={t('report.flowA11y', {
-                      label: s.label,
-                      income: maskAmount(formatAmount(s.income, '+'), !!hidden),
-                      expense: maskAmount(formatAmount(s.expense, '-'), !!hidden),
-                      balance: maskAmount(
-                        formatAmount(s.income - s.expense, signForNet(s.income - s.expense)),
-                        !!hidden,
-                      ),
-                    })}
+                    x={axisWidth + groupWidth * focusedIndex + 4}
+                    y={chartTop}
+                    width={Math.max(0, groupWidth - 8)}
+                    height={chartBottom - chartTop}
+                    rx={10}
+                    fill={palette.info}
+                    opacity={0.16}
                   />
-                </G>
-              );
-            })}
-            <Polyline
-              points={balancePoints}
-              fill="none"
-              stroke={palette.warning}
-              strokeWidth={2.5}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-            />
-            {balances.map((value, i) => (
-              <Circle key={i} cx={axisW + groupW * i + groupW / 2} cy={balanceY(value)} r={3} fill={palette.warning} />
-            ))}
-          </Svg>
-          <View style={[styles.trendLabels, { paddingLeft: axisW }]}>
-            {series.map((s, i) => (
-              <Text
-                key={i}
-                style={[
-                  styles.trendLabel,
-                  { color: i === n - 1 && currentPeriod ? palette.info : palette.textTertiary },
-                ]}
-              >
-                {s.label}
+                  <SvgYAxis
+                    ticks={scale.ticks}
+                    width={axisWidth - 8}
+                    yOf={yOf}
+                    chartRight={chartRight}
+                    color={palette.textTertiary}
+                    gridColor={palette.separator}
+                    hidden={hidden}
+                  />
+                  <Line x1={axisWidth} y1={zeroY} x2={chartRight} y2={zeroY} stroke={palette.separator} />
+                  {!hidden
+                    ? series.map((item, index) => {
+                        const x = axisWidth + groupWidth * (index + 0.5) - barWidth / 2;
+                        const incomeY = yOf(item.income);
+                        const expenseY = yOf(-item.expense);
+                        const isCurrent = currentPeriod && index === count - 1;
+                        return (
+                          <G key={index}>
+                            <Rect x={x} y={incomeY} width={barWidth} height={zeroY - incomeY} fill={palette.income} />
+                            <Rect x={x} y={zeroY} width={barWidth} height={expenseY - zeroY} fill={palette.expense} />
+                            {isCurrent ? (
+                              <>
+                                <Rect
+                                  x={x}
+                                  y={incomeY}
+                                  width={barWidth}
+                                  height={zeroY - incomeY}
+                                  fill="url(#flow-current-stripe)"
+                                />
+                                <Rect
+                                  x={x}
+                                  y={zeroY}
+                                  width={barWidth}
+                                  height={expenseY - zeroY}
+                                  fill="url(#flow-current-stripe)"
+                                />
+                              </>
+                            ) : null}
+                          </G>
+                        );
+                      })
+                    : null}
+                  {!hidden ? (
+                    <>
+                      <Polyline
+                        points={balancePoints}
+                        fill="none"
+                        stroke={palette.info}
+                        strokeWidth={2.5}
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                      />
+                      {series.map((item, index) => (
+                        <Circle
+                          key={index}
+                          cx={axisWidth + groupWidth * (index + 0.5)}
+                          cy={yOf(item.income - item.expense)}
+                          r={3}
+                          fill={palette.info}
+                        />
+                      ))}
+                    </>
+                  ) : null}
+                </Svg>
+                <View style={styles.flowHitAreas}>
+                  {series.map((item, index) => {
+                    const inProgress = currentPeriod && index === count - 1;
+                    return (
+                      <Pressable
+                        key={index}
+                        style={styles.flex}
+                        onPress={() => setSelectedIndex(index)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: index === focusedIndex }}
+                        accessibilityHint={t('report.chartHint')}
+                        accessibilityLabel={t('report.flowA11y', {
+                          label: inProgress ? `${item.label} · ${t('dates.inProgress')}` : item.label,
+                          income: maskAmount(formatAmount(item.income, '+'), !!hidden),
+                          expense: maskAmount(formatAmount(item.expense, '-'), !!hidden),
+                          balance: maskAmount(
+                            formatAmount(item.income - item.expense, signForNet(item.income - item.expense)),
+                            !!hidden,
+                          ),
+                        })}
+                      />
+                    );
+                  })}
+                </View>
+              </View>
+              <View style={[styles.trendLabels, styles.flowLabels]} accessible={false}>
+                {series.map((item, index) => (
+                  <Text
+                    key={index}
+                    numberOfLines={1}
+                    style={[styles.trendLabel, { color: index === focusedIndex ? palette.info : palette.textTertiary }]}
+                  >
+                    {item.label}
+                  </Text>
+                ))}
+              </View>
+            </View>
+          </ScrollView>
+          {focused ? (
+            <View style={[styles.flowSummary, { borderTopColor: palette.separator }]}>
+              <Text style={[styles.flowSummaryText, { color: palette.textSecondary }]}>
+                {t('record.income')}{' '}
+                <Text style={{ color: palette.income, fontWeight: '600' }}>
+                  {maskAmount(formatAmount(focused.income, '+'), !!hidden)}
+                </Text>
               </Text>
-            ))}
-          </View>
-          <ThemedText style={[styles.cumCaption, { color: palette.textSecondary }]}>
-            {selectedIndex == null && currentPeriod
-              ? t('dates.inProgress')
-              : t('report.colonIncome', { label: focused.label })}
-            {selectedIndex == null && currentPeriod ? null : (
-              <Text style={{ color: palette.income, fontWeight: '600' }}>
-                {maskAmount(formatAmount(focused.income, '+'), !!hidden)}
+              <Text style={[styles.flowSummaryText, { color: palette.textSecondary }]}>
+                {t('record.expense')}{' '}
+                <Text style={{ color: palette.expense, fontWeight: '600' }}>
+                  {maskAmount(formatAmount(focused.expense, '-'), !!hidden)}
+                </Text>
               </Text>
-            )}
-            {selectedIndex == null && currentPeriod ? null : t('report.midExpense')}
-            {selectedIndex == null && currentPeriod ? null : (
-              <Text style={{ color: palette.expense, fontWeight: '600' }}>
-                {maskAmount(formatAmount(focused.expense, '-'), !!hidden)}
+              <Text style={[styles.flowSummaryText, { color: palette.textSecondary }]}>
+                {t('report.balance')}{' '}
+                <Text style={{ color: palette.info, fontWeight: '600' }}>
+                  {maskAmount(formatAmount(focusedBalance, signForNet(focusedBalance)), !!hidden)}
+                </Text>
               </Text>
-            )}
-            {selectedIndex == null && currentPeriod ? null : t('report.midBalance')}
-            {selectedIndex == null && currentPeriod ? null : (
-              <Text style={{ color: focusedBalance < 0 ? palette.danger : palette.textPrimary, fontWeight: '600' }}>
-                {maskAmount(formatAmount(focusedBalance, signForNet(focusedBalance)), !!hidden)}
-              </Text>
-            )}
-            {selectedIndex == null && !currentPeriod ? t('report.thisBalancePrefix') : null}
-            {selectedIndex == null && !currentPeriod ? (
-              <Text style={{ color: balance < 0 ? palette.danger : palette.textPrimary, fontWeight: '600' }}>
-                {maskAmount(formatAmount(balance, signForNet(balance)), !!hidden)}
-              </Text>
-            ) : null}
-          </ThemedText>
+            </View>
+          ) : null}
         </>
       )}
-    </ReportPreviewCard>
+    </View>
   );
 }
 
@@ -709,6 +693,30 @@ const styles = StyleSheet.create({
   trendLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: Space[1] },
   trendLabel: { fontSize: 10, flex: 1, textAlign: 'center' },
   cumCaption: { fontSize: 13, marginTop: Space[3], textAlign: 'center' },
+  flowHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    rowGap: Space[2],
+    marginBottom: Space[3],
+  },
+  flowTitle: { fontSize: 17, fontWeight: '600', flexShrink: 1 },
+  flowLegend: { flexDirection: 'row', alignItems: 'center', marginLeft: 'auto' },
+  flowScroll: { flexGrow: 1 },
+  flowChart: { flexGrow: 1, minWidth: 320 },
+  flowHitAreas: { position: 'absolute', top: 0, bottom: 0, left: '10.625%', right: '0.625%', flexDirection: 'row' },
+  flowLabels: { paddingLeft: '10.625%', paddingRight: '0.625%' },
+  flowSummary: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    columnGap: Space[3],
+    rowGap: Space[2],
+    borderTopWidth: StyleSheet.hairlineWidth,
+    marginTop: Space[3],
+    paddingTop: Space[3],
+  },
+  flowSummaryText: { fontSize: 13, fontVariant: ['tabular-nums'] },
   // 分类环比
   momRow: { flexDirection: 'row', alignItems: 'center', gap: Space[3], paddingVertical: Space[3] },
   momCaption: { fontSize: 12, lineHeight: 17 },

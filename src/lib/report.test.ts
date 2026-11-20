@@ -7,6 +7,7 @@ import {
   comparablePeriods,
   equalPeriodIncomeExpenseSeries,
   balanceRate,
+  incomeExpenseChartScale,
   incomeExpenseSeries,
   periodRange,
   reportAccountingTotals,
@@ -24,6 +25,21 @@ afterEach(() => {
 });
 
 const iso = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).toISOString();
+
+describe('incomeExpenseChartScale', () => {
+  it('places income, expense and positive or negative balances on the same zero-centered scale', () => {
+    const scale = incomeExpenseChartScale([
+      { label: 'A', income: 15000, expense: 4000 },
+      { label: 'B', income: 2000, expense: 10000 },
+    ]);
+    expect(scale.ticks).toEqual([15000, 0, -15000]);
+    expect(scale.position(15000)).toBe(0);
+    expect(scale.position(0)).toBe(0.5);
+    expect(scale.position(-15000)).toBe(1);
+    expect(scale.position(11000)).toBeCloseTo(0.133333);
+    expect(scale.position(-8000)).toBeCloseTo(0.766667);
+  });
+});
 
 describe('incomeExpenseSeries', () => {
   it('uses month labels across year boundaries and buckets income/expense', () => {

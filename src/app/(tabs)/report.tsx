@@ -58,6 +58,7 @@ import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-heade
 import { ThemedText } from '@/components/themed-text';
 import { UserAvatar } from '@/components/user-avatar';
 import { Radius, Space, TabBarInset, useCategoryColors, usePalette, useSheetPalette } from '@/constants/design';
+import { WaterfallGraph, type WaterfallItem } from '@/features/report/waterfall-graph';
 import { CategoryMomCard, IncomeExpenseCard, TopExpensesCard, type TopItem } from '@/features/report/advanced';
 import {
   ReportCardHeader,
@@ -1302,9 +1303,6 @@ export default function ReportScreen() {
         palette={palette}
         hidden={privacy}
         currentPeriod={isCurrent}
-        onOpen={() =>
-          openAnalysis('balance', familyInput, 'balance', undefined, undefined, { balanceSource: 'income-expense' })
-        }
       />
     ),
     balance_waterfall: (
@@ -2962,75 +2960,45 @@ function BalanceWaterfallCard({
   hidden: boolean;
   onOpen?: () => void;
 }) {
-  const { formatAmount } = useFamilyCurrency();
-  const { locale } = useLocalePreference();
-  const topCategories = categories.slice(0, 4);
-  const topTotal = topCategories.reduce((sum, item) => sum + item.amount, 0);
-  const otherExpense = Math.max(0, normalExpense - topTotal);
-  const rows: { label: string; amount: number; color: string; sign: '+' | '-' | '' }[] = [
-    { label: t('report.normalIncome'), amount: normalIncome, color: palette.income, sign: '+' },
+  const categoryTotal = categories.reduce((sum, item) => sum + item.amount, 0);
+  const otherExpense = Math.max(0, normalExpense - categoryTotal);
+  const rows: WaterfallItem[] = [
+    { label: t('report.normalIncome'), delta: normalIncome, color: palette.income },
     ...(goalWithdrawals > 0
-      ? [{ label: t('report.goalWithdrawals'), amount: goalWithdrawals, color: palette.income, sign: '+' as const }]
+      ? [{ label: t('report.goalWithdrawals'), delta: goalWithdrawals, color: palette.income }]
       : []),
-    ...topCategories.map((category) => ({
+    ...categories.map((category) => ({
       label: category.name,
-      amount: category.amount,
+      delta: -category.amount,
       color: category.color,
-      sign: '-' as const,
+      share: normalExpense > 0 ? category.amount / normalExpense : undefined,
     })),
     ...(otherExpense > 0
-      ? [{ label: t('report.otherConsumption'), amount: otherExpense, color: palette.textTertiary, sign: '-' as const }]
+      ? [
+          {
+            label: t('report.otherConsumption'),
+            delta: -otherExpense,
+            color: palette.textTertiary,
+            share: normalExpense > 0 ? otherExpense / normalExpense : undefined,
+          },
+        ]
       : []),
-    ...(goalDeposits > 0
-      ? [{ label: t('report.goalDeposits'), amount: goalDeposits, color: palette.expense, sign: '-' as const }]
-      : []),
-    {
-      label: t('report.balance'),
-      amount: Math.abs(balance),
-      color: balance < 0 ? palette.danger : palette.info,
-      sign: signForNet(balance),
-    },
+    ...(goalDeposits > 0 ? [{ label: t('report.goalDeposits'), delta: -goalDeposits, color: palette.expense }] : []),
+    { label: t('report.balance'), delta: balance, color: balance < 0 ? palette.danger : palette.info },
   ];
-  const max = Math.max(1, ...rows.map((row) => row.amount));
 
   return (
-    <ReportPreviewCard onPress={onOpen} style={[styles.card, { backgroundColor: palette.card }]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint={t('report.viewDetails')}
+      onPress={onOpen}
+      style={({ pressed }) => [styles.card, { backgroundColor: palette.card, opacity: pressed ? 0.65 : 1 }]}
+    >
       <ThemedText style={[styles.sectionTitle, { color: palette.textPrimary }]}>
         {t('report.familyBreakdown')}
       </ThemedText>
-      <View style={styles.waterfallList}>
-        {rows.map((row) => (
-          <View key={row.label} style={styles.waterfallRow}>
-            <ThemedText
-              style={[styles.waterfallLabel, { color: palette.textSecondary, width: locale === 'en' ? 100 : 64 }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.72}
-            >
-              {row.label}
-            </ThemedText>
-            <View style={[styles.waterfallTrack, { backgroundColor: palette.base }]}>
-              {!hidden ? (
-                <View
-                  style={[
-                    styles.waterfallFill,
-                    { backgroundColor: row.color, width: `${Math.max(6, (row.amount / max) * 100)}%` },
-                  ]}
-                />
-              ) : null}
-            </View>
-            <ThemedText
-              style={[styles.waterfallAmount, { color: row.color }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.82}
-            >
-              {maskAmount(formatAmount(row.amount, row.sign), hidden)}
-            </ThemedText>
-          </View>
-        ))}
-      </View>
-    </ReportPreviewCard>
+      <WaterfallGraph rows={rows} hidden={hidden} />
+    </Pressable>
   );
 }
 
@@ -4694,12 +4662,6 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     textAlign: 'right',
   },
-  waterfallList: { gap: Space[3] },
-  waterfallRow: { flexDirection: 'row', alignItems: 'center', gap: Space[2] },
-  waterfallLabel: { width: 38, fontSize: 14 },
-  waterfallTrack: { flex: 1, height: 12, borderRadius: Radius.full, overflow: 'hidden' },
-  waterfallFill: { height: '100%', borderRadius: Radius.full },
-  waterfallAmount: { width: 116, textAlign: 'right', fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] },
   addCard: {
     flexDirection: 'row',
     alignItems: 'center',

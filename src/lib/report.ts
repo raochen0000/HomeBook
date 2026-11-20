@@ -395,6 +395,15 @@ export function balanceRate(income: number, balance: number): number | null {
 
 export type PeriodFlow = { label: string; income: number; expense: number };
 
+/** 收入、支出和结余使用同一个以零为中心的金额刻度。 */
+export function incomeExpenseChartScale(series: PeriodFlow[]) {
+  const max = Math.max(1, ...series.flatMap(({ income, expense }) => [income, expense]));
+  return {
+    ticks: [max, 0, -max],
+    position: (amount: number) => 0.5 - amount / (2 * max),
+  };
+}
+
 /** 收支对比 x 轴短标签：周=起始 M/D，月=M月，年=YYYY。 */
 function flowLabel(dim: Dimension, start: Date): string {
   if (dim === 'week' || dim === 'custom') return `${start.getMonth() + 1}/${start.getDate()}`;

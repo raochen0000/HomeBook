@@ -16,7 +16,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Line, Polyline, Rect } from 'react-native-svg';
+import Svg, { Circle, Line, Polyline } from 'react-native-svg';
 
 import {
   useAccountingPrefs,
@@ -41,6 +41,7 @@ import { TransactionDetailSheet } from '@/features/home/transaction-detail-sheet
 import { ComparisonChart, TrendChart } from '@/features/report/analysis-charts';
 import { Donut } from '@/features/report/donut';
 import { useReportInsights } from '@/features/report/insights-context';
+import { WaterfallGraph, type WaterfallItem } from '@/features/report/waterfall-graph';
 import { buildExpensePeriodStats } from '@/features/report/more-stats';
 import { displayCategoryName, i18n, t, useLocalePreference } from '@/i18n';
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
@@ -1189,79 +1190,18 @@ function expenseCategoryName(category: Category | undefined): string {
   return category ? displayCategoryName(category.name, category.is_system) : t('common.uncategorized');
 }
 
-type WaterfallItem = { label: string; delta: number; color: string };
-
 function WaterfallChart({ rows, hidden }: { rows: WaterfallItem[]; hidden: boolean }) {
   const currency = useReportCurrency();
   const palette = usePalette();
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const W = 328;
-  const H = 214;
-  const top = 20;
-  const bottom = H - 38;
-  const left = 8;
-  const width = W - left - 8;
-  const cumulative = rows.reduce<number[]>(
-    (values, row, index) => [
-      ...values,
-      index === rows.length - 1 ? (values.at(-1) ?? 0) : (values.at(-1) ?? 0) + row.delta,
-    ],
-    [0],
-  );
-  const values = [...cumulative, ...cumulative.slice(1)];
-  const min = Math.min(0, ...values);
-  const max = Math.max(1, ...values);
-  const span = Math.max(1, max - min);
-  const yOf = (value: number) => top + ((max - value) / span) * (bottom - top);
-  const groupWidth = width / Math.max(1, rows.length);
-  const barWidth = Math.min(26, groupWidth * 0.58);
-  const finalIndex = rows.length - 1;
 
   return (
     <>
-      {!hidden ? (
-        <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} accessibilityRole="image">
-          <Line x1={left} y1={yOf(0)} x2={W - 8} y2={yOf(0)} stroke={palette.separator} strokeWidth="1" />
-          {rows.map((row, index) => {
-            const previous = cumulative[index] ?? 0;
-            const next = cumulative[index + 1] ?? previous;
-            const terminal = index === finalIndex;
-            const from = terminal ? 0 : previous;
-            const to = terminal ? previous : next;
-            const y = yOf(Math.max(from, to));
-            const height = Math.max(2, Math.abs(yOf(from) - yOf(to)));
-            const x = left + groupWidth * index + (groupWidth - barWidth) / 2;
-            return (
-              <Rect
-                key={row.label}
-                x={x}
-                y={y}
-                width={barWidth}
-                height={height}
-                rx={4}
-                fill={row.color}
-                opacity={terminal ? 1 : 0.88}
-                stroke={selectedIndex === index ? palette.accent : 'transparent'}
-                strokeWidth={selectedIndex === index ? 2 : 0}
-                onPress={() => setSelectedIndex(index)}
-              />
-            );
-          })}
-        </Svg>
-      ) : null}
-      {!hidden ? (
-        <View style={styles.waterfallLabels}>
-          {rows.map((row) => (
-            <Text key={row.label} style={[styles.waterfallLabel, { color: palette.textSecondary }]} numberOfLines={1}>
-              {row.label}
-            </Text>
-          ))}
-        </View>
-      ) : null}
+      <WaterfallGraph rows={rows} hidden={hidden} selectedIndex={selectedIndex} onSelect={setSelectedIndex} />
       <View style={styles.waterfallList}>
         {rows.map((row, index) => (
           <Pressable
-            key={row.label}
+            key={index}
             accessibilityRole="button"
             accessibilityLabel={`${row.label} · ${currency(Math.abs(row.delta), signForNet(row.delta), hidden)}`}
             accessibilityState={{ selected: selectedIndex === index }}
@@ -1382,6 +1322,7 @@ function BalanceAnalysis({
   currentPeriod,
   hidden,
   period,
+  source,
 }: {
   analytics: ReportAnalytics;
   categories: Category[];
@@ -1390,6 +1331,7 @@ function BalanceAnalysis({
   currentPeriod: boolean;
   hidden: boolean;
   period: string;
+  source?: string;
 }) {
   const currency = useReportCurrency();
   const palette = usePalette();
@@ -1402,17 +1344,28 @@ function BalanceAnalysis({
     () => categoriesFor(analytics, categories, 'expense', colors),
     [analytics, categories, colors],
   );
-  const top = categoryRows.slice(0, 4);
-  const topTotal = top.reduce((sum, row) => sum + row.amount, 0);
-  const otherExpense = Math.max(0, totals.normalExpense - topTotal);
+  const categoryTotal = categoryRows.reduce((sum, row) => sum + row.amount, 0);
+  const otherExpense = Math.max(0, totals.normalExpense - categoryTotal);
   const rows: WaterfallItem[] = [
     { label: t('report.normalIncome'), delta: totals.normalIncome, color: palette.income },
     ...(totals.goalWithdrawals > 0
       ? [{ label: t('report.goalWithdrawals'), delta: totals.goalWithdrawals, color: palette.income }]
       : []),
-    ...top.map((row) => ({ label: row.name, delta: -row.amount, color: row.color })),
+    ...categoryRows.map((row) => ({
+      label: row.name,
+      delta: -row.amount,
+      color: row.color,
+      share: totals.normalExpense > 0 ? row.amount / totals.normalExpense : undefined,
+    })),
     ...(otherExpense > 0
-      ? [{ label: t('report.otherConsumption'), delta: -otherExpense, color: palette.textTertiary }]
+      ? [
+          {
+            label: t('report.otherConsumption'),
+            delta: -otherExpense,
+            color: palette.textTertiary,
+            share: totals.normalExpense > 0 ? otherExpense / totals.normalExpense : undefined,
+          },
+        ]
       : []),
     ...(totals.goalDeposits > 0
       ? [{ label: t('report.goalDeposits'), delta: -totals.goalDeposits, color: palette.expense }]
@@ -1434,24 +1387,30 @@ function BalanceAnalysis({
         <Text style={[styles.heroAmount, { color: totals.balance < 0 ? palette.danger : palette.info }]}>
           {currency(totals.balance, signForNet(totals.balance), hidden)}
         </Text>
-        <Text style={[styles.caption, { color: palette.textSecondary }]}>
-          {hidden
-            ? '****'
-            : rate == null
-              ? t('report.noIncome')
-              : t('report.periodRate', { pct: Math.round(rate * 100) })}
-        </Text>
+        {source !== 'waterfall' ? (
+          <Text style={[styles.caption, { color: palette.textSecondary }]}>
+            {hidden
+              ? '****'
+              : rate == null
+                ? t('report.noIncome')
+                : t('report.periodRate', { pct: Math.round(rate * 100) })}
+          </Text>
+        ) : null}
       </SectionCard>
       <SectionCard>
         <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('report.familyBreakdown')}</Text>
-        <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.balanceRateScopeHint')}</Text>
+        {source !== 'waterfall' ? (
+          <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.balanceRateScopeHint')}</Text>
+        ) : null}
         <WaterfallChart rows={rows} hidden={hidden} />
       </SectionCard>
-      <SectionCard>
-        <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('report.savingsRateShort')}</Text>
-        <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.balanceRateScopeHint')}</Text>
-        <BalanceRateChart series={flows} currentPeriod={currentPeriod} hidden={hidden} />
-      </SectionCard>
+      {source !== 'waterfall' ? (
+        <SectionCard>
+          <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('report.savingsRateShort')}</Text>
+          <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.balanceRateScopeHint')}</Text>
+          <BalanceRateChart series={flows} currentPeriod={currentPeriod} hidden={hidden} />
+        </SectionCard>
+      ) : null}
     </>
   );
 }
@@ -2369,6 +2328,7 @@ function ReportTopicAnalysisScreen({ view }: { view: Exclude<ReportAnalysisView,
               currentPeriod={currentPeriod}
               hidden={hidden}
               period={period}
+              source={firstParam(rawParams, 'balanceSource')}
             />
           ) : null}
           {view === 'member' && incomeQ.data ? (
@@ -2546,8 +2506,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   topRank: { minWidth: 20, textAlign: 'center', fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  waterfallLabels: { flexDirection: 'row', gap: 1 },
-  waterfallLabel: { flex: 1, fontSize: 10, textAlign: 'center' },
   waterfallList: { gap: Space[1], marginTop: Space[2] },
   waterfallRow: {
     flexDirection: 'row',
