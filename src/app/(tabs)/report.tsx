@@ -30,7 +30,7 @@ import {
 } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, Line, Pattern, Polyline, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Defs, G, Line, Pattern, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 
 import {
   fetchReportAnalytics,
@@ -1327,7 +1327,6 @@ export default function ReportScreen() {
         palette={palette}
         currentPeriod={isCurrent}
         hidden={privacy}
-        onOpen={() => openAnalysis('balance', familyInput, 'balance', undefined, undefined, { balanceSource: 'rate' })}
       />
     ),
     savings_goals: (
@@ -3007,20 +3006,19 @@ function SavingsRateTrendCard({
   palette,
   currentPeriod,
   hidden,
-  onOpen,
 }: {
   series: { label: string; income: number; expense: number }[];
   palette: ReturnType<typeof usePalette>;
   currentPeriod: boolean;
   hidden: boolean;
-  onOpen?: () => void;
 }) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const rates = series.map((item) => ({
     label: item.label,
     rate: item.income > 0 ? (item.income - item.expense) / item.income : null,
   }));
-  const selected = selectedIndex == null ? null : (rates[selectedIndex] ?? null);
+  const focusedIndex = selectedIndex ?? rates.length - 1;
+  const selected = rates[focusedIndex] ?? null;
   const values = rates.map((item) => item.rate).filter((value): value is number => value != null);
   const hasData = values.length > 0;
   const W = 320;
@@ -3031,8 +3029,8 @@ function SavingsRateTrendCard({
   const min = Math.min(0, ...values);
   const max = Math.max(0.5, ...values);
   const span = Math.max(0.1, max - min);
-  const stepX = rates.length > 1 ? (chartRight - axisW) / (rates.length - 1) : 0;
-  const xOf = (i: number) => axisW + i * stepX;
+  const stepX = (chartRight - axisW) / Math.max(1, rates.length);
+  const xOf = (i: number) => axisW + (i + 0.5) * stepX;
   const yOf = (rate: number) => padY + (H - padY * 2) * (1 - (rate - min) / span);
   const points = rates
     .map((item, index) => (item.rate == null ? null : `${xOf(index)},${yOf(item.rate)}`))
@@ -3041,7 +3039,7 @@ function SavingsRateTrendCard({
   const latest = rates[rates.length - 1]?.rate;
 
   return (
-    <ReportPreviewCard onPress={onOpen} style={[styles.card, { backgroundColor: palette.card }]}>
+    <View style={[styles.card, { backgroundColor: palette.card }]}>
       <ReportCardHeader title={t('report.familyRate')} />
       <View style={styles.cardHeaderRow}>
         <ThemedText style={[styles.chartMeta, { color: palette.textSecondary }]}>
@@ -3060,50 +3058,78 @@ function SavingsRateTrendCard({
         </View>
       ) : (
         <>
-          <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`}>
-            <SvgYAxis
-              ticks={[max, (max + min) / 2, min]}
-              x={0}
-              width={axisW - 8}
-              yOf={yOf}
-              chartRight={chartRight}
-              color={palette.textTertiary}
-              gridColor={palette.separator}
-              formatter={(value) => `${Math.round(value * 100)}%`}
-            />
-            <Line x1={axisW} y1={yOf(0)} x2={chartRight} y2={yOf(0)} stroke={palette.separator} strokeWidth="1" />
-            <Polyline
-              points={points}
-              fill="none"
-              stroke={palette.info}
-              strokeWidth={2.5}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            {rates.map((item, index) =>
-              item.rate == null ? null : (
-                <Circle
-                  key={item.label}
-                  cx={xOf(index)}
-                  cy={yOf(item.rate)}
-                  r={selectedIndex === index ? 5 : 3}
-                  fill={selectedIndex === index ? palette.accent : palette.info}
+          <View>
+            <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" accessible={false}>
+              <SvgYAxis
+                ticks={[max, (max + min) / 2, min]}
+                x={0}
+                width={axisW - 8}
+                yOf={yOf}
+                chartRight={chartRight}
+                color={palette.textTertiary}
+                gridColor={palette.separator}
+                formatter={(value) => `${Math.round(value * 100)}%`}
+              />
+              <Line x1={axisW} y1={yOf(0)} x2={chartRight} y2={yOf(0)} stroke={palette.separator} strokeWidth="1" />
+              <Polyline
+                points={points}
+                fill="none"
+                stroke={palette.info}
+                strokeWidth={2.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              {rates.map((item, index) =>
+                item.rate == null ? null : (
+                  <G key={index}>
+                    {focusedIndex === index ? (
+                      <Circle cx={xOf(index)} cy={yOf(item.rate)} r={8} fill={palette.accentTint} />
+                    ) : null}
+                    <Circle
+                      cx={xOf(index)}
+                      cy={yOf(item.rate)}
+                      r={focusedIndex === index ? 5 : 3}
+                      fill={palette.info}
+                    />
+                  </G>
+                ),
+              )}
+            </Svg>
+            <View
+              style={{
+                position: 'absolute',
+                top: 0,
+                bottom: 0,
+                left: '10.625%',
+                right: '0.625%',
+                flexDirection: 'row',
+              }}
+            >
+              {rates.map((item, index) => (
+                <Pressable
+                  key={index}
+                  style={{ flex: 1 }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: focusedIndex === index }}
+                  accessibilityLabel={
+                    item.rate == null
+                      ? `${item.label} · ${t('report.noIncome')}`
+                      : t('report.selectedRate', { label: item.label, pct: Math.round(item.rate * 100) })
+                  }
                   onPress={() => setSelectedIndex(index)}
-                  accessibilityLabel={t('report.selectedRate', {
-                    label: item.label,
-                    pct: Math.round((item.rate ?? 0) * 100),
-                  })}
                 />
-              ),
-            )}
-          </Svg>
-          <View style={[styles.trendLabels, { paddingLeft: axisW }]}>
+              ))}
+            </View>
+          </View>
+          <View style={[styles.trendLabels, { paddingLeft: '10.625%', paddingRight: '0.625%' }]}>
             {rates.map((item, index) => (
               <Text
                 key={item.label}
                 style={[
                   styles.trendLabel,
-                  { color: currentPeriod && index === rates.length - 1 ? palette.info : palette.textTertiary },
+                  {
+                    color: focusedIndex === index ? palette.info : palette.textTertiary,
+                  },
                 ]}
               >
                 {item.label}
@@ -3111,15 +3137,17 @@ function SavingsRateTrendCard({
             ))}
           </View>
           <ThemedText style={[styles.chartSelection, { color: palette.textSecondary }]}>
-            {selected?.rate != null
-              ? t('report.selectedRate', { label: selected.label, pct: Math.round(selected.rate * 100) })
+            {selected != null
+              ? selected.rate == null
+                ? `${selected.label} · ${t('report.noIncome')}`
+                : t('report.selectedRate', { label: selected.label, pct: Math.round(selected.rate * 100) })
               : t('report.chartLatestRate', {
                   value: latest == null ? t('report.noValue') : `${Math.round(latest * 100)}%`,
                 })}
           </ThemedText>
         </>
       )}
-    </ReportPreviewCard>
+    </View>
   );
 }
 

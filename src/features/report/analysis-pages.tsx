@@ -16,7 +16,6 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Line, Polyline } from 'react-native-svg';
 
 import {
   useAccountingPrefs,
@@ -50,7 +49,6 @@ import { calendarDateInTimeZone, maskAmount, signForNet } from '@/lib/format';
 import { memberDisplayName } from '@/lib/member-name';
 import { reportComparisonRangeLabel } from '@/lib/report-presentation';
 import {
-  balanceRate,
   calendarDayDifference,
   categoryChanges,
   equalPeriodIncomeExpenseSeries,
@@ -1226,112 +1224,18 @@ function WaterfallChart({ rows, hidden }: { rows: WaterfallItem[]; hidden: boole
   );
 }
 
-function BalanceRateChart({
-  series,
-  currentPeriod,
-  hidden,
-}: {
-  series: { label: string; income: number; expense: number }[];
-  currentPeriod: boolean;
-  hidden: boolean;
-}) {
-  const palette = usePalette();
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const rates = series.map((item) => ({
-    label: item.label,
-    rate: item.income > 0 ? (item.income - item.expense) / item.income : null,
-  }));
-  const values = rates.map((item) => item.rate).filter((value): value is number => value != null);
-  const W = 320;
-  const H = 136;
-  const left = 16;
-  const right = W - 8;
-  const top = 14;
-  const bottom = H - 30;
-  const min = Math.min(0, ...values);
-  const max = Math.max(0.25, ...values);
-  const span = Math.max(0.1, max - min);
-  const xOf = (index: number) => left + ((right - left) * index) / Math.max(1, rates.length - 1);
-  const yOf = (rate: number) => top + ((max - rate) / span) * (bottom - top);
-  const points = rates
-    .map((item, index) => (item.rate == null ? null : `${xOf(index)},${yOf(item.rate)}`))
-    .filter((point): point is string => point != null)
-    .join(' ');
-  const selected = selectedIndex == null ? null : rates[selectedIndex];
-  const latest = rates.at(-1)?.rate ?? null;
-
-  if (hidden) return <Text style={[styles.caption, { color: palette.textSecondary }]}>****</Text>;
-
-  if (values.length === 0) {
-    return (
-      <View style={styles.chartEmpty}>
-        <SymbolView name="chart.line.uptrend.xyaxis" tintColor={palette.textTertiary} size={34} />
-        <Text style={{ color: palette.textSecondary }}>{t('report.savingsRateZero')}</Text>
-      </View>
-    );
-  }
-
-  return (
-    <>
-      <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} accessibilityRole="image">
-        <Line x1={left} y1={yOf(0)} x2={right} y2={yOf(0)} stroke={palette.separator} strokeWidth="1" />
-        <Polyline points={points} fill="none" stroke={palette.info} strokeWidth={2.5} strokeLinejoin="round" />
-        {rates.map((item, index) =>
-          item.rate == null ? null : (
-            <Circle
-              key={item.label}
-              cx={xOf(index)}
-              cy={yOf(item.rate)}
-              r={selectedIndex === index ? 5 : 3.5}
-              fill={selectedIndex === index ? palette.accent : palette.info}
-              opacity={currentPeriod && index === rates.length - 1 ? 0.7 : 1}
-              onPress={() => setSelectedIndex(index)}
-            />
-          ),
-        )}
-      </Svg>
-      <View style={styles.chartLabels}>
-        {rates.map((item, index) => (
-          <Pressable
-            key={item.label}
-            accessibilityRole="button"
-            accessibilityState={{ selected: selectedIndex === index }}
-            onPress={() => setSelectedIndex(index)}
-            style={styles.chartLabelPressable}
-          >
-            <Text style={[styles.chartLabel, { color: palette.textSecondary }]}>{item.label}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <Text style={[styles.chartSelection, { color: palette.textSecondary }]}>
-        {selected?.rate != null
-          ? t('report.selectedRate', { label: selected.label, pct: Math.round(selected.rate * 100) })
-          : t('report.chartLatestRate', {
-              value: latest == null ? t('report.noValue') : `${Math.round(latest * 100)}%`,
-            })}
-      </Text>
-    </>
-  );
-}
-
 function BalanceAnalysis({
   analytics,
   categories,
   range,
-  dimension,
-  currentPeriod,
   hidden,
   period,
-  source,
 }: {
   analytics: ReportAnalytics;
   categories: Category[];
   range: AnalyticsRange;
-  dimension: Dimension;
-  currentPeriod: boolean;
   hidden: boolean;
   period: string;
-  source?: string;
 }) {
   const currency = useReportCurrency();
   const palette = usePalette();
@@ -1372,13 +1276,6 @@ function BalanceAnalysis({
       : []),
     { label: t('report.balance'), delta: totals.balance, color: totals.balance < 0 ? palette.danger : palette.info },
   ];
-  const flows = useMemo(() => {
-    const daily = reportDayFlows(analytics.days, false);
-    return dimension === 'custom'
-      ? equalPeriodIncomeExpenseSeries(range, daily)
-      : incomeExpenseSeries(dimension, range.start, daily);
-  }, [analytics.days, dimension, range]);
-  const rate = balanceRate(totals.income, totals.balance);
 
   return (
     <>
@@ -1387,30 +1284,12 @@ function BalanceAnalysis({
         <Text style={[styles.heroAmount, { color: totals.balance < 0 ? palette.danger : palette.info }]}>
           {currency(totals.balance, signForNet(totals.balance), hidden)}
         </Text>
-        {source !== 'waterfall' ? (
-          <Text style={[styles.caption, { color: palette.textSecondary }]}>
-            {hidden
-              ? '****'
-              : rate == null
-                ? t('report.noIncome')
-                : t('report.periodRate', { pct: Math.round(rate * 100) })}
-          </Text>
-        ) : null}
       </SectionCard>
       <SectionCard>
         <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('report.familyBreakdown')}</Text>
-        {source !== 'waterfall' ? (
-          <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.balanceRateScopeHint')}</Text>
-        ) : null}
+
         <WaterfallChart rows={rows} hidden={hidden} />
       </SectionCard>
-      {source !== 'waterfall' ? (
-        <SectionCard>
-          <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('report.savingsRateShort')}</Text>
-          <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.balanceRateScopeHint')}</Text>
-          <BalanceRateChart series={flows} currentPeriod={currentPeriod} hidden={hidden} />
-        </SectionCard>
-      ) : null}
     </>
   );
 }
@@ -2324,11 +2203,8 @@ function ReportTopicAnalysisScreen({ view }: { view: Exclude<ReportAnalysisView,
               analytics={analyticsQ.data}
               categories={categories}
               range={range}
-              dimension={dimension}
-              currentPeriod={currentPeriod}
               hidden={hidden}
               period={period}
-              source={firstParam(rawParams, 'balanceSource')}
             />
           ) : null}
           {view === 'member' && incomeQ.data ? (
