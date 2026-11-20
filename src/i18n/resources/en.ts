@@ -790,7 +790,6 @@ const en = {
     appearanceLight: 'Light',
     appearanceDark: 'Dark',
     recordSettings: 'Ledger settings',
-    export: 'Export',
     notifications: 'Notifications',
     help: 'Help',
     feedback: 'Feedback',
@@ -814,7 +813,6 @@ const en = {
     recurring: 'Recurring',
     reportCardsHint:
       'Report cards are grouped into Expense, Income, and Balance. Reorder or hide cards on each report (Overview stays pinned).',
-    exportSoon: 'Export will arrive in a later version',
     push: 'Push notifications',
     pushOn: 'On. Manage in system settings',
     pushOff: 'Off. Tap to enable',

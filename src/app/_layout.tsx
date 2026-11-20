@@ -100,7 +100,6 @@ function AppShell() {
               <Stack.Screen name="summary" />
               <Stack.Screen name="report/[view]" />
               <Stack.Screen name="about" />
-              <Stack.Screen name="export" />
               <Stack.Screen name="feedback" />
               <Stack.Screen name="help" />
               <Stack.Screen name="settings/notifications" />
