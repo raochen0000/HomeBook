@@ -96,7 +96,7 @@ describe('currency guard request boundary', () => {
       totalAmount: 10000,
       alertEnabled: true,
       categories: [],
-      expectedCurrency: 'EUR',
+      expectedCurrency: 'AUD',
     });
     await createGoal({ family_id: 'family', name: 'Goal', target_amount: 10000, expectedCurrency: 'CAD' });
     await savingsDeposit('goal', 100, 1, 'SGD');
@@ -118,7 +118,7 @@ describe('currency guard request boundary', () => {
     });
     await generateDueRecurring('HKD');
     expect(requests.map((item) => [item.target, item.headers['x-homebook-currency']])).toEqual([
-      ['save_family_budget', 'EUR'],
+      ['save_family_budget', 'AUD'],
       ['savings_goals', 'CAD'],
       ['savings_deposit', 'SGD'],
       ['recurring_transactions', 'HKD'],

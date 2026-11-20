@@ -3,7 +3,7 @@ import { useCurrencyDraft } from '@/features/family/use-currency-draft';
 /**
  * 定时收支编辑面板（PRD §18 自定义能力）。复用记账面板（record-sheet）的视觉语言：
  * 原生 pageSheet 壳 + 支出/收入分段 + 大号金额 + 自定义键盘 + 分类网格 + 记账人（户主可选）。
- * 支持每天、每月和每年；每日新规则的起始日期由服务端按北京时间确定。
+ * 支持每天、每月和每年；每日新规则的起始日期由服务端按家庭时区确定。
  */
 import {
   BottomSheet,
@@ -67,6 +67,7 @@ import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { buildCategoryHierarchy, categoryPath, selectableRecordCategories } from '@/lib/category-hierarchy';
 import { isNetworkAvailable } from '@/lib/query-network';
+import { currentPeriodInTimeZone } from '@/lib/format';
 
 import { MemberPopover } from './member-popover';
 import { isLikelyNetworkError, isSaveAttemptTimeout, SAVE_NETWORK_TIMEOUT_MS, withDeadline } from './save-attempt';
@@ -104,9 +105,8 @@ function rawToCents(raw: string): number {
 }
 
 /** 当月 1 日的 YYYY-MM-DD（新建规则的 start_date）。 */
-function firstOfCurrentMonth(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+function firstOfCurrentMonth(timezone: string): string {
+  return `${currentPeriodInTimeZone(timezone)}-01`;
 }
 
 export function RecurringSheet({ visible, onClose, familyId, recorderId, editing, onSaved }: RecurringSheetProps) {
@@ -191,6 +191,7 @@ function RecurringForm({ familyId, recorderId, editing, onClose, onSaved }: Omit
     !!effectiveCategoryId &&
     !!familyId &&
     !!currencyDraft.draftCode &&
+    !!familyQ.data?.timezone &&
     !saving &&
     categoriesQ.data !== undefined &&
     layoutQ.data !== undefined &&
@@ -294,7 +295,7 @@ function RecurringForm({ familyId, recorderId, editing, onClose, onSaved }: Omit
           scheduled_minute: scheduledMinute,
           month_of_year: frequency === 'yearly' ? monthOfYear : null,
           day_of_month: frequency === 'daily' ? 1 : selectedDay,
-          start_date: firstOfCurrentMonth(),
+          start_date: firstOfCurrentMonth(familyQ.data?.timezone ?? ''),
           end_date: null,
         });
       }

@@ -52,7 +52,7 @@ const SLOGAN_MIN = 2;
 const SLOGAN_MAX = 24;
 
 function compactTimezone(timezone: string | null | undefined): string {
-  return timezone === 'Asia/Shanghai' || !timezone ? t('family.tzShanghai') : timezone;
+  return !timezone ? '—' : timezone === 'Asia/Shanghai' ? t('family.tzShanghai') : timezone;
 }
 
 export function FamilySettingsScreen() {

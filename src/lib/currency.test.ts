@@ -9,7 +9,6 @@ describe('household currency', () => {
     expect(formatAmount(123456, '-', 'CNY')).toBe('-¥1,234.56');
     expect(formatAmount(123456, '-', 'USD')).toBe('-$1,234.56');
     expect(formatAmount(123456, '+', 'GBP')).toBe('+£1,234.56');
-    expect(formatAmount(123456, '', 'EUR')).toBe('€1,234.56');
     expect(formatAmount(123456, '', 'HKD')).toBe('HK$1,234.56');
     expect(amountParts(123456, '', 'CAD')).toMatchObject({ currency: 'CA$', integer: '1,234', decimal: '56' });
   });
@@ -25,6 +24,8 @@ describe('household currency', () => {
     expect(initialCurrencyForDevice('CNY')).toBe('CNY');
     expect(initialCurrencyForDevice('GBP')).toBe('GBP');
     expect(initialCurrencyForDevice('JPY')).toBe('USD');
+    expect(initialCurrencyForDevice('EUR')).toBe('USD');
+    expect(CURRENCY_CODES).not.toContain('EUR');
     expect(initialCurrencyForDevice(null)).toBe('USD');
     expect(isCurrencyCode('__proto__')).toBe(false);
     expect(isCurrencyCode('usd')).toBe(false);

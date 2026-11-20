@@ -100,7 +100,7 @@ erDiagram
 | `status`                    | enum      |          | `active` / `dissolved`                                                                                          |
 | `created_at` / `updated_at` | timestamp |          |                                                                                                                 |
 
-`currency_code` 受支持列表约束。新建家庭使用 `create_family_with_currency` 在一个事务内写入初始值，旧的 `create_family` 继续默认 CNY。新客户端的金额写入携带草稿货币并在服务端锁定家庭记录后比较；无标识的旧客户端金额写入只允许用于 CNY 家庭。后台定时作业无用户会话，直接沿用当时的家庭货币。旧客户端对非 CNY 家庭仍可能错误显示 `¥`，上线前须另行解决访问及升级策略。
+`currency_code` 受数据库支持列表约束，首版不支持 EUR。新建家庭使用 `create_family_with_currency` 在一个事务内写入初始值，旧的 `create_family` 继续默认 CNY。新客户端的金额写入携带草稿货币并在服务端锁定家庭记录后比较；无标识的旧客户端金额写入只允许用于 CNY 家庭。后台定时作业无用户会话，直接沿用当时的家庭货币。旧客户端对非 CNY 家庭仍可能错误显示 `¥`，上线前须另行解决访问及升级策略。
 
 ### 3.3 MEMBERSHIP（成员关系）
 
@@ -367,7 +367,7 @@ erDiagram
 
 ### 5.9 RECURRING_TRANSACTION / RECURRING_RUN（定时收支 · PRD §18 自定义能力）
 
-> **家庭共享**的日、月、年自动记账规则，RLS 复用 `private.is_family_member`。生成的流水记入家庭账本，记账人使用规则的 `recorder_user_id`。服务端每分钟处理到期规则，按所选北京时间判断到期；客户端保留当前家庭补记 RPC。周期和到期日唯一约束防止并发和频率切换造成重复。
+> **家庭共享**的日、月、年自动记账规则，RLS 复用 `private.is_family_member`。生成的流水记入家庭账本，记账人使用规则的 `recorder_user_id`。服务端每分钟处理到期规则，按家庭时区的所选时间判断到期；客户端保留当前家庭补记 RPC。周期和到期日唯一约束防止并发和频率切换造成重复。
 
 **RECURRING_TRANSACTION（规则）**
 
@@ -384,8 +384,8 @@ erDiagram
 | `day_of_month`              | int       | not null                               | 月频率限 1–31，短月按月末；年频率为所选月的有效日期；日频率固定为 1  |
 | `month_of_year`             | int       | 年频率为 1–12，其他频率为 null         | 每年记账月份，2 月 29 日在平年按 2 月 28 日                          |
 | `frequency`                 | text      | not null, default `monthly`            | `daily` / `monthly` / `yearly`                                       |
-| `start_date`                | date      | not null                               | 起始日期（含）；日、年新规则由服务端落北京时间次日，月规则保留原语义 |
-| `scheduled_minute`          | int       | not null, default 360                  | 北京时间零点起的分钟数，范围 0–1439                                  |
+| `start_date`                | date      | not null                               | 起始日期（含）；日、年新规则由服务端落家庭时区次日，月规则保留原语义 |
+| `scheduled_minute`          | int       | not null, default 360                  | 家庭时区零点起的分钟数，范围 0–1439                                  |
 | `next_due_date`             | date      | not null                               | 下一待处理到期日，供定时任务批量查询                                 |
 | `end_date`                  | date      |                                        | 可选结束（含）；null = 长期有效                                      |
 | `enabled`                   | bool      | not null, default true                 | 关闭 = 暂停自动记账（不删规则）                                      |

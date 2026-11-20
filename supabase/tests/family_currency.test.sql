@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(22);
+select plan(23);
 
 insert into auth.users (id, email, raw_user_meta_data) values
   ('31000000-0000-0000-0000-000000000001', 'currency-owner@example.invalid', '{}'),
@@ -48,6 +48,11 @@ select throws_ok($$update public.families set currency_code = 'JPY'
   where id = '32000000-0000-0000-0000-000000000001'$$, '23514',
   'new row for relation "families" violates check constraint "families_currency_code_check"',
   'Unsupported currency is rejected');
+
+select throws_ok($$update public.families set currency_code = 'EUR'
+  where id = '32000000-0000-0000-0000-000000000001'$$, '23514',
+  'new row for relation "families" violates check constraint "families_currency_code_check"',
+  'Euro is rejected');
 
 select set_config('request.jwt.claim.sub', '31000000-0000-0000-0000-000000000002', true);
 select is((select currency_code from public.families where id = '32000000-0000-0000-0000-000000000001'),

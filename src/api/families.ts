@@ -1,6 +1,6 @@
 /** 家庭 / profile 数据访问 + 家庭相关 RPC（创建、邀请、加入）。 */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getLocales } from 'expo-localization';
+import { getCalendars, getLocales } from 'expo-localization';
 
 import {
   pickAndUploadAvatar,
@@ -10,6 +10,7 @@ import {
   type FamilyCoverCrop,
   type PickedFamilyCover,
 } from '@/adapters/storage';
+import { t } from '@/i18n';
 import type { Tables } from '@/lib/database.types';
 import { initialCurrencyForDevice, type CurrencyCode } from '@/lib/currency';
 import { buildLedgerMembers, type LedgerMember } from '@/lib/member-name';
@@ -131,10 +132,12 @@ export function useMyFamily(enabled = true) {
   return useQuery({ queryKey: queryKeys.family, queryFn: fetchMyFamily, networkMode: 'always', enabled });
 }
 
-export async function createFamily(name: string, timezone = 'Asia/Shanghai'): Promise<Family> {
+export async function createFamily(name: string, timezone?: string): Promise<Family> {
+  const familyTimezone = timezone ?? getCalendars()[0]?.timeZone;
+  if (!familyTimezone) throw new Error(t('family.timezoneUnavailable'));
   const { data, error } = await supabase.rpc('create_family_with_currency', {
     p_name: name,
-    p_timezone: timezone,
+    p_timezone: familyTimezone,
     p_currency_code: initialCurrencyForDevice(getLocales()[0]?.currencyCode),
   });
   if (error) throw error;

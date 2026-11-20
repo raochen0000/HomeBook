@@ -3,7 +3,6 @@ export const CURRENCIES = {
   CNY: { symbol: '¥', nameKey: 'currency.cny' },
   USD: { symbol: '$', nameKey: 'currency.usd' },
   GBP: { symbol: '£', nameKey: 'currency.gbp' },
-  EUR: { symbol: '€', nameKey: 'currency.eur' },
   CAD: { symbol: 'CA$', nameKey: 'currency.cad' },
   AUD: { symbol: 'A$', nameKey: 'currency.aud' },
   NZD: { symbol: 'NZ$', nameKey: 'currency.nzd' },
