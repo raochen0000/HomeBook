@@ -533,6 +533,7 @@ function SearchBody({ onClose }: { onClose: () => void }) {
             ),
             showExpense: !draft.types.size || draft.types.has('expense'),
             showIncome: !draft.types.size || draft.types.has('income'),
+            sliderActive,
             invalid:
               sliderActive ||
               validateFilters(draft).amount ||

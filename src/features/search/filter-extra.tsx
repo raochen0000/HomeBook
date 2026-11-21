@@ -25,6 +25,7 @@ import { useQuery } from '@tanstack/react-query';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { Radius, Space, Typography, useSheetPalette } from '@/constants/design';
 import { INTL_LOCALE, t, useLocalePreference } from '@/i18n';
@@ -206,6 +207,72 @@ export function DateFilterCard({
   );
 }
 
+function AmountSliderHandle({
+  which,
+  value,
+  min,
+  max,
+  limit,
+  overlapping,
+  onChange,
+  onStart,
+  onMove,
+  onEnd,
+}: {
+  which: 'min' | 'max';
+  value: number;
+  min: string;
+  max: string;
+  limit: number;
+  overlapping: boolean;
+  onChange: (min: string, max: string) => void;
+  onStart: (which: 'min' | 'max', pageX: number) => void;
+  onMove: (which: 'min' | 'max', pageX: number) => void;
+  onEnd: (success: boolean) => void;
+}) {
+  const palette = useSheetPalette();
+  // 原生手势先于外层滚动识别，斜向移动也持续控制当前手柄。
+  const pan = Gesture.Pan()
+    .minDistance(0)
+    .shouldCancelWhenOutside(false)
+    .runOnJS(true)
+    .onStart((event) => onStart(which, event.absoluteX))
+    .onUpdate((event) => onMove(which, event.absoluteX))
+    .onFinalize((_event, success) => onEnd(success));
+
+  return (
+    <GestureDetector gesture={pan}>
+      <View
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel={t(which === 'min' ? 'search.minAmount' : 'search.maxAmount')}
+        accessibilityValue={{
+          min: 0,
+          max: limit,
+          now: value,
+          text: (which === 'min' ? min : max) || t('search.unlimited'),
+        }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={(event) => {
+          const next =
+            event.nativeEvent.actionName === 'increment'
+              ? (Math.floor(value / AMOUNT_SLIDER_STEP) + 1) * AMOUNT_SLIDER_STEP
+              : (Math.ceil(value / AMOUNT_SLIDER_STEP) - 1) * AMOUNT_SLIDER_STEP;
+          const bounds = moveAmountBound(which, next / limit, limit, min, max);
+          onChange(bounds.min, bounds.max);
+        }}
+        style={[
+          styles.thumbTarget,
+          { left: `${(value / limit) * 100}%` },
+          overlapping && { transform: [{ translateY: which === 'min' ? -10 : 10 }] },
+        ]}
+      >
+        <View style={[styles.thumb, { backgroundColor: palette.card, borderColor: palette.accent }]} />
+      </View>
+    </GestureDetector>
+  );
+}
+
 function AmountSlider({
   min,
   max,
@@ -232,59 +299,15 @@ function AmountSlider({
     const next = moveAmountBound(which, (pageX - left.current) / width, limit, min, max);
     onChange(next.min, next.max);
   };
-  const handle = (which: 'min' | 'max', value: number) => (
-    <View
-      key={which}
-      accessible
-      accessibilityRole="adjustable"
-      accessibilityLabel={t(which === 'min' ? 'search.minAmount' : 'search.maxAmount')}
-      accessibilityValue={{
-        min: 0,
-        max: limit,
-        now: value,
-        text: (which === 'min' ? min : max) || t('search.unlimited'),
-      }}
-      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-      onAccessibilityAction={(event) => {
-        const next =
-          event.nativeEvent.actionName === 'increment'
-            ? (Math.floor(value / AMOUNT_SLIDER_STEP) + 1) * AMOUNT_SLIDER_STEP
-            : (Math.ceil(value / AMOUNT_SLIDER_STEP) - 1) * AMOUNT_SLIDER_STEP;
-        const bounds = moveAmountBound(which, next / limit, limit, min, max);
-        onChange(bounds.min, bounds.max);
-      }}
-      onStartShouldSetResponder={() => true}
-      onResponderGrant={(event) => {
-        dragging.current = true;
-        onSlidingStart();
-        const pageX = event.nativeEvent.pageX;
-        track.current?.measureInWindow((x) => {
-          if (!dragging.current) return;
-          left.current = x;
-          update(which, pageX);
-        });
-      }}
-      onResponderMove={(event) => {
-        if (dragging.current) update(which, event.nativeEvent.pageX);
-      }}
-      onResponderTerminationRequest={() => false}
-      onResponderRelease={() => {
-        dragging.current = false;
-        onSlidingEnd(false);
-      }}
-      onResponderTerminate={() => {
-        dragging.current = false;
-        onSlidingEnd(true);
-      }}
-      style={[
-        styles.thumbTarget,
-        { left: `${(value / limit) * 100}%` },
-        lower === upper && { transform: [{ translateY: which === 'min' ? -10 : 10 }] },
-      ]}
-    >
-      <View style={[styles.thumb, { backgroundColor: palette.card, borderColor: palette.accent }]} />
-    </View>
-  );
+  const start = (which: 'min' | 'max', pageX: number) => {
+    dragging.current = true;
+    onSlidingStart();
+    track.current?.measureInWindow((x) => {
+      if (!dragging.current) return;
+      left.current = x;
+      update(which, pageX);
+    });
+  };
   return (
     <View ref={track} onLayout={(e) => setWidth(Math.max(1, e.nativeEvent.layout.width))} style={styles.trackArea}>
       <View style={[styles.track, { backgroundColor: palette.separator }]} />
@@ -298,8 +321,27 @@ function AmountSlider({
           },
         ]}
       />
-      {handle('min', lower)}
-      {handle('max', upper)}
+      {(['min', 'max'] as const).map((which) => (
+        <AmountSliderHandle
+          key={which}
+          which={which}
+          value={which === 'min' ? lower : upper}
+          min={min}
+          max={max}
+          limit={limit}
+          overlapping={lower === upper}
+          onChange={onChange}
+          onStart={start}
+          onMove={(bound, pageX) => {
+            if (dragging.current) update(bound, pageX);
+          }}
+          onEnd={(success) => {
+            if (!dragging.current) return;
+            dragging.current = false;
+            onSlidingEnd(!success);
+          }}
+        />
+      ))}
     </View>
   );
 }

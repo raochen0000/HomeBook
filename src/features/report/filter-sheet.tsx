@@ -23,6 +23,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import type { Category } from '@/api';
@@ -93,6 +94,7 @@ export function ReportFilterSheet({
     confirmLabel: string;
     loading: boolean;
     invalid: boolean;
+    sliderActive: boolean;
   };
 }) {
   const palette = useSheetPalette();
@@ -303,205 +305,208 @@ export function ReportFilterSheet({
     );
   };
   return (
-    <PageSheet visible={visible} onClose={onClose} allowSwipeDismissal>
-      <KeyboardAvoidingView
-        enabled={!!search}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[styles.root, { backgroundColor: palette.base }]}
-      >
-        <SafeAreaView edges={['top', 'left', 'right']} style={styles.root}>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={[styles.content, { paddingBottom: Math.max(footerHeight, 90) + Space[3] }]}
-          >
-            {search ? (
-              search.before
-            ) : (
-              <Text style={[styles.hint, { color: palette.textSecondary }]}>{t('report.filterUnifyHint')}</Text>
-            )}
-            {section(
-              t('report.filterMembers'),
-              open.members,
-              () => setOpen({ ...open, members: !open.members }),
-              selectedMembers.length ? (
-                <View style={styles.stack}>
-                  {selectedMembers.slice(0, 5).map((m, i) => (
-                    <View key={m.id} style={[styles.stacked, { marginLeft: i ? -10 : 0, borderColor: palette.card }]}>
-                      <FilterAvatar member={m} size={28} />
-                    </View>
-                  ))}
-                  {selectedMembers.length > 5 ? (
-                    <Text style={{ color: palette.textSecondary }}>+{selectedMembers.length - 5}</Text>
-                  ) : null}
-                </View>
-              ) : (
-                <Text style={{ color: palette.textSecondary }}>{t('report.filterAllItems')}</Text>
-              ),
-              <View style={styles.members}>
-                {shownMembers.map((m) => {
-                  const selected = filters.memberIds.includes(m.id);
-                  return (
-                    <Pressable
-                      key={m.id}
-                      disabled={!!pending}
-                      onPress={() => onChange({ ...filters, memberIds: toggle(filters.memberIds, m.id) })}
-                      accessibilityRole="checkbox"
-                      accessibilityLabel={m.accessibilityLabel ?? m.nickname}
-                      accessibilityState={{ checked: selected, disabled: !!pending }}
-                      style={[styles.avatar, { borderColor: selected ? palette.accent : 'transparent' }]}
-                    >
-                      <FilterAvatar member={m} size={40} />
-                      {selected ? (
-                        <View style={[styles.check, { backgroundColor: palette.accent }]}>
-                          <SymbolView name="checkmark" size={10} tintColor={palette.onAccent} />
-                        </View>
-                      ) : null}
-                    </Pressable>
-                  );
-                })}
-                {members.length > maxMembers ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      page === 0 ? t('report.filterMoreMembers', { count: remaining }) : t('report.filterMemberNext')
-                    }
-                    onPress={() => setMemberPage((page + 1) % Math.ceil(members.length / maxMembers))}
-                    style={[styles.more, { backgroundColor: palette.cardPill }]}
-                  >
-                    <Text style={{ color: palette.textPrimary }}>
-                      {page === 0 ? `+${remaining}` : t('report.filterMemberNext')}
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>,
-            )}
-            {categoryUnavailable && onRetryCategories ? <CategoryLoadError onRetry={onRetryCategories} /> : null}
-            {!categoryUnavailable &&
-              (!search || search.showExpense) &&
-              section(
-                t('report.filterExpenseCats'),
-                open.expense,
-                () => setOpen({ ...open, expense: !open.expense }),
-                categorySummary('expense'),
-                renderCategories('expense'),
-              )}
-            {!categoryUnavailable &&
-              (!search || search.showIncome) &&
-              section(
-                t('report.filterIncomeCats'),
-                open.income,
-                () => setOpen({ ...open, income: !open.income }),
-                categorySummary('income'),
-                renderCategories('income'),
-              )}
-            {search?.after}
-            {error ? (
-              <Text accessibilityRole="alert" style={{ color: palette.danger }}>
-                {t('report.filterApplyFailed')}
-              </Text>
-            ) : null}
-          </ScrollView>
-          <View
-            pointerEvents="box-none"
-            onLayout={(event) => {
-              setFooterWidth(event.nativeEvent.layout.width);
-              setFooterHeight(event.nativeEvent.layout.height);
-            }}
-            style={[
-              styles.footer,
-              {
-                paddingBottom:
-                  (Platform.OS === 'ios'
-                    ? Math.max(Space[2], Math.round(insets.bottom * 0.35))
-                    : Math.max(insets.bottom, Space[2])) + (search ? Space[3] : 0),
-              },
-            ]}
-          >
-            <MaskedView
-              pointerEvents="none"
-              style={StyleSheet.absoluteFill}
-              maskElement={
-                <Svg width="100%" height="100%">
-                  <Defs>
-                    <LinearGradient id="filter-footer-fade" x1="0" y1="0" x2="0" y2="1">
-                      <Stop offset="0" stopColor="#000" stopOpacity="0" />
-                      <Stop offset="0.5" stopColor="#000" stopOpacity="0.85" />
-                      <Stop offset="1" stopColor="#000" stopOpacity="1" />
-                    </LinearGradient>
-                  </Defs>
-                  <Rect width="100%" height="100%" fill="url(#filter-footer-fade)" />
-                </Svg>
-              }
+    <PageSheet visible={visible} onClose={onClose} allowSwipeDismissal={!search?.sliderActive}>
+      <GestureHandlerRootView style={styles.root}>
+        <KeyboardAvoidingView
+          enabled={!!search}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={[styles.root, { backgroundColor: palette.base }]}
+        >
+          <SafeAreaView edges={['top', 'left', 'right']} style={styles.root}>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              scrollEnabled={!search?.sliderActive}
+              contentContainerStyle={[styles.content, { paddingBottom: Math.max(footerHeight, 90) + Space[3] }]}
             >
-              <BlurView tint="default" intensity={30} style={StyleSheet.absoluteFill} />
-            </MaskedView>
-            {(['reset', 'confirm'] as const).map((action) => {
-              const label = search
-                ? action === 'reset'
-                  ? t('common.clear')
-                  : search.confirmLabel
-                : t(action === 'reset' ? 'common.reset' : 'common.confirm');
-              const isLoading = pending === action || (!!search && action === 'confirm' && search.loading);
-              const primary = action === 'confirm';
-              const disabled = !!pending || isLoading || (!!search && primary && search.invalid);
-              return nativeGlass && buttonWidth > 0 ? (
-                <View key={action} style={styles.buttonHost}>
-                  <Host style={styles.nativeButtonHost} ignoreSafeArea="all">
-                    <NativeButton
-                      label={label}
-                      onPress={() => onSubmit(action)}
-                      modifiers={[
-                        frame({ width: buttonWidth, height: 48 }),
-                        buttonStyle('plain'),
-                        foregroundColor(isLoading ? 'transparent' : primary ? palette.onAccent : palette.textPrimary),
-                        glassEffect({
-                          glass: {
-                            variant: 'regular',
-                            interactive: !disabled,
-                            ...(primary ? { tint: palette.accent } : {}),
-                          },
-                          shape: 'capsule',
-                        }),
-                        ...(disabled ? [swiftUIDisabled(true)] : []),
-                      ]}
-                    />
-                  </Host>
-                  {isLoading ? (
-                    <View pointerEvents="none" style={styles.loadingOverlay}>
-                      <ActivityIndicator color={primary ? palette.onAccent : palette.textPrimary} />
-                    </View>
-                  ) : null}
-                </View>
+              {search ? (
+                search.before
               ) : (
-                <Pressable
-                  key={action}
-                  disabled={disabled}
-                  onPress={() => onSubmit(action)}
-                  accessibilityRole="button"
-                  accessibilityLabel={label}
-                  accessibilityState={{ disabled, busy: isLoading }}
-                  style={[
-                    styles.button,
-                    primary
-                      ? { backgroundColor: palette.accent }
-                      : { backgroundColor: palette.card, borderColor: palette.separator, borderWidth: 1 },
-                    pending && !isLoading && { opacity: 0.5 },
-                  ]}
-                >
-                  {isLoading ? (
-                    <ActivityIndicator color={primary ? palette.onAccent : palette.textPrimary} />
-                  ) : (
-                    <Text style={{ color: primary ? palette.onAccent : palette.textPrimary, fontWeight: '600' }}>
-                      {label}
-                    </Text>
-                  )}
-                </Pressable>
-              );
-            })}
-          </View>
-          <SheetHeader title={search ? t('search.filters') : t('report.globalFilter')} onClose={onClose} />
-        </SafeAreaView>
-      </KeyboardAvoidingView>
+                <Text style={[styles.hint, { color: palette.textSecondary }]}>{t('report.filterUnifyHint')}</Text>
+              )}
+              {section(
+                t('report.filterMembers'),
+                open.members,
+                () => setOpen({ ...open, members: !open.members }),
+                selectedMembers.length ? (
+                  <View style={styles.stack}>
+                    {selectedMembers.slice(0, 5).map((m, i) => (
+                      <View key={m.id} style={[styles.stacked, { marginLeft: i ? -10 : 0, borderColor: palette.card }]}>
+                        <FilterAvatar member={m} size={28} />
+                      </View>
+                    ))}
+                    {selectedMembers.length > 5 ? (
+                      <Text style={{ color: palette.textSecondary }}>+{selectedMembers.length - 5}</Text>
+                    ) : null}
+                  </View>
+                ) : (
+                  <Text style={{ color: palette.textSecondary }}>{t('report.filterAllItems')}</Text>
+                ),
+                <View style={styles.members}>
+                  {shownMembers.map((m) => {
+                    const selected = filters.memberIds.includes(m.id);
+                    return (
+                      <Pressable
+                        key={m.id}
+                        disabled={!!pending}
+                        onPress={() => onChange({ ...filters, memberIds: toggle(filters.memberIds, m.id) })}
+                        accessibilityRole="checkbox"
+                        accessibilityLabel={m.accessibilityLabel ?? m.nickname}
+                        accessibilityState={{ checked: selected, disabled: !!pending }}
+                        style={[styles.avatar, { borderColor: selected ? palette.accent : 'transparent' }]}
+                      >
+                        <FilterAvatar member={m} size={40} />
+                        {selected ? (
+                          <View style={[styles.check, { backgroundColor: palette.accent }]}>
+                            <SymbolView name="checkmark" size={10} tintColor={palette.onAccent} />
+                          </View>
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+                  {members.length > maxMembers ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        page === 0 ? t('report.filterMoreMembers', { count: remaining }) : t('report.filterMemberNext')
+                      }
+                      onPress={() => setMemberPage((page + 1) % Math.ceil(members.length / maxMembers))}
+                      style={[styles.more, { backgroundColor: palette.cardPill }]}
+                    >
+                      <Text style={{ color: palette.textPrimary }}>
+                        {page === 0 ? `+${remaining}` : t('report.filterMemberNext')}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>,
+              )}
+              {categoryUnavailable && onRetryCategories ? <CategoryLoadError onRetry={onRetryCategories} /> : null}
+              {!categoryUnavailable &&
+                (!search || search.showExpense) &&
+                section(
+                  t('report.filterExpenseCats'),
+                  open.expense,
+                  () => setOpen({ ...open, expense: !open.expense }),
+                  categorySummary('expense'),
+                  renderCategories('expense'),
+                )}
+              {!categoryUnavailable &&
+                (!search || search.showIncome) &&
+                section(
+                  t('report.filterIncomeCats'),
+                  open.income,
+                  () => setOpen({ ...open, income: !open.income }),
+                  categorySummary('income'),
+                  renderCategories('income'),
+                )}
+              {search?.after}
+              {error ? (
+                <Text accessibilityRole="alert" style={{ color: palette.danger }}>
+                  {t('report.filterApplyFailed')}
+                </Text>
+              ) : null}
+            </ScrollView>
+            <View
+              pointerEvents="box-none"
+              onLayout={(event) => {
+                setFooterWidth(event.nativeEvent.layout.width);
+                setFooterHeight(event.nativeEvent.layout.height);
+              }}
+              style={[
+                styles.footer,
+                {
+                  paddingBottom:
+                    (Platform.OS === 'ios'
+                      ? Math.max(Space[2], Math.round(insets.bottom * 0.35))
+                      : Math.max(insets.bottom, Space[2])) + (search ? Space[3] : 0),
+                },
+              ]}
+            >
+              <MaskedView
+                pointerEvents="none"
+                style={StyleSheet.absoluteFill}
+                maskElement={
+                  <Svg width="100%" height="100%">
+                    <Defs>
+                      <LinearGradient id="filter-footer-fade" x1="0" y1="0" x2="0" y2="1">
+                        <Stop offset="0" stopColor="#000" stopOpacity="0" />
+                        <Stop offset="0.5" stopColor="#000" stopOpacity="0.85" />
+                        <Stop offset="1" stopColor="#000" stopOpacity="1" />
+                      </LinearGradient>
+                    </Defs>
+                    <Rect width="100%" height="100%" fill="url(#filter-footer-fade)" />
+                  </Svg>
+                }
+              >
+                <BlurView tint="default" intensity={30} style={StyleSheet.absoluteFill} />
+              </MaskedView>
+              {(['reset', 'confirm'] as const).map((action) => {
+                const label = search
+                  ? action === 'reset'
+                    ? t('common.clear')
+                    : search.confirmLabel
+                  : t(action === 'reset' ? 'common.reset' : 'common.confirm');
+                const isLoading = pending === action || (!!search && action === 'confirm' && search.loading);
+                const primary = action === 'confirm';
+                const disabled = !!pending || isLoading || (!!search && primary && search.invalid);
+                return nativeGlass && buttonWidth > 0 ? (
+                  <View key={action} style={styles.buttonHost}>
+                    <Host style={styles.nativeButtonHost} ignoreSafeArea="all">
+                      <NativeButton
+                        label={label}
+                        onPress={() => onSubmit(action)}
+                        modifiers={[
+                          frame({ width: buttonWidth, height: 48 }),
+                          buttonStyle('plain'),
+                          foregroundColor(isLoading ? 'transparent' : primary ? palette.onAccent : palette.textPrimary),
+                          glassEffect({
+                            glass: {
+                              variant: 'regular',
+                              interactive: !disabled,
+                              ...(primary ? { tint: palette.accent } : {}),
+                            },
+                            shape: 'capsule',
+                          }),
+                          ...(disabled ? [swiftUIDisabled(true)] : []),
+                        ]}
+                      />
+                    </Host>
+                    {isLoading ? (
+                      <View pointerEvents="none" style={styles.loadingOverlay}>
+                        <ActivityIndicator color={primary ? palette.onAccent : palette.textPrimary} />
+                      </View>
+                    ) : null}
+                  </View>
+                ) : (
+                  <Pressable
+                    key={action}
+                    disabled={disabled}
+                    onPress={() => onSubmit(action)}
+                    accessibilityRole="button"
+                    accessibilityLabel={label}
+                    accessibilityState={{ disabled, busy: isLoading }}
+                    style={[
+                      styles.button,
+                      primary
+                        ? { backgroundColor: palette.accent }
+                        : { backgroundColor: palette.card, borderColor: palette.separator, borderWidth: 1 },
+                      pending && !isLoading && { opacity: 0.5 },
+                    ]}
+                  >
+                    {isLoading ? (
+                      <ActivityIndicator color={primary ? palette.onAccent : palette.textPrimary} />
+                    ) : (
+                      <Text style={{ color: primary ? palette.onAccent : palette.textPrimary, fontWeight: '600' }}>
+                        {label}
+                      </Text>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+            <SheetHeader title={search ? t('search.filters') : t('report.globalFilter')} onClose={onClose} />
+          </SafeAreaView>
+        </KeyboardAvoidingView>
+      </GestureHandlerRootView>
     </PageSheet>
   );
 }
