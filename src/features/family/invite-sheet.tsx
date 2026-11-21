@@ -103,6 +103,7 @@ function InviteBody() {
     if (!inv || !qrRef.current || saving) return;
     setSaving(true);
     qrRef.current.toDataURL(async (data) => {
+      let uri: string | undefined;
       try {
         // 仅保存新生成的图片，不读取用户现有相册内容。
         const perm = await MediaLibrary.requestPermissionsAsync(true);
@@ -111,13 +112,15 @@ function InviteBody() {
           return;
         }
         const base64 = data.replace(/\s/g, '');
-        const uri = `${FileSystem.cacheDirectory}HomeBook-邀请二维码-${inv.code}.png`;
+        if (!FileSystem.cacheDirectory) throw new Error('Cache directory unavailable');
+        uri = `${FileSystem.cacheDirectory}HomeBook-邀请二维码-${inv.code}.png`;
         await FileSystem.writeAsStringAsync(uri, base64, { encoding: FileSystem.EncodingType.Base64 });
         await MediaLibrary.Asset.create(uri);
         Alert.alert(t('invite.saved'), t('invite.qrSaved'), alertOk());
       } catch (e) {
         Alert.alert(t('account.saveFailed'), (e as Error).message ?? String(e), alertOk());
       } finally {
+        if (uri) void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
         setSaving(false);
       }
     });

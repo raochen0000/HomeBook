@@ -22,6 +22,7 @@
  *     四类图片（用户头像、家庭头像、家庭封面、反馈图）实际上传字节均不得超过 2MB。
  */
 import { decode } from 'base64-arraybuffer';
+import * as FileSystem from 'expo-file-system/legacy';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
@@ -46,6 +47,15 @@ const SCALE_STEP = 0.8;
 
 /** 反馈截图长边上限（px，保宽高比只缩不放）。体积上限与其它图片同为 2MB。 */
 const FEEDBACK_MAX_EDGE = 1600;
+
+/** Delete only files produced by the image picker or manipulator in this app's cache. */
+export function removeTemporaryImage(uri: string): void {
+  const cacheDirectory = FileSystem.cacheDirectory;
+  if (!cacheDirectory || !uri.startsWith(cacheDirectory)) return;
+  const relativePath = uri.slice(cacheDirectory.length);
+  if (!/^(ImagePicker|ImageManipulator)\/[a-zA-Z0-9_.-]+$/.test(relativePath)) return;
+  void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+}
 
 /** 压缩后仍超过 2MB。调用方用 i18n 展示，不把 message 直接给用户。 */
 export class ImageTooLargeError extends Error {
@@ -84,6 +94,7 @@ async function saveJpegBase64(
   prepare(ctx);
   const ref = await ctx.renderAsync();
   const out = await ref.saveAsync({ compress: quality, format: SaveFormat.JPEG, base64: true });
+  removeTemporaryImage(out.uri);
   if (!out.base64) throw new Error('图片压缩失败');
   return out.base64;
 }
@@ -150,8 +161,12 @@ export async function pickAndUploadAvatar(userId: string): Promise<string | null
     if (e instanceof PickCanceledError) return null;
     throw e;
   }
-  const base64 = await compressToBase64(uri);
-  return uploadPublic(AVATAR_BUCKET, `${userId}.jpg`, base64);
+  try {
+    const base64 = await compressToBase64(uri);
+    return await uploadPublic(AVATAR_BUCKET, `${userId}.jpg`, base64);
+  } finally {
+    removeTemporaryImage(uri);
+  }
 }
 
 /** 选图并上传为「家庭头像」（方形裁 512），返回公开 URL；取消返回 null。仅户主有写权限（RLS 兜底）。 */
@@ -163,8 +178,12 @@ export async function pickAndUploadFamilyAvatar(familyId: string): Promise<strin
     if (e instanceof PickCanceledError) return null;
     throw e;
   }
-  const base64 = await compressToBase64(uri);
-  return uploadPublic(FAMILY_AVATAR_BUCKET, `${familyId}.${imageVersion()}.jpg`, base64);
+  try {
+    const base64 = await compressToBase64(uri);
+    return await uploadPublic(FAMILY_AVATAR_BUCKET, `${familyId}.${imageVersion()}.jpg`, base64);
+  } finally {
+    removeTemporaryImage(uri);
+  }
 }
 
 /** 家庭封面固定为与家庭页一致的 3:1 宽幅比例。 */
@@ -182,7 +201,10 @@ async function pickFullImage(): Promise<PickedFamilyCover> {
   const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
   if (res.canceled || !res.assets?.length) throw new PickCanceledError();
   const asset = res.assets[0];
-  if (!asset.width || !asset.height) throw new Error('无法读取图片尺寸');
+  if (!asset.width || !asset.height) {
+    removeTemporaryImage(asset.uri);
+    throw new Error('无法读取图片尺寸');
+  }
   return { uri: asset.uri, width: asset.width, height: asset.height };
 }
 
@@ -223,7 +245,11 @@ async function compressCroppedCoverToBase64(image: PickedFamilyCover, crop: Fami
 export async function pickAndUploadFamilyCover(familyId: string): Promise<string | null> {
   const image = await pickFamilyCoverImage();
   if (!image) return null;
-  return uploadCroppedFamilyCover(familyId, image, defaultFamilyCoverCrop(image));
+  try {
+    return await uploadCroppedFamilyCover(familyId, image, defaultFamilyCoverCrop(image));
+  } finally {
+    removeTemporaryImage(image.uri);
+  }
 }
 
 /** 选择家庭封面原图；由设置页的 3:1 裁切界面决定最终取景。 */

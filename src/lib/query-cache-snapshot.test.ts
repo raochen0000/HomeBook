@@ -49,6 +49,51 @@ describe('persisted query cache', () => {
     expect(snapshot.queries).toEqual([]);
   });
 
+  it('omits only category subsets that can be restored with the same data and timestamp', () => {
+    const client = new QueryClient();
+    const active = { id: 'food', status: 'active', type: 'expense' };
+    const archived = { id: 'old', status: 'archived', type: 'income' };
+    client.setQueryData(['categories', 'including-archived'], [active, archived], { updatedAt: 100 });
+    client.setQueryData(['categories', 'all'], [active], { updatedAt: 100 });
+    client.setQueryData(['categories', 'expense'], [active], { updatedAt: 101 });
+    client.setQueryData(['categories', 'income'], [{ id: 'new', status: 'active', type: 'income' }], {
+      updatedAt: 100,
+    });
+    client.setQueryData(['category_layout'], []);
+    client.setQueryData(['hidden_categories'], []);
+
+    const snapshot = createQueryCacheSnapshot(client, 'user-1', 'family-1');
+    expect(snapshot.queries.some((query) => query.key[1] === 'all')).toBe(false);
+    expect(snapshot.derivedCategories).toEqual([{ key: ['categories', 'all'], updatedAt: 100 }]);
+    expect(snapshot.queries.some((query) => query.key[1] === 'expense')).toBe(true);
+    expect(snapshot.queries.some((query) => query.key[1] === 'income')).toBe(true);
+    const restored = new QueryClient();
+    const parsed = parseQueryCacheSnapshot(JSON.stringify(snapshot), 'user-1');
+    if (!parsed) throw new Error('Expected a valid snapshot');
+    restoreQueryCacheSnapshot(restored, parsed);
+    const all = restored.getQueryData<{ status: string }[]>(['categories', 'including-archived']);
+    expect(all?.filter((category) => category.status === 'active')).toEqual([active]);
+    expect(restored.getQueryData(['categories', 'all'])).toEqual([active]);
+    expect(restored.getQueryState(['categories', 'all'])?.dataUpdatedAt).toBe(100);
+    expect(restored.getQueryState(['categories', 'including-archived'])?.dataUpdatedAt).toBe(100);
+    expect(restored.getQueryState(['categories', 'expense'])?.dataUpdatedAt).toBe(101);
+  });
+
+  it('still restores category subsets stored by older versions', () => {
+    const raw = JSON.stringify({
+      version: 1,
+      userId: 'user-1',
+      familyId: 'family-1',
+      queries: [{ key: ['categories', 'expense'], data: [{ id: 'food' }], updatedAt: 100 }],
+    });
+    const snapshot = parseQueryCacheSnapshot(raw, 'user-1');
+    expect(snapshot).not.toBeNull();
+    const restored = new QueryClient();
+    if (!snapshot) throw new Error('Expected a valid snapshot');
+    restoreQueryCacheSnapshot(restored, snapshot);
+    expect(restored.getQueryData(['categories', 'expense'])).toEqual([{ id: 'food' }]);
+  });
+
   it('bounds cache size while keeping core family and homepage queries', () => {
     const client = new QueryClient();
     client.setQueryData(['family'], { id: 'family-1' });

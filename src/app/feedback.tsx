@@ -8,7 +8,7 @@
  */
 import { Stack, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -25,7 +25,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ImageTooLargeError, PermissionDeniedError, pickFeedbackImages, type PickedImage } from '@/adapters/storage';
+import {
+  ImageTooLargeError,
+  PermissionDeniedError,
+  pickFeedbackImages,
+  removeTemporaryImage,
+  type PickedImage,
+} from '@/adapters/storage';
 import {
   FEEDBACK_CONTENT_MAX,
   FEEDBACK_CONTENT_MIN,
@@ -70,6 +76,16 @@ export default function FeedbackScreen() {
   const [type, setType] = useState<FeedbackType>('feature');
   const [content, setContent] = useState('');
   const [images, setImages] = useState<PickedImage[]>([]);
+  const imagesRef = useRef<PickedImage[]>([]);
+  const mountedRef = useRef(true);
+  const submittingRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (!submittingRef.current) imagesRef.current.forEach((image) => removeTemporaryImage(image.uri));
+    };
+  }, []);
   const [contactOk, setContactOk] = useState(true);
 
   const busy = submit.isPending;
@@ -86,31 +102,47 @@ export default function FeedbackScreen() {
     if (remaining <= 0 || busy) return;
     try {
       const picked = await pickFeedbackImages(remaining);
-      if (picked.length) setImages((prev) => [...prev, ...picked].slice(0, FEEDBACK_IMAGE_MAX));
+      if (!mountedRef.current) {
+        picked.forEach((image) => removeTemporaryImage(image.uri));
+        return;
+      }
+      const next = [...imagesRef.current, ...picked];
+      next.slice(FEEDBACK_IMAGE_MAX).forEach((image) => removeTemporaryImage(image.uri));
+      imagesRef.current = next.slice(0, FEEDBACK_IMAGE_MAX);
+      setImages(imagesRef.current);
     } catch (e) {
       console.warn('[feedback] pickFeedbackImages failed:', e);
       toast.error(e instanceof PermissionDeniedError ? t('feedback.albumDenied') : t('feedback.imageFail'));
     }
   };
 
-  const onRemoveImage = (uri: string) => setImages((prev) => prev.filter((i) => i.uri !== uri));
+  const onRemoveImage = (uri: string) => {
+    imagesRef.current = imagesRef.current.filter((image) => image.uri !== uri);
+    setImages(imagesRef.current);
+    removeTemporaryImage(uri);
+  };
 
-  const onSubmit = () => {
+  const onSubmit = async () => {
     if (!canSubmit) {
       if (trimmedLen < FEEDBACK_CONTENT_MIN) toast.error(t('feedback.minChars', { count: FEEDBACK_CONTENT_MIN }));
       return;
     }
-    submit.mutate(
-      { type, content: content.trim(), images, contactOk },
-      {
-        onSuccess: () => {
-          toast.success(t('feedback.thanks'));
-          // 停留片刻让用户看到成功提示，再返回上一页。
-          setTimeout(() => router.back(), 800);
-        },
-        onError: (e) => toast.error(submitErrorText(e)),
-      },
-    );
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    try {
+      await submit.mutateAsync({ type, content: content.trim(), images, contactOk });
+      imagesRef.current.forEach((image) => removeTemporaryImage(image.uri));
+      imagesRef.current = [];
+      if (mountedRef.current) {
+        toast.success(t('feedback.thanks'));
+        setTimeout(() => router.back(), 800);
+      }
+    } catch (error) {
+      if (mountedRef.current) toast.error(submitErrorText(error));
+    } finally {
+      submittingRef.current = false;
+      if (!mountedRef.current) imagesRef.current.forEach((image) => removeTemporaryImage(image.uri));
+    }
   };
 
   return (

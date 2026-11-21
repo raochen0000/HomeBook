@@ -2,7 +2,14 @@ import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
 /** A bounded collection of successful reads. Mutations and authentication data are never persisted. */
 export type CachedQuery = { key: QueryKey; data: unknown; updatedAt: number };
-export type QueryCacheSnapshot = { version: 1; userId: string; familyId: string; queries: CachedQuery[] };
+type DerivedCategoryQuery = { key: QueryKey; updatedAt: number };
+export type QueryCacheSnapshot = {
+  version: 1;
+  userId: string;
+  familyId: string;
+  queries: CachedQuery[];
+  derivedCategories?: DerivedCategoryQuery[];
+};
 
 const CORE_KEYS = new Set([
   'profile',
@@ -78,7 +85,14 @@ export function createQueryCacheSnapshot(client: QueryClient, userId: string, fa
       data: serializeData(query.queryKey, query.state.data),
       updatedAt: query.state.dataUpdatedAt,
     }))
-    .sort((a, b) => priority(a.key) - priority(b.key) || b.updatedAt - a.updatedAt);
+    .sort((a, b) => {
+      const order = priority(a.key) - priority(b.key) || b.updatedAt - a.updatedAt;
+      if (order) return order;
+      const aIsFullCategories = a.key[0] === 'categories' && a.key[1] === 'including-archived';
+      const bIsFullCategories = b.key[0] === 'categories' && b.key[1] === 'including-archived';
+      if (aIsFullCategories !== bIsFullCategories) return aIsFullCategories ? -1 : 1;
+      return 0;
+    });
 
   // The three category reads form one display dependency: an incomplete set is never restored.
   const categoryPrefixes = ['categories', 'category_layout', 'hidden_categories'];
@@ -89,9 +103,30 @@ export function createQueryCacheSnapshot(client: QueryClient, userId: string, fa
   );
   let used = 0;
   const queries: CachedQuery[] = [];
+  const derivedCategories: DerivedCategoryQuery[] = [];
   for (const query of candidates) {
-    if (queries.length >= MAX_QUERIES) break;
+    if (queries.length + derivedCategories.length >= MAX_QUERIES) break;
     if (!hasCompleteCategories && categoryPrefixes.includes(String(query.key[0]))) continue;
+    if (query.key[0] === 'categories' && ['all', 'expense', 'income'].includes(String(query.key[1]))) {
+      const all = queries.find((item) => item.key[0] === 'categories' && item.key[1] === 'including-archived');
+      if (all && all.updatedAt === query.updatedAt && Array.isArray(all.data) && Array.isArray(query.data)) {
+        const derived = all.data.filter(
+          (category: unknown) =>
+            isRecord(category) &&
+            category.status === 'active' &&
+            (query.key[1] === 'all' || category.type === query.key[1]),
+        );
+        if (JSON.stringify(derived) === JSON.stringify(query.data)) {
+          const reference = { key: query.key, updatedAt: query.updatedAt };
+          const size = JSON.stringify(reference).length;
+          if (used + size <= MAX_CHARS) {
+            derivedCategories.push(reference);
+            used += size;
+          }
+          continue;
+        }
+      }
+    }
     const size = JSON.stringify(query).length;
     if (used + size > MAX_CHARS) continue;
     queries.push(query);
@@ -112,7 +147,7 @@ export function createQueryCacheSnapshot(client: QueryClient, userId: string, fa
       queries: queries.filter((query) => !categoryPrefixes.includes(String(query.key[0]))),
     };
   }
-  return { version: 1, userId, familyId, queries };
+  return { version: 1, userId, familyId, queries, ...(derivedCategories.length ? { derivedCategories } : {}) };
 }
 
 /** Validate the stored envelope before restoring any query into the active user's client. */
@@ -143,7 +178,31 @@ export function parseQueryCacheSnapshot(raw: string, userId: string): QueryCache
         return null;
       queries.push({ key: item.key, data: item.data, updatedAt: item.updatedAt });
     }
-    return { version: 1, userId, familyId: parsed.familyId, queries };
+    const derivedCategories: DerivedCategoryQuery[] = [];
+    if (parsed.derivedCategories !== undefined) {
+      if (!Array.isArray(parsed.derivedCategories) || queries.length + parsed.derivedCategories.length > MAX_QUERIES)
+        return null;
+      for (const item of parsed.derivedCategories) {
+        if (
+          !isRecord(item) ||
+          !Array.isArray(item.key) ||
+          item.key.length !== 2 ||
+          item.key[0] !== 'categories' ||
+          !['all', 'expense', 'income'].includes(item.key[1]) ||
+          typeof item.updatedAt !== 'number' ||
+          !Number.isFinite(item.updatedAt)
+        )
+          return null;
+        derivedCategories.push({ key: item.key, updatedAt: item.updatedAt });
+      }
+    }
+    return {
+      version: 1,
+      userId,
+      familyId: parsed.familyId,
+      queries,
+      ...(derivedCategories.length ? { derivedCategories } : {}),
+    };
   } catch {
     return null;
   }
@@ -153,5 +212,16 @@ export function restoreQueryCacheSnapshot(client: QueryClient, snapshot: QueryCa
   for (const query of snapshot.queries) {
     const data = restoreData(query.key, query.data);
     if (data !== undefined) client.setQueryData(query.key, data, { updatedAt: query.updatedAt });
+  }
+  const all = client.getQueryData<unknown>(['categories', 'including-archived']);
+  if (!Array.isArray(all)) return;
+  for (const query of snapshot.derivedCategories ?? []) {
+    const data = all.filter(
+      (category: unknown) =>
+        isRecord(category) &&
+        category.status === 'active' &&
+        (query.key[1] === 'all' || category.type === query.key[1]),
+    );
+    client.setQueryData(query.key, data, { updatedAt: query.updatedAt });
   }
 }

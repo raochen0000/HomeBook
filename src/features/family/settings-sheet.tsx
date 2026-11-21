@@ -4,7 +4,7 @@
  */
 import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -19,7 +19,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import { ImageTooLargeError } from '@/adapters/storage';
+import { ImageTooLargeError, removeTemporaryImage } from '@/adapters/storage';
 import {
   defaultFamilyCoverCrop,
   type Family,
@@ -121,6 +121,23 @@ function SettingsForm({
   const [avatarUrl, setAvatarUrl] = useState<string | null>(family.avatar_url);
   const [coverUrl, setCoverUrl] = useState<string | null>(family.cover_url);
   const [coverDraft, setCoverDraft] = useState<PickedFamilyCover | null>(null);
+  const coverDraftRef = useRef<PickedFamilyCover | null>(null);
+  const coverUploadRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (!coverUploadRef.current && coverDraftRef.current) removeTemporaryImage(coverDraftRef.current.uri);
+    };
+  }, []);
+
+  const replaceCoverDraft = (image: PickedFamilyCover | null) => {
+    const previous = coverDraftRef.current;
+    coverDraftRef.current = image;
+    setCoverDraft(image);
+    if (previous && previous.uri !== image?.uri) removeTemporaryImage(previous.uri);
+  };
   const [nameTouched, setNameTouched] = useState(false);
   const [sloganTouched, setSloganTouched] = useState(false);
   const [initialCurrency, setInitialCurrency] = useState<CurrencyCode | null>(() =>
@@ -178,7 +195,8 @@ function SettingsForm({
     if (!isOwner || uploading) return;
     try {
       const image = await pickFamilyCoverImage();
-      if (image) setCoverDraft(image);
+      if (image && mountedRef.current) replaceCoverDraft(image);
+      else if (image) removeTemporaryImage(image.uri);
     } catch {
       Alert.alert(t('family.imageUnavailable'), undefined, alertOk());
     }
@@ -186,15 +204,19 @@ function SettingsForm({
 
   const confirmCoverCrop = async (image: PickedFamilyCover, crop: FamilyCoverCrop) => {
     if (!isOwner || uploading) return;
+    coverUploadRef.current = true;
     try {
       const url = await uploadCoverM.mutateAsync({ familyId: family.id, image, crop });
       if (url) {
         await saveChange({ field: 'cover_url', value: url });
         setCoverUrl(url);
       }
-      setCoverDraft(null);
+      if (mountedRef.current) replaceCoverDraft(null);
     } catch (error) {
       Alert.alert(t('family.coverFail'), uploadFailureDetail(error), alertOk());
+    } finally {
+      coverUploadRef.current = false;
+      if (!mountedRef.current) removeTemporaryImage(image.uri);
     }
   };
 
@@ -377,7 +399,9 @@ function SettingsForm({
         key={coverDraft?.uri}
         image={coverDraft}
         saving={uploadCoverM.isPending}
-        onClose={() => setCoverDraft(null)}
+        onClose={() => {
+          if (!coverUploadRef.current) replaceCoverDraft(null);
+        }}
         onConfirm={(crop) => {
           if (coverDraft) void confirmCoverCrop(coverDraft, crop);
         }}
