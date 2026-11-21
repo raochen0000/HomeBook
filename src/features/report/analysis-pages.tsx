@@ -6,7 +6,6 @@ import { useMemo, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -1505,14 +1504,20 @@ function RhythmAnalysis({
   const currency = useReportCurrency();
   const palette = usePalette();
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [selectedWeekday, setSelectedWeekday] = useState<number | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
   const stats = useMemo(() => buildExpensePeriodStats(analytics.days, range, today), [analytics.days, range, today]);
   const short = dimension === 'week' || (dimension === 'custom' && stats.days.length <= 7);
   const usesMonthPicker = !short && dimension !== 'month';
   const visibleDays = usesMonthPicker
     ? stats.days.filter((day) => day.date.startsWith(selectedMonth ?? '---'))
-    : stats.days;
-  const selected = visibleDays.find((day) => day.date === selectedDate) ?? null;
+    : dimension === 'month'
+      ? stats.days.filter((day) => day.date.slice(0, 7) === dateKey(range.start).slice(0, 7))
+      : stats.days;
+  const activeDate = selectedDate ?? dateKey(today);
+  const selected = visibleDays.find((day) => day.date === activeDate && !day.future) ?? null;
+  const firstDate = visibleDays[0] ? parseDateKey(visibleDays[0].date) : null;
+  const calendarOffset = firstDate ? (firstDate.getDay() + 6) % 7 : 0;
   const peak = Math.max(1, ...stats.days.map((day) => day.amount));
   const heatOffset = (range.start.getDay() + 6) % 7;
   const heatColumns = Math.ceil((heatOffset + stats.days.length) / 7);
@@ -1537,19 +1542,26 @@ function RhythmAnalysis({
     t('dates.weekdaySat'),
   ];
 
+  const weekdayOrder = [1, 2, 3, 4, 5, 6, 0];
+  const heatLevels = [0.16, 0.27, 0.38, 0.49, 0.6];
+  const weekdayPeak = Math.max(1, ...weekdayTotals);
+  const activeWeekday = selectedWeekday ?? today.getDay();
+
   return (
     <>
       <SectionCard>
-        <Text style={[styles.eyebrow, { color: palette.textSecondary }]}>
-          {t('report.expenseDays', { count: stats.recordedDays })}
-        </Text>
+        <View style={styles.summaryLabels}>
+          <Text style={[styles.caption, { color: palette.textSecondary }]}>
+            {t('report.expenseDays', { count: stats.recordedDays })}
+          </Text>
+          <Text style={[styles.caption, { color: palette.textSecondary }]}>
+            {stats.recordedDayAverage == null
+              ? t('report.noExpenseStats')
+              : t('report.expenseDayAvg', { amount: currency(Math.round(stats.recordedDayAverage), '', hidden) })}
+          </Text>
+        </View>
         <Text style={[styles.heroAmount, { color: palette.expense }]}>
           {stats.recordedDayAverage == null ? '—' : currency(Math.round(stats.recordedDayAverage), '', hidden)}
-        </Text>
-        <Text style={[styles.caption, { color: palette.textSecondary }]}>
-          {stats.recordedDayAverage == null
-            ? t('report.noExpenseStats')
-            : t('report.expenseDayAvg', { amount: currency(Math.round(stats.recordedDayAverage), '', hidden) })}
         </Text>
       </SectionCard>
       {dimension === 'year' ? (
@@ -1622,67 +1634,134 @@ function RhythmAnalysis({
           <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
             {short || usesMonthPicker ? t('report.dailyExpense') : t('report.expenseCalendar')}
           </Text>
-          <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.calendarHint')}</Text>
+          <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.calendarHeatHint')}</Text>
           <View style={styles.calendarGrid}>
+            {weekdayOrder.map((index) => (
+              <View key={index} style={styles.calendarHeading}>
+                <Text style={{ color: palette.textSecondary }}>{labels[index]}</Text>
+              </View>
+            ))}
+            {Array.from({ length: calendarOffset }, (_, index) => (
+              <View key={`empty-${index}`} style={styles.calendarPlaceholder} />
+            ))}
             {visibleDays.map((day) => (
               <Pressable
                 key={day.date}
                 accessibilityRole="button"
-                accessibilityLabel={`${day.date} · ${
-                  day.future
-                    ? t('report.futureDay')
-                    : day.amount > 0
-                      ? currency(day.amount, '-', hidden)
-                      : t('report.noExpenseDay')
-                }`}
-                accessibilityState={{ selected: selectedDate === day.date, disabled: day.future }}
+                accessibilityLabel={`${day.date} · ${day.future ? t('report.futureDay') : day.amount > 0 ? currency(day.amount, '-', hidden) : t('report.noExpenseDay')}`}
+                accessibilityState={{ selected: selected?.date === day.date, disabled: day.future }}
                 disabled={day.future}
-                onPress={() => setSelectedDate(day.date)}
+                onPress={() => {
+                  setSelectedDate(day.date);
+                }}
                 style={[
                   styles.calendarDay,
                   {
-                    backgroundColor: day.future ? palette.base : day.amount > 0 ? palette.expense : palette.base,
-                    opacity: day.future ? 0.25 : day.amount > 0 && !hidden ? 0.3 + (0.7 * day.amount) / peak : 1,
-                    borderColor: selectedDate === day.date ? palette.accent : 'transparent',
+                    backgroundColor: palette.base,
+                    borderColor: selected?.date === day.date ? palette.expense : 'transparent',
                   },
                 ]}
               >
-                <Text style={{ color: day.amount > 0 && !hidden ? palette.onAccent : palette.textPrimary }}>
-                  {Number(day.date.slice(-2))}
-                </Text>
+                {!day.future && day.amount > 0 && (
+                  <View
+                    pointerEvents="none"
+                    style={[
+                      StyleSheet.absoluteFill,
+                      {
+                        backgroundColor: palette.expense,
+                        opacity: hidden ? 0.38 : heatLevels[Math.min(4, Math.ceil((day.amount / peak) * 5) - 1)],
+                        borderRadius: Radius.sm,
+                      },
+                    ]}
+                  />
+                )}
+                <View pointerEvents="none" style={styles.calendarLabel}>
+                  <Text style={{ color: day.future ? palette.textTertiary : palette.textPrimary, textAlign: 'center' }}>
+                    {Number(day.date.slice(-2))}
+                  </Text>
+                </View>
               </Pressable>
             ))}
           </View>
+          <View style={styles.heatLegend} accessibilityLabel={t('report.heatLegend')}>
+            <Text style={{ color: palette.textSecondary }}>{t('report.heatLess')}</Text>
+            {heatLevels.map((opacity) => (
+              <View
+                key={opacity}
+                style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: palette.expense, opacity }}
+              />
+            ))}
+            <Text style={{ color: palette.textSecondary }}>{t('report.heatMore')}</Text>
+          </View>
+          {selected ? (
+            <View style={[styles.calendarDetail, { backgroundColor: palette.base }]}>
+              <Text style={{ color: palette.textPrimary }}>{selected.date}</Text>
+              <Text style={[styles.amount, { color: palette.expense }]}>{currency(selected.amount, '-', hidden)}</Text>
+            </View>
+          ) : null}
         </SectionCard>
       ) : null}
       <SectionCard>
         <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('report.spendingRhythmTitle')}</Text>
         {showRhythm ? (
           <>
-            <Text style={[styles.caption, { color: palette.textSecondary }]}>
-              {t('report.workdayAverage', {
-                count: stats.workday.days,
-                amount: stats.workday.average == null ? '—' : currency(Math.round(stats.workday.average), '', hidden),
-              })}
-            </Text>
-            <Text style={[styles.caption, { color: palette.textSecondary }]}>
-              {t('report.weekendAverage', {
-                count: stats.weekend.days,
-                amount: stats.weekend.average == null ? '—' : currency(Math.round(stats.weekend.average), '', hidden),
-              })}
-            </Text>
-            {labels.map((label, index) => (
-              <View key={label} style={styles.weekdayRow}>
-                <Text style={[styles.flex, { color: palette.textPrimary }]}>{label}</Text>
-                <Text style={{ color: palette.textSecondary }}>{currency(weekdayTotals[index], '-', hidden)}</Text>
-              </View>
-            ))}
+            <View style={styles.rhythmSummary}>
+              {[stats.workday, stats.weekend].map((item, index) => (
+                <View key={index} style={styles.flex}>
+                  <Text style={[styles.caption, { color: palette.textSecondary }]}>
+                    {t(index === 0 ? 'report.workdayLabel' : 'report.weekendLabel')}
+                  </Text>
+                  <Text style={[styles.rhythmAmount, { color: palette.textPrimary }]}>
+                    {item.average == null ? '—' : currency(Math.round(item.average), '', hidden)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+            <View style={styles.rhythmChart}>
+              {weekdayOrder.map((index) => (
+                <Pressable
+                  key={index}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${labels[index]} · ${currency(weekdayTotals[index], '-', hidden)}`}
+                  accessibilityState={{ selected: activeWeekday === index }}
+                  onPress={() => setSelectedWeekday(index)}
+                  style={[styles.rhythmColumn, { zIndex: activeWeekday === index ? 1 : 0 }]}
+                >
+                  <View style={styles.rhythmBarArea}>
+                    {activeWeekday === index && (
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.rhythmValue,
+                          {
+                            color: palette.textPrimary,
+                            bottom: (hidden ? 55 : Math.max(2, (100 * weekdayTotals[index]) / weekdayPeak)) + 4,
+                          },
+                        ]}
+                      >
+                        {currency(weekdayTotals[index], '-', hidden)}
+                      </Text>
+                    )}
+                    <View
+                      style={{
+                        width: '72%',
+                        height: hidden ? 55 : Math.max(2, (100 * weekdayTotals[index]) / weekdayPeak),
+                        backgroundColor: palette.expense,
+                        opacity: activeWeekday === index ? 1 : 0.55,
+                        borderTopLeftRadius: Radius.sm,
+                        borderTopRightRadius: Radius.sm,
+                      }}
+                    />
+                  </View>
+                  <Text style={{ color: palette.textSecondary }}>{labels[index]}</Text>
+                </Pressable>
+              ))}
+            </View>
           </>
         ) : (
           <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.rhythmInsufficient')}</Text>
         )}
       </SectionCard>
-      <DayAmountSheet day={selected} hidden={hidden} onClose={() => setSelectedDate(null)} />
     </>
   );
 }
@@ -1954,33 +2033,6 @@ function CategoryDetail({
         onClose={() => setSelectedTransaction(null)}
       />
     </>
-  );
-}
-
-function DayAmountSheet({
-  day,
-  hidden,
-  onClose,
-}: {
-  day: { date: string; amount: number; future: boolean } | null;
-  hidden: boolean;
-  onClose: () => void;
-}) {
-  const currency = useReportCurrency();
-  const palette = usePalette();
-  return (
-    <Modal visible={!!day} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.modalRoot}>
-        <Pressable style={styles.modalScrim} onPress={onClose} />
-        <View style={[styles.peekSheet, { backgroundColor: palette.sheet }]}>
-          <View style={[styles.grabber, { backgroundColor: palette.separator }]} />
-          <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{day?.date}</Text>
-          <Text style={[styles.heroAmount, { color: palette.expense }]}>
-            {day?.future ? t('report.futureDay') : currency(day?.amount ?? 0, '-', hidden)}
-          </Text>
-        </View>
-      </View>
-    </Modal>
   );
 }
 
@@ -2428,9 +2480,42 @@ const styles = StyleSheet.create({
   },
   preferenceRow: { flexDirection: 'row', alignItems: 'center', gap: Space[3], minHeight: 44 },
   preferenceCategory: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Space[2] },
-  calendarGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 3 },
+  calendarGrid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '1%', rowGap: 4 },
+  calendarHeading: { width: '13.4%', height: 32, alignItems: 'center', justifyContent: 'center' },
+  calendarDetail: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: Radius.sm,
+  },
+  heatLegend: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  summaryLabels: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 16 },
+  calendarLabel: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rhythmSummary: { flexDirection: 'row', gap: 16 },
+  rhythmAmount: { fontSize: 20, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  rhythmChart: { flexDirection: 'row', alignItems: 'flex-end' },
+  rhythmColumn: { flex: 1, minHeight: 140, alignItems: 'center', justifyContent: 'flex-end', gap: 6 },
+  rhythmBarArea: { height: 100, width: '100%', alignItems: 'center', justifyContent: 'flex-end' },
+  calendarPlaceholder: { width: '13.4%', aspectRatio: 1 },
+  rhythmValue: {
+    position: 'absolute',
+    fontSize: 12,
+    fontWeight: '600',
+    minWidth: 110,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
   calendarDay: {
-    width: '13.8%',
+    width: '13.4%',
     aspectRatio: 1,
     borderRadius: Radius.sm,
     borderWidth: 2,

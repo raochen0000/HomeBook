@@ -34,6 +34,17 @@ describe('buildExpensePeriodStats', () => {
     expect(stats.workday.average).toBe(0);
   });
 
+  it('treats an end date at noon as exclusive without adding the next month', () => {
+    const stats = buildExpensePeriodStats(
+      [],
+      { start: new Date(2026, 10, 1, 12), end: new Date(2026, 11, 1, 12) },
+      new Date(2026, 10, 21, 12),
+    );
+    expect(stats.days).toHaveLength(30);
+    expect(stats.days.at(-1)?.date).toBe('2026-11-30');
+    expect(stats.days[0].future).toBe(false);
+  });
+
   it('limits an ongoing 30-day month to elapsed dates even when future rows exist', () => {
     const stats = buildExpensePeriodStats(
       [

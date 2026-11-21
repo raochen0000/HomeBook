@@ -31,7 +31,8 @@ export function buildExpensePeriodStats(
   let weekendDays = 0;
   let weekendTotal = 0;
   const cursor = new Date(range.start.getFullYear(), range.start.getMonth(), range.start.getDate());
-  while (cursor < range.end) {
+  const end = new Date(range.end.getFullYear(), range.end.getMonth(), range.end.getDate());
+  while (cursor < end) {
     const date = key(cursor);
     const future = date > todayKey;
     const amount = future ? 0 : (values.get(date) ?? 0);
