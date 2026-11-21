@@ -26,11 +26,12 @@ import {
 import MaskedView from '@react-native-masked-view/masked-view';
 import { BlurView } from 'expo-blur';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, Rect, Stop, LinearGradient as SvgLinearGradient } from 'react-native-svg';
 
 import { t } from '@/i18n/instance';
 import { Space, useSheetPalette } from '@/constants/design';
+import { supportsLiquidGlass } from '@/lib/liquid-glass';
 
 /** 标题区总高：sheet 滚动内容应以此作顶部内边距。 */
 export const SHEET_HEADER_HEIGHT = 64;
@@ -84,12 +85,11 @@ export function HeaderIconButton({
   onPress: () => void;
 }) {
   const palette = useSheetPalette();
-  const supportsLiquidGlass = Platform.OS === 'ios' && Number(Platform.Version) >= 26;
   const nativeIconColor = disabled ? palette.textTertiary : palette.textPrimary;
 
   // 仅在支持 Liquid Glass 的 iOS 上启用原生 interactive glass。
   // 低版本走下方的 RN 表面，避免 SwiftUI `bordered` 降级成不符合页面层级的灰色按钮。
-  if (supportsLiquidGlass) {
+  if (supportsLiquidGlass()) {
     return (
       <Host matchContents>
         <Button

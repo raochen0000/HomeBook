@@ -75,6 +75,7 @@ import { useSession } from '@/lib/auth';
 import { daysToMonthEnd } from '@/lib/budget';
 import { isNetworkAvailable } from '@/lib/query-network';
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
+import { supportsLiquidGlass } from '@/lib/liquid-glass';
 import {
   clockTime,
   currentPeriod,
@@ -176,8 +177,7 @@ function RecordFloatingActionButton({
 
   let button;
   if (Platform.OS === 'ios') {
-    const supportsLiquidGlass = Number.parseInt(String(Platform.Version), 10) >= 26;
-    const surfaceModifiers = supportsLiquidGlass
+    const surfaceModifiers = supportsLiquidGlass()
       ? [
           // iOS 26+：使用不叠加色调的系统 Liquid Glass。
           glassEffect({

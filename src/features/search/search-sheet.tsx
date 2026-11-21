@@ -20,7 +20,7 @@ import {
   listStyle,
   onAppear,
 } from '@expo/ui/swift-ui/modifiers';
-import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
+import { GlassView } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Alert, Animated, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -49,6 +49,7 @@ import { alertOk, categorySearchNames, displayCategoryName, t, useLocalePreferen
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { buildCategoryHierarchy, matchingCategoryIds } from '@/lib/category-hierarchy';
 import { clockTime, dayKey, humanDay, signForType } from '@/lib/format';
+import { supportsLiquidGlass } from '@/lib/liquid-glass';
 import { memberDisplayName } from '@/lib/member-name';
 import { isNetworkAvailable } from '@/lib/query-network';
 import {
@@ -693,10 +694,6 @@ function InvalidFiltersEmptyState() {
       <Text style={{ color: palette.textSecondary }}>{t('search.invalidFilters')}</Text>
     </View>
   );
-}
-
-function supportsLiquidGlass() {
-  return Platform.OS === 'ios' && isGlassEffectAPIAvailable();
 }
 
 /** iOS 26+ 用原生 SwiftUI 圆形玻璃按钮；其他平台保留可感知的普通返回键。 */

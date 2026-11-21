@@ -12,9 +12,10 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { usePalette } from '@/constants/design';
+import { supportsLiquidGlass } from '@/lib/liquid-glass';
 
 /** 与搜索页一致：SwiftUI 按钮使用圆形交互玻璃，其他系统回退为主题色。 */
 export function HeaderGlassButton({
@@ -39,7 +40,7 @@ export function HeaderGlassButton({
   const palette = usePalette();
   return (
     <View style={[styles.wrapper, style]}>
-      {Platform.OS === 'ios' && Number(Platform.Version) >= 26 ? (
+      {supportsLiquidGlass() ? (
         // 顶栏已处理安全区。滚动和页面转场时，宿主始终使用 RN 分配的按钮槽位。
         <Host style={StyleSheet.absoluteFill} ignoreSafeArea="all">
           <Button
