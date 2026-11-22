@@ -10,8 +10,19 @@ import { onlineManager, useQueryClient } from '@tanstack/react-query';
  * / 分类环比 / 成员贡献 / 大额 Top N 仅算「支出 + source=normal」；收入结构仅算 source=normal 收入
  * （均排除储蓄类）。
  */
-import { DatePicker, Host, Picker, Text as UIText } from '@expo/ui/swift-ui';
-import { datePickerStyle, labelsHidden, pickerStyle, tag } from '@expo/ui/swift-ui/modifiers';
+import { Button as UIButton, DatePicker, Host, Picker, Popover, VStack, Text as UIText } from '@expo/ui/swift-ui';
+import {
+  background,
+  datePickerStyle,
+  environment,
+  frame,
+  labelsHidden,
+  padding,
+  pickerStyle,
+  shapes,
+  tag,
+  tint,
+} from '@expo/ui/swift-ui/modifiers';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image as ExpoImage } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
@@ -20,6 +31,7 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode }
 import {
   ActivityIndicator,
   AppState,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -363,6 +375,14 @@ export default function ReportScreen() {
   const customEnd = customEndOverride ?? defaultCustomEnd;
   const customStart = customStartOverride ?? defaultCustomStart;
   const [customOpen, setCustomOpen] = useState(false);
+  const [draftStart, setDraftStart] = useState(customStart);
+  const [draftEnd, setDraftEnd] = useState(customEnd);
+  const openCustomRange = () => {
+    const normalized = customRange(customStart, customEnd);
+    setDraftStart(normalized.start);
+    setDraftEnd(addDays(normalized.end, -1));
+    setCustomOpen(true);
+  };
 
   const range = useMemo(() => {
     if (dimension !== 'custom') return periodRange(dimension, anchor);
@@ -455,7 +475,7 @@ export default function ReportScreen() {
       setPendingDimension(null);
       setFailedDimension(null);
       setDimension(next);
-      setCustomOpen(true);
+      openCustomRange();
       return;
     }
     setFailedDimension(null);
@@ -1482,29 +1502,19 @@ export default function ReportScreen() {
                 </Pressable>
                 <Pressable
                   disabled={dimension !== 'custom' || switching || loading}
-                  onPress={() => setCustomOpen(true)}
+                  onPress={openCustomRange}
                   style={styles.periodLabelButton}
                 >
                   {dimension === 'custom' ? (
-                    <View style={styles.customPeriodLabel}>
-                      <ThemedText
-                        style={[styles.customPeriodText, { color: palette.textPrimary }]}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.78}
-                      >
-                        {compactToolbarDateLabel(range.start)}
-                      </ThemedText>
-                      <SymbolView name="calendar" tintColor={palette.textTertiary} size={11} />
-                      <ThemedText
-                        style={[styles.customPeriodText, { color: palette.textPrimary }]}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.78}
-                      >
-                        {compactToolbarDateLabel(customToolbarEnd)}
-                      </ThemedText>
-                    </View>
+                    <ThemedText
+                      style={[styles.customPeriodText, { color: palette.textPrimary }]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.85}
+                      accessibilityLabel={`${fullDateLabel(range.start)} – ${fullDateLabel(customToolbarEnd)}`}
+                    >
+                      {`${compactToolbarDateLabel(range.start)}–${range.start.getFullYear() === customToolbarEnd.getFullYear() ? `${customToolbarEnd.getMonth() + 1}/${customToolbarEnd.getDate()}` : compactToolbarDateLabel(customToolbarEnd)}`}
+                    </ThemedText>
                   ) : (
                     <ThemedText
                       style={[styles.periodLabel, { color: palette.textPrimary }]}
@@ -1682,11 +1692,21 @@ export default function ReportScreen() {
 
       <CustomRangeSheet
         visible={customOpen}
-        start={customStart}
-        end={customEnd}
-        today={todayInFamilyTimeZone}
-        onChangeStart={setCustomStart}
-        onChangeEnd={setCustomEnd}
+        start={draftStart}
+        end={draftEnd}
+        onChangeStart={(date) => {
+          setDraftStart(date);
+          if (date > draftEnd) setDraftEnd(date);
+        }}
+        onChangeEnd={(date) => {
+          setDraftEnd(date);
+          if (date < draftStart) setDraftStart(date);
+        }}
+        onApply={() => {
+          setCustomStart(draftStart);
+          setCustomEnd(draftEnd);
+          setCustomOpen(false);
+        }}
         onClose={() => setCustomOpen(false)}
       />
       <ReportFilterSheet
@@ -3758,79 +3778,134 @@ function CustomRangeSheet({
   visible,
   start,
   end,
-  today,
   onChangeStart,
   onChangeEnd,
+  onApply,
   onClose,
 }: {
   visible: boolean;
   start: Date;
   end: Date;
-  today: Date;
   onChangeStart: (date: Date) => void;
   onChangeEnd: (date: Date) => void;
+  onApply: () => void;
   onClose: () => void;
 }) {
   const palette = useSheetPalette();
+  const { locale } = useLocalePreference();
   const selectedDays = Math.max(1, Math.abs(calendarDayDifference(start, end)) + 1);
-  const resetLast30Days = () => {
-    const todayStart = startOfLocalDay(today);
-    onChangeEnd(todayStart);
-    onChangeStart(addDays(todayStart, -29));
-  };
+  const [openDate, setOpenDate] = useState<'start' | 'end' | null>(null);
 
   return (
-    <PageSheet visible={visible} onClose={onClose}>
-      <View style={[styles.root, { backgroundColor: palette.base }]}>
-        <SafeAreaView edges={['top', 'left', 'right']} style={styles.flex}>
-          <SheetHeader title={t('report.customPeriod')} />
-          <View style={styles.customRangeContent}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.customModalOverlay}>
+        <View accessibilityViewIsModal style={[styles.customModalCard, { backgroundColor: palette.elevated }]}>
+          <ScrollView contentContainerStyle={styles.customModalContent} bounces={false}>
+            <Text accessibilityRole="header" style={[styles.customModalTitle, { color: palette.textPrimary }]}>
+              {t('report.customPeriod')}
+            </Text>
             <View style={[styles.customDateCard, { backgroundColor: palette.card }]}>
               <View style={styles.customDateRow}>
-                <View style={styles.flex}>
-                  <Text style={[styles.customDateLabel, { color: palette.textSecondary }]}>{t('dates.startDate')}</Text>
-                  <Text style={[styles.customDateValue, { color: palette.textPrimary }]}>{fullDateLabel(start)}</Text>
-                </View>
+                <Text style={[styles.customModalDateLabel, { color: palette.textPrimary }]}>
+                  {t('dates.startDate')}
+                </Text>
                 <Host matchContents style={styles.customDatePicker}>
-                  <DatePicker
-                    selection={start}
-                    displayedComponents={['date']}
-                    onDateChange={(date) => onChangeStart(startOfLocalDay(date))}
-                    modifiers={[datePickerStyle('compact'), labelsHidden()]}
-                  />
+                  <Popover
+                    isPresented={openDate === 'start'}
+                    onIsPresentedChange={(open) => setOpenDate(open ? 'start' : null)}
+                  >
+                    <Popover.Trigger>
+                      <UIButton
+                        label={fullDateLabel(start)}
+                        onPress={() => setOpenDate('start')}
+                        modifiers={[
+                          padding({ horizontal: 10, vertical: 5 }),
+                          background(palette.cardPill, shapes.capsule()),
+                          frame({ minHeight: 44 }),
+                          tint(palette.textPrimary),
+                        ]}
+                      />
+                    </Popover.Trigger>
+                    <Popover.Content>
+                      <VStack modifiers={[padding({ all: 16 }), frame({ width: 300 })]}>
+                        <DatePicker
+                          selection={start}
+                          displayedComponents={['date']}
+                          onDateChange={(date) => onChangeStart(startOfLocalDay(date))}
+                          modifiers={[
+                            datePickerStyle('graphical'),
+                            labelsHidden(),
+                            environment('locale', INTL_LOCALE[locale]),
+                          ]}
+                        />
+                      </VStack>
+                    </Popover.Content>
+                  </Popover>
                 </Host>
               </View>
               <View style={[styles.customDateDivider, { backgroundColor: palette.separator }]} />
               <View style={styles.customDateRow}>
-                <View style={styles.flex}>
-                  <Text style={[styles.customDateLabel, { color: palette.textSecondary }]}>{t('dates.endDate')}</Text>
-                  <Text style={[styles.customDateValue, { color: palette.textPrimary }]}>{fullDateLabel(end)}</Text>
-                </View>
+                <Text style={[styles.customModalDateLabel, { color: palette.textPrimary }]}>{t('dates.endDate')}</Text>
                 <Host matchContents style={styles.customDatePicker}>
-                  <DatePicker
-                    selection={end}
-                    displayedComponents={['date']}
-                    onDateChange={(date) => onChangeEnd(startOfLocalDay(date))}
-                    modifiers={[datePickerStyle('compact'), labelsHidden()]}
-                  />
+                  <Popover
+                    isPresented={openDate === 'end'}
+                    onIsPresentedChange={(open) => setOpenDate(open ? 'end' : null)}
+                  >
+                    <Popover.Trigger>
+                      <UIButton
+                        label={fullDateLabel(end)}
+                        onPress={() => setOpenDate('end')}
+                        modifiers={[
+                          padding({ horizontal: 10, vertical: 5 }),
+                          background(palette.cardPill, shapes.capsule()),
+                          frame({ minHeight: 44 }),
+                          tint(palette.textPrimary),
+                        ]}
+                      />
+                    </Popover.Trigger>
+                    <Popover.Content>
+                      <VStack modifiers={[padding({ all: 16 }), frame({ width: 300 })]}>
+                        <DatePicker
+                          selection={end}
+                          displayedComponents={['date']}
+                          onDateChange={(date) => onChangeEnd(startOfLocalDay(date))}
+                          modifiers={[
+                            datePickerStyle('graphical'),
+                            labelsHidden(),
+                            environment('locale', INTL_LOCALE[locale]),
+                          ]}
+                        />
+                      </VStack>
+                    </Popover.Content>
+                  </Popover>
                 </Host>
               </View>
             </View>
             <Text style={[styles.customSelectedText, { color: palette.textSecondary }]}>
               {t('report.selectedDays', { count: selectedDays })}
             </Text>
-            <Pressable
-              style={[styles.customResetButton, { backgroundColor: palette.card, borderColor: palette.separator }]}
-              onPress={resetLast30Days}
-            >
-              <SymbolView name="arrow.counterclockwise" tintColor={palette.accent} size={16} />
-              <Text style={[styles.customResetText, { color: palette.accent }]}>{t('dates.last30')}</Text>
-            </Pressable>
-            <Text style={[styles.customHint, { color: palette.textSecondary }]}>{t('report.customCompareHint')}</Text>
-          </View>
-        </SafeAreaView>
+            <View style={styles.customModalActions}>
+              <Pressable
+                accessibilityRole="button"
+                style={[styles.customModalAction, { backgroundColor: palette.cardPill }]}
+                onPress={onClose}
+              >
+                <Text style={[styles.customModalButtonText, { color: palette.textPrimary }]}>{t('common.cancel')}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                style={[styles.customModalAction, { backgroundColor: palette.cardPill }]}
+                onPress={onApply}
+              >
+                <Text style={[styles.customModalButtonText, { color: palette.accent, fontWeight: '600' }]}>
+                  {t('common.done')}
+                </Text>
+              </Pressable>
+            </View>
+          </ScrollView>
+        </View>
       </View>
-    </PageSheet>
+    </Modal>
   );
 }
 
@@ -4559,14 +4634,6 @@ const styles = StyleSheet.create({
   },
   periodLabel: { fontSize: 16, fontWeight: '600', maxWidth: 92, textAlign: 'center' },
   periodLabelButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Space[1] },
-  customPeriodLabel: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 1,
-  },
   customPeriodText: {
     flex: 1,
     minWidth: 0,
@@ -4959,23 +5026,32 @@ const styles = StyleSheet.create({
     paddingBottom: Space[10],
     gap: Space[3],
   },
+  customModalOverlay: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Space[4],
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  customModalCard: { width: '100%', maxWidth: 380, maxHeight: '85%', borderRadius: 24, overflow: 'hidden' },
+  customModalContent: { padding: Space[4], gap: Space[3] },
+  customModalTitle: { fontSize: 18, fontWeight: '700', textAlign: 'center' },
+  customModalDateLabel: { flex: 1, fontSize: 16 },
+  customModalActions: { flexDirection: 'row', gap: Space[2] },
+  customModalAction: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: Radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   customDateCard: { borderRadius: Radius.lg, paddingHorizontal: Space[4] },
   customDateRow: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: Space[3] },
   customDateDivider: { height: StyleSheet.hairlineWidth },
   customDateLabel: { fontSize: 13 },
-  customDateValue: { fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  customDatePicker: { minWidth: 130, minHeight: 30, alignSelf: 'center' },
+  customDatePicker: { minHeight: 44, alignSelf: 'center' },
   customSelectedText: { fontSize: 13, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  customResetButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Space[2],
-    borderRadius: Radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingVertical: Space[3],
-  },
-  customResetText: { fontSize: 16, fontWeight: '600' },
+  customModalButtonText: { fontSize: 17 },
   customHint: { fontSize: 13, textAlign: 'center' },
   sheetBar: {
     flexDirection: 'row',
