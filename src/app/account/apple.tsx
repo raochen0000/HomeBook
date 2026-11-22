@@ -9,8 +9,6 @@ import { Stack } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
 import { toast } from '@/components/toast';
 import { Radius, Space, usePalette } from '@/constants/design';
 import { requireSensitiveReauthentication } from '@/features/auth/sensitive-reauth';
@@ -48,7 +46,6 @@ function appleErrorText(err: unknown): string {
 export default function AppleScreen() {
   const palette = usePalette();
   useLocalePreference();
-  const insets = useSafeAreaInsets();
   const { session } = useSession();
   const userId = session?.user.id;
   const [identityState, setIdentityState] = useState(() => ({
@@ -136,7 +133,8 @@ export default function AppleScreen() {
       <Stack.Screen options={{ headerShown: true, title: t('account.apple') }} />
       <ScrollView
         style={styles.flex}
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Space[6] }]}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={[styles.content, { paddingBottom: Space[6] }]}
       >
         {/* 品牌头 + 状态 */}
         <View style={styles.brand}>

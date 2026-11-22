@@ -87,13 +87,8 @@ function AppShell() {
            * 根导航栈：已登录页用 Stack.Protected 守住。注销后账号与安全等原生页会从栈里摘掉，
            * 落到 login（覆盖层无法盖住 Native Stack，这是停留在账号页的根因）。
            * 目前仍有全局 t() 调用的原生页面；key=locale 让整棵已挂载原生树同步更新。
-           * headerTransparent: false：SDK 58 在 iOS 26+ 默认透明 header 并让内容延伸到其下，
-           * 而多数页面在滚动区上方有固定内容或非滚动的加载/空状态，需要内容从 header 下方开始。
            */}
-          <Stack
-            key={locale}
-            screenOptions={{ headerShown: false, headerBackButtonDisplayMode: 'minimal', headerTransparent: false }}
-          >
+          <Stack key={locale} screenOptions={{ headerShown: false, headerBackButtonDisplayMode: 'minimal' }}>
             <Stack.Protected guard={signedIn}>
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="search" />

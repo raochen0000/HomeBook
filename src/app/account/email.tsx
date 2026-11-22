@@ -18,8 +18,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
 import { toast } from '@/components/toast';
 import { Radius, Space, usePalette } from '@/constants/design';
 import { singleLineTextInputStyle } from '@/constants/text-input';
@@ -74,7 +72,6 @@ function emailChangeErrorText(err: unknown): string {
 export default function EmailScreen() {
   const palette = usePalette();
   useLocalePreference();
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { session, loading } = useSession();
 
@@ -195,7 +192,8 @@ export default function EmailScreen() {
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView
             style={styles.flex}
-            contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Space[6] }]}
+            contentInsetAdjustmentBehavior="automatic"
+            contentContainerStyle={[styles.content, { paddingBottom: Space[6] }]}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
           >

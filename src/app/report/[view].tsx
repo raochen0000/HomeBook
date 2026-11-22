@@ -5,6 +5,7 @@ import { usePalette } from '@/constants/design';
 
 import { ReportAnalysisScreen, type ReportAnalysisView } from '@/features/report/analysis-pages';
 import { i18n, t, useLocalePreference } from '@/i18n';
+import { pageColoredHeaderOptions } from '@/lib/native-header';
 import { reportBalanceTitleKey } from '@/lib/report-presentation';
 
 function validView(value: string | undefined): value is ReportAnalysisView {
@@ -56,11 +57,13 @@ export default function ReportAnalysisRoute() {
   const periodLabel =
     year != null ? new Intl.DateTimeFormat(i18n.language, { year: 'numeric' }).format(new Date(year, 0, 1)) : period;
   const subtitle = [periodLabel, scopeLabel].filter(Boolean).join(' · ');
+  const chartPage = resolvedView === 'comparison' || resolvedView === 'trend';
   return (
     <>
       <Stack.Screen
         options={{
           headerShown: true,
+          ...pageColoredHeaderOptions(chartPage ? palette.card : palette.base),
           title,
           headerTitleAlign: 'center',
           headerTitle: () => (

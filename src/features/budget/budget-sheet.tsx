@@ -6,7 +6,7 @@ import { useCurrencyDraft } from '@/features/family/use-currency-draft';
  * 单 Modal 内在「查看 / 编辑」间切换。
  */
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -84,17 +84,16 @@ export function BudgetScreen() {
   const failed =
     familyQ.isError || profileQ.isError || budgetQ.isError || (!!budget && progressQ.isError) || !isNetworkAvailable();
 
+  const notice = (
+    <CacheInlineNotice
+      failed={hasSettledRefreshFailure([budgetQ, progressQ, familyQ, profileQ])}
+      updatedAt={budgetQ.dataUpdatedAt}
+    />
+  );
+
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]}>
       <SafeAreaView edges={['left', 'right']} style={styles.flex}>
-        {/* 悬浮磨砂标题区（自动保存/预览型：纯标题，DESIGN §9.9）；onClose 由下滑手势承担 */}
-        {!missing ? (
-          <CacheInlineNotice
-            failed={hasSettledRefreshFailure([budgetQ, progressQ, familyQ, profileQ])}
-            updatedAt={budgetQ.dataUpdatedAt}
-          />
-        ) : null}
-
         {missing ? (
           <View style={styles.center}>
             {failed ? (
@@ -117,6 +116,7 @@ export function BudgetScreen() {
           </View>
         ) : !budget ? (
           <View style={styles.center}>
+            {notice}
             <SymbolView name="chart.pie" tintColor={palette.textTertiary} size={48} />
             <Text style={{ color: palette.textSecondary }}>{t('budget.empty')}</Text>
             {isOwner ? (
@@ -129,6 +129,7 @@ export function BudgetScreen() {
           </View>
         ) : (
           <BudgetView
+            notice={notice}
             palette={palette}
             total={budget.total_amount}
             usedTotal={used.usedAmount}
@@ -147,6 +148,7 @@ export function BudgetScreen() {
 }
 
 function BudgetView({
+  notice,
   palette,
   total,
   usedTotal,
@@ -155,6 +157,7 @@ function BudgetView({
   isOwner,
   onEdit,
 }: {
+  notice: ReactNode;
   palette: ReturnType<typeof usePalette>;
   total: number;
   usedTotal: number;
@@ -176,7 +179,8 @@ function BudgetView({
   const daysLeft = daysToMonthEnd();
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      {notice}
       {/* 总预算卡 */}
       <View style={[styles.totalCard, { backgroundColor: palette.card }]}>
         <Text style={{ color: palette.textSecondary }}>{t('budget.usedOfTotal')}</Text>

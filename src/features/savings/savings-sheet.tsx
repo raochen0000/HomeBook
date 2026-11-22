@@ -7,7 +7,7 @@ import { useCurrencyDraft } from '@/features/family/use-currency-draft';
  * - 存入生成「储蓄·目标存入」支出流水、取出生成「储蓄·目标取出」收入流水（资金可对账）。
  */
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -82,12 +82,6 @@ export function SavingsScreen({ initialGoalId }: { initialGoalId?: string | null
 
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]}>
-      {goalsQ.data ? (
-        <CacheInlineNotice
-          failed={hasSettledRefreshFailure([goalsQ, familyQ, profileQ])}
-          updatedAt={goalsQ.dataUpdatedAt}
-        />
-      ) : null}
       {failed ? (
         <Pressable
           accessibilityRole="button"
@@ -104,6 +98,14 @@ export function SavingsScreen({ initialGoalId }: { initialGoalId?: string | null
         </Pressable>
       ) : (
         <GoalList
+          notice={
+            goalsQ.data ? (
+              <CacheInlineNotice
+                failed={hasSettledRefreshFailure([goalsQ, familyQ, profileQ])}
+                updatedAt={goalsQ.dataUpdatedAt}
+              />
+            ) : null
+          }
           palette={palette}
           goals={goals}
           loading={goalsQ.isLoading || (!goalsQ.data && goalsQ.isPending)}
@@ -133,11 +135,13 @@ export function SavingsScreen({ initialGoalId }: { initialGoalId?: string | null
 
 // ── 目标列表 ─────────────────────────────────────────────────────────────────
 function GoalList({
+  notice,
   palette,
   goals,
   loading,
   setView,
 }: {
+  notice: ReactNode;
   palette: ReturnType<typeof usePalette>;
   goals: SavingsGoal[];
   loading: boolean;
@@ -163,6 +167,7 @@ function GoalList({
         </View>
       ) : goals.length === 0 ? (
         <View style={styles.center}>
+          {notice}
           <SymbolView name="target" tintColor={palette.textTertiary} size={48} />
           <Text style={{ color: palette.textSecondary }}>{t('savings.empty')}</Text>
           <Text style={{ color: palette.textTertiary, fontSize: 13 }}>{t('savings.emptyHint')}</Text>
@@ -171,7 +176,8 @@ function GoalList({
           </Pressable>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+          {notice}
           {goals.map((g) => {
             const pct = progressPct(g.saved_amount, g.target_amount);
             const dl = daysLeft(g.deadline);

@@ -62,7 +62,7 @@ function Body({ onClose, onRequestInvite }: { onClose: () => void; onRequestInvi
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]}>
       <SafeAreaView edges={['left', 'right']} style={styles.flex}>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
           {/* 计数 + 邀请 */}
           <View style={styles.countRow}>
             <Text style={[styles.count, { color: palette.textSecondary }]}>

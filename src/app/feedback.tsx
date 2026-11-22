@@ -23,8 +23,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
 import {
   ImageTooLargeError,
   PermissionDeniedError,
@@ -69,7 +67,6 @@ function submitErrorText(err: unknown): string {
 export default function FeedbackScreen() {
   const palette = usePalette();
   useLocalePreference();
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   const submit = useSubmitFeedback();
 
@@ -151,7 +148,8 @@ export default function FeedbackScreen() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           style={styles.flex}
-          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Space[6] }]}
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerStyle={[styles.content, { paddingBottom: Space[6] }]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
         >

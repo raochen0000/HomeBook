@@ -11,7 +11,7 @@ import { useFamilyCurrency } from '@/features/family/currency-context';
  */
 import { SymbolView } from 'expo-symbols';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -51,6 +51,7 @@ import { StatementProgress, SummaryLoadErrorState } from '@/features/report/mont
 import { SummaryStat } from '@/features/report/summary-stat';
 import { displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { currentPeriodInTimeZone } from '@/lib/format';
+import { pageColoredHeaderOptions } from '@/lib/native-header';
 import { isNetworkAvailable, requestNetworkRecovery } from '@/lib/query-network';
 
 /** 「YYYY 年 M 月」基础标题；进行中实例在外层追加「· 截至今日」。 */
@@ -236,6 +237,7 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
 
   return (
     <View style={[styles.root, { backgroundColor: colors.paper }]}>
+      <Stack.Screen options={pageColoredHeaderOptions(colors.paper)} />
       <SafeAreaView edges={['left', 'right']} style={styles.flex}>
         {/* 翻月条：‹ 标题 ›（横滑亦可）。返回与页面标题由系统导航栏承担。 */}
         <View style={[styles.periodBar, { backgroundColor: colors.tint }]}>
