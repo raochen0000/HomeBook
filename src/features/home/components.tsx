@@ -264,7 +264,7 @@ export function DayGroup({
   );
   return (
     // 每行显式设置四边 inset：左右与 Hero / 横幅对齐，上下保留舒展的行距。
-    <Section header={header} modifiers={[listRowInsets({ top: 0, bottom: 0, leading: 0, trailing: 0 })]}>
+    <Section header={header}>
       {rows.map((row) => (
         <SwipeActions
           key={row.id}
@@ -472,10 +472,7 @@ export function PulseCardSkeleton({
     <VStack
       alignment="leading"
       spacing={Space[2]}
-      modifiers={[
-        listRowInsets({ top: 0, bottom: 0, leading: 0, trailing: 0 }),
-        padding({ horizontal: contentInsets.horizontal, vertical: contentInsets.vertical }),
-      ]}
+      modifiers={[padding({ horizontal: contentInsets.horizontal, vertical: contentInsets.vertical })]}
     >
       <Text modifiers={[font({ size: 15 }), foregroundColor(palette.textSecondary)]}>{t('home.overview')}</Text>
       <Text modifiers={[font({ size: 22, weight: 'bold' }), foregroundColor(palette.textTertiary)]}>{status}</Text>
@@ -547,10 +544,7 @@ export function PulseCard({
     </HStack>
   );
 
-  const cardModifiers = [
-    listRowInsets({ top: 0, bottom: 0, leading: 0, trailing: 0 }),
-    padding({ horizontal: contentInsets.horizontal, vertical: contentInsets.vertical }),
-  ];
+  const cardModifiers = [padding({ horizontal: contentInsets.horizontal, vertical: contentInsets.vertical })];
 
   // ── 未设预算：现金流摘要降级态 ──
   if (!hasBudget) {
@@ -710,10 +704,7 @@ export function InsightBanner({
     <HStack
       spacing={Space[3]}
       alignment="center"
-      modifiers={[
-        listRowInsets({ top: 0, bottom: 0, leading: 0, trailing: 0 }),
-        padding({ horizontal: contentInsets.horizontal, vertical: contentInsets.vertical }),
-      ]}
+      modifiers={[padding({ horizontal: contentInsets.horizontal, vertical: contentInsets.vertical })]}
     >
       <HStack spacing={Space[3]} alignment="center" modifiers={contentMods}>
         <Image systemName="calendar" size={28} color={palette.textSecondary} />
