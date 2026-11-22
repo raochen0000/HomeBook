@@ -19,7 +19,7 @@ App 已装在模拟器上时，改 `.tsx` 走 Fast Refresh 自动刷新，**无�
 
 ```bash
 npm run ios:sim        # 编译（模拟器临时签名）+ 安装 + 启动到「已启动的模拟器」
-npm run ios:sim:clean  # 救援版：重装 Pod（源码模式）+ 清构建缓存 + 重编。pod/codegen 乱了时用
+npm run ios:sim:clean  # 救援版：重装 Pod + 清构建缓存 + 重编。pod/codegen 乱了时用
 ```
 
 ### ⚠️ 重要约束
@@ -27,8 +27,8 @@ npm run ios:sim:clean  # 救援版：重装 Pod（源码模式）+ 清构建缓�
 - **模拟器需使用本机临时签名**：`ios:sim` 用 ad hoc 签名（`CODE_SIGN_IDENTITY=-`，不需要 Apple 开发证书）。完全关闭签名会使模拟器 Keychain 缺少授权，导致加密缓存无法保存；真机和发布构建仍使用正常签名流程。
 
 - **不要用 `npm run ios`（`expo run:ios`）**：在当前 Xcode 26 / iOS 26 模拟器上，`@expo/cli` 会把模拟器误判成真机、索要签名证书而失败。统一用 `npm run ios:sim`。
-- **`ExpoModulesCore` 必须从源码编译**：`ios/Podfile.properties.json` 里的 `"EXPO_USE_PRECOMPILED_MODULES": "false"` 不能丢，否则启动会 dyld 崩溃（`Symbol not found: ExpoModulesCore.Record.from`）。`npx expo prebuild --clean` 会冲掉这行——若跑了它，需补回该行并执行 `npm run ios:sim:clean`。
-- **改了 `app.json` 的 `plugins` / 任何原生配置后，必须先 `npx expo prebuild -p ios` 再 `npm run ios:sim`**：config 插件（权限文案、原生模块配置等）只在 prebuild 阶段写进 `ios/`；`npm run ios:sim` 是纯 `xcodebuild`，**不会跑插件**，直接重编会出现「代码看着对、原生没生效」。典型坑：加了 `expo-image-picker` 但只跑 `ios:sim`，`Info.plist` 缺 `NSPhotoLibraryUsageDescription`，一选图就被系统按隐私违规 `SIGABRT` 闪退（TCC 崩溃）。⚠️ prebuild **不要带 `--clean`**（见上一条，会冲掉 precompiled 配置）。
+- **Expo 模块使用 SDK 默认的预编译 XCFramework**：SDK 56 时需强制源码编译以规避启动 dyld 崩溃（`Symbol not found: ExpoModulesCore.Record.from`）；SDK 58 起 Debug / Release 均已验证无此问题，相关插件已移除。若该崩溃复现，在 `ios/Podfile.properties.json` 设 `"EXPO_USE_PRECOMPILED_MODULES": "false"` 后执行 `npm run ios:sim:clean` 临时规避，长期方案用 `expo-build-properties` 的 `ios.usePrecompiledModules: false`。
+- **改了 `app.json` 的 `plugins` / 任何原生配置后，必须先 `npx expo prebuild -p ios` 再 `npm run ios:sim`**：config 插件（权限文案、原生模块配置等）只在 prebuild 阶段写进 `ios/`；`npm run ios:sim` 是纯 `xcodebuild`，**不会跑插件**，直接重编会出现「代码看着对、原生没生效」。典型坑：加了 `expo-image-picker` 但只跑 `ios:sim`，`Info.plist` 缺 `NSPhotoLibraryUsageDescription`，一选图就被系统按隐私违规 `SIGABRT` 闪退（TCC 崩溃）。SDK 58 起 prebuild 默认清空并重新生成 `ios/`（含 `ios/build` 编译缓存），之后第一次 `ios:sim` 是全量编译，耗时较长。
 - 后端迁移（`supabase/migrations/`）数据库端口被墙，**用 Supabase Studio SQL Editor 按编号顺序粘贴执行**，不要用 CLI 直推。
 
 App 源码在 **`src/app`**（[expo-router](https://docs.expo.dev/router/introduction) 文件式路由）+ **`src/features`** / **`src/api`** / **`src/lib`**。

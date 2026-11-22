@@ -99,7 +99,6 @@
           }
         }
       ],
-      "./plugins/with-expo-precompiled-modules",
       "./plugins/with-ios-app-icon",
       "expo-font",
       "expo-image",
