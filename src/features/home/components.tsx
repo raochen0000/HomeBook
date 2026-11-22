@@ -389,7 +389,7 @@ function ProgressCaption({
   const caption = hidden ? masked : visible;
   const textMods = [font({ size: 12 }), foregroundColor(palette.textSecondary), lineLimit(1), truncationMode('tail')];
   return (
-    <HStack modifiers={[frame({ height: lineHeight, maxWidth: 9999 })]}>
+    <HStack modifiers={[frame({ height: lineHeight }), frame({ maxWidth: 9999 })]}>
       <ZStack alignment="topLeading">
         <Text modifiers={[...textMods, opacity(0)]}>{caption}</Text>
         <Text modifiers={textMods}>{caption}</Text>
@@ -640,7 +640,7 @@ export function PulseCard({
       </VStack>
       {/* 分隔线 + 现金流结余行（对账口径，无环比） */}
       <HStack modifiers={[padding({ top: Space[2] })]}>
-        <HStack modifiers={[frame({ height: 0.5, maxWidth: 9999 }), background(palette.separator)]}>
+        <HStack modifiers={[frame({ height: 0.5 }), frame({ maxWidth: 9999 }), background(palette.separator)]}>
           <Spacer />
         </HStack>
       </HStack>

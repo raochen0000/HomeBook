@@ -1,4 +1,4 @@
-import { NativeTabs } from 'expo-router/unstable-native-tabs';
+import { NativeTabs } from 'expo-router/native-tabs';
 import { DynamicColorIOS, Platform, useColorScheme } from 'react-native';
 
 import { t, useLocalePreference } from '@/i18n';
@@ -7,7 +7,7 @@ import { Colors } from '@/constants/theme';
 export default function AppTabs() {
   const scheme = useColorScheme();
   const { locale } = useLocalePreference();
-  const colors = Colors[scheme === 'unspecified' ? 'light' : scheme];
+  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
   // NativeTabs 的 UITabBarAppearance 不一定会在 JS 外观切换时重建。
   // 用原生动态色让 UIKit 在深浅色 trait 改变时自行重新解析，避免当前项保留浅色的近黑而隐没。
   const tabColors =

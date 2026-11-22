@@ -4,7 +4,7 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import { AppState, type AppStateStatus } from 'react-native';
+import { AppState } from 'react-native';
 
 import { useMyFamily, useMyProfile } from '@/api';
 import { useSession } from '@/lib/auth';
@@ -91,10 +91,10 @@ function useFamilyLiveSync() {
       }
     });
 
-    let appState: AppStateStatus = AppState.currentState;
+    let wasActive = AppState.currentState === 'active';
     const appSub = AppState.addEventListener('change', (next) => {
-      const becameActive = appState !== 'active' && next === 'active';
-      appState = next;
+      const becameActive = !wasActive && next === 'active';
+      wasActive = next === 'active';
       if (becameActive) refreshNow();
     });
 

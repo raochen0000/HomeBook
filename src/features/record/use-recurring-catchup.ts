@@ -8,7 +8,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import { AppState, InteractionManager } from 'react-native';
+import { AppState } from 'react-native';
 
 import { generateDueRecurring, queryKeys } from '@/api';
 import { useFamilyCurrency } from '@/features/family/currency-context';
@@ -36,7 +36,7 @@ export function useRecurringCatchup() {
     let active = true;
     let initialPaintPending = true;
     let yieldTimer: ReturnType<typeof setTimeout> | null = null;
-    let interactionHandle: { cancel: () => void } | null = null;
+    let idleHandle: number | null = null;
 
     const run = async () => {
       if (running.current) return;
@@ -61,7 +61,7 @@ export function useRecurringCatchup() {
     };
 
     // 等首屏交互完成后再短延迟补记，让概览与首个流水页先占网。
-    interactionHandle = InteractionManager.runAfterInteractions(() => {
+    idleHandle = requestIdleCallback(() => {
       yieldTimer = setTimeout(() => {
         initialPaintPending = false;
         run();
@@ -72,7 +72,7 @@ export function useRecurringCatchup() {
     });
     return () => {
       active = false;
-      interactionHandle?.cancel();
+      cancelIdleCallback(idleHandle);
       if (yieldTimer) clearTimeout(yieldTimer);
       sub.remove();
     };

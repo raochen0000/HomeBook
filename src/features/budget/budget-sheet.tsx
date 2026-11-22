@@ -20,6 +20,8 @@ import {
   Text,
   TextInput,
   View,
+  type ScrollViewInstance,
+  type TextInputInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -281,9 +283,9 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
   const layoutQ = useCategoryLayout();
   const hiddenQ = useHiddenCategoryIds();
   const saveM = useSaveBudget();
-  const scrollRef = useRef<ScrollView>(null);
-  const totalInputRef = useRef<TextInput>(null);
-  const categoryInputRefs = useRef<Record<string, TextInput | null>>({});
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const totalInputRef = useRef<TextInputInstance>(null);
+  const categoryInputRefs = useRef<Record<string, TextInputInstance | null>>({});
 
   // 选择器剔除本家庭隐藏的系统分类；但保留「已设过预算」的分类，避免编辑时丢失既有分配。
   const expenseCats = useMemo<Category[]>(() => {
@@ -326,9 +328,9 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
    * 分类数量与行高都会随隐藏分类、长名称和动态字号变化，不能用索引估算滚动位置。
    * 使用 ScrollView 的原生定位能力，把实际获得焦点的金额框滚到键盘上方。
    */
-  const revealFocusedAmount = (input: TextInput | null) => {
+  const revealFocusedAmount = (input: TextInputInstance | null) => {
     const nodeHandle = findNodeHandle(input);
-    if (nodeHandle === null) return;
+    if (nodeHandle == null) return;
     requestAnimationFrame(() => {
       scrollRef.current?.getScrollResponder().scrollResponderScrollNativeHandleToKeyboard(nodeHandle, Space[3], true);
     });

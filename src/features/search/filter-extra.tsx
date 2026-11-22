@@ -24,7 +24,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View, type ViewInstance } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { Radius, Space, Typography, useSheetPalette } from '@/constants/design';
@@ -289,7 +289,7 @@ function AmountSlider({
   onSlidingEnd: (cancelled: boolean) => void;
 }) {
   const palette = useSheetPalette();
-  const track = useRef<View>(null);
+  const track = useRef<ViewInstance>(null);
   const left = useRef(0);
   const dragging = useRef(false);
   const [width, setWidth] = useState(1);

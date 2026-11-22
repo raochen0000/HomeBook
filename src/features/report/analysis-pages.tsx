@@ -1099,7 +1099,7 @@ function TopExpensesAnalysis() {
                 </Pressable>
               ) : null}
             </View>
-          ) : null
+          ) : undefined
         }
       />
       <TransactionDetailSheet
