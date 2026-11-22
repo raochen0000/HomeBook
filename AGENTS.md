@@ -4,7 +4,7 @@
 
 ## Expo HAS CHANGED
 
-在编写任何代码前，必须阅读对应的 Expo SDK 56 版本化文档：<https://docs.expo.dev/versions/v56.0.0/>。不得使用 `latest` 或凭记忆套用其他 SDK 的 API。
+在编写任何代码前，必须阅读对应的 Expo SDK 58 版本化文档：<https://docs.expo.dev/versions/v58.0.0/>。不得使用 `latest` 或凭记忆套用其他 SDK 的 API。
 
 ## Agent Role
 

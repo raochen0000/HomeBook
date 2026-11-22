@@ -58,7 +58,7 @@
 | **react-native-svg 自绘（选用）**  | SVG         | 已装（qrcode 依赖）、零新原生模块、逐像素可控，双轴 / 堆叠 / 瀑布 / 热力 / 斜纹预计柱全能画          |
 | Victory Native (XL, v40+)          | Skia（GPU） | 需引入 Skia 原生模块 → 又一次 Dev Build 重编（本项目刻意规避）；瀑布 / 热力仍要自拼，收益不抵成本    |
 | react-native-gifted-charts         | SVG         | 覆盖标准柱 / 线 / 饼，但瀑布 / 热力 / 双轴 / 斜纹 / 自定义标注仍得落回 svg，多养一个依赖只换部分覆盖 |
-| `@expo/ui` `Chart`（Swift Charts） | 原生        | SDK 56 已内置，但仅单序列、无分组 / 堆叠 / 双轴 / 瀑布 / 热力 / 扇区回调，表达不了报表设计           |
+| `@expo/ui` `Chart`（Swift Charts） | 原生        | SDK 56 起已内置，但仅单序列、无分组 / 堆叠 / 双轴 / 瀑布 / 热力 / 扇区回调，表达不了报表设计           |
 
 **落地现状**：环形图（`donut.tsx`：`Circle`+`strokeDasharray`、点按扇区取值）、收支双柱 + 结余折线、结余瀑布、斜纹「进行中」预计柱（`Defs`+`Pattern`）、记账热力图、储蓄率面积趋势均已用 `react-native-svg` 落地（见 `src/features/report/`、`src/app/(tabs)/report.tsx`）。手势 / 动效复用已装的 `react-native-reanimated` + `react-native-gesture-handler`，不新增依赖。原「待解分歧」（TECH §3 Victory/Skia ↔ DESIGN 自绘）**至此对齐关闭**。
 

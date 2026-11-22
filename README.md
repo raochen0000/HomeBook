@@ -1,6 +1,6 @@
 # HomeBook
 
-家庭协作记账 iOS App（Expo SDK 56 + React Native + TypeScript，后端 Supabase）。
+家庭协作记账 iOS App（Expo SDK 58 + React Native + TypeScript，后端 Supabase）。
 产品 / 技术文档见 [`docs/`](docs/)（PRD / MVP / IA / DESIGN / DATAMODEL / TECH）。
 
 ## 本地开发与构建

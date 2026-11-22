@@ -706,7 +706,7 @@ font PingFang SC + SF Pro；金额=Tabular 等宽，两位小数恒定
 
 ### A.1 实现策略：Native-First
 
-- **平台基线**：iOS App（iOS 26+），**React Native（Expo SDK 56）+ TypeScript**，UI 主体由 `@expo/ui/swift-ui` 渲染**真实原生 SwiftUI 视图**，视觉对齐 iOS 26 HIG。
+- **平台基线**：iOS App（iOS 26+），**React Native（Expo SDK 58）+ TypeScript**，UI 主体由 `@expo/ui/swift-ui` 渲染**真实原生 SwiftUI 视图**，视觉对齐 iOS 26 HIG。
 - **优先级（高→低）**：
   1. 能用 `@expo/ui/swift-ui` 原生件的一律用原生件（Button / List / Form / Section / TabView / BottomSheet / Picker / DatePicker / Toggle / Slider / ProgressView / Gauge / Text / Image 等）。
   2. 需调样式的经 `modifiers`（`@expo/ui/swift-ui/modifiers`）调整，不绕过框架。
