@@ -103,11 +103,11 @@ function AvatarStack({
   const overlap = Math.round(size * 0.42);
   return (
     <HStack spacing={0} alignment="center">
-      <HStack modifiers={[zIndex(1)]}>
+      <HStack spacing={0} modifiers={[zIndex(1)]}>
         <MemberAvatar info={recorder} size={size} />
       </HStack>
       {editor ? (
-        <HStack modifiers={[padding({ leading: -overlap })]}>
+        <HStack spacing={0} modifiers={[padding({ leading: -overlap })]}>
           <MemberAvatar info={editor} size={size} />
         </HStack>
       ) : null}
@@ -163,7 +163,7 @@ function TransactionRow({
         <CategoryAvatar symbol={row.symbol} color={row.iconColor} />
         <VStack alignment="leading" spacing={Space[1]} modifiers={[frame({ maxWidth: 9999 })]}>
           {/* 第一行：分类名 + 金额（正常字重） */}
-          <HStack alignment="firstTextBaseline">
+          <HStack spacing={0} alignment="firstTextBaseline">
             {row.categoryParent ? (
               <Text
                 modifiers={[font({ size: 17 }), foregroundColor(palette.textSecondary)]}
@@ -254,7 +254,7 @@ export function DayGroup({
   // 定宽 = 屏宽 − 页边距：header 在系统默认缩进的可用区内居中，溢出对称，
   // 从而左右边缘与上方 Hero 卡 / 分组白卡对齐（系统 header 缩进不可直接清零）。
   const header = (
-    <HStack modifiers={[frame({ width: contentWidth(headerHorizontalInset) })]}>
+    <HStack spacing={0} modifiers={[frame({ width: contentWidth(headerHorizontalInset) })]}>
       <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textSecondary)]}>{label}</Text>
       <Spacer />
       <Text modifiers={[font({ size: 13, weight: 'bold' }), foregroundColor(netColor(totalCents, palette))]}>
@@ -339,9 +339,9 @@ function MaskOrAmount({
   const { symbol } = useFamilyCurrency();
   const boxHeight = amountLineHeight(integerSize);
   return (
-    <HStack modifiers={[frame({ height: boxHeight })]}>
+    <HStack spacing={0} modifiers={[frame({ height: boxHeight })]}>
       <ZStack alignment="topLeading">
-        <HStack modifiers={[opacity(hidden ? 0 : 1)]}>
+        <HStack spacing={0} modifiers={[opacity(hidden ? 0 : 1)]}>
           <AmountText
             cents={cents}
             sign={sign}
@@ -389,7 +389,7 @@ function ProgressCaption({
   const caption = hidden ? masked : visible;
   const textMods = [font({ size: 12 }), foregroundColor(palette.textSecondary), lineLimit(1), truncationMode('tail')];
   return (
-    <HStack modifiers={[frame({ height: lineHeight }), frame({ maxWidth: 9999 })]}>
+    <HStack spacing={0} modifiers={[frame({ height: lineHeight }), frame({ maxWidth: 9999 })]}>
       <ZStack alignment="topLeading">
         <Text modifiers={[...textMods, opacity(0)]}>{caption}</Text>
         <Text modifiers={textMods}>{caption}</Text>
@@ -442,7 +442,10 @@ function ProgressBar({
         cornerRadius(Radius.full),
       ]}
     >
-      <HStack modifiers={[frame({ width: fillW, height: 8 }), background(color), cornerRadius(Radius.full)]}>
+      <HStack
+        spacing={0}
+        modifiers={[frame({ width: fillW, height: 8 }), background(color), cornerRadius(Radius.full)]}
+      >
         <Spacer />
       </HStack>
     </ZStack>
@@ -639,12 +642,16 @@ export function PulseCard({
         <ProgressCaption hidden={hidden} usedCents={usedCents} totalCents={totalCents} daysLeft={daysLeft} />
       </VStack>
       {/* 分隔线 + 现金流结余行（对账口径，无环比） */}
-      <HStack modifiers={[padding({ top: Space[2] })]}>
-        <HStack modifiers={[frame({ height: 0.5 }), frame({ maxWidth: 9999 }), background(palette.separator)]}>
+      <HStack spacing={0} modifiers={[padding({ top: Space[2] })]}>
+        <HStack
+          spacing={0}
+          modifiers={[frame({ height: 0.5 }), frame({ maxWidth: 9999 }), background(palette.separator)]}
+        >
           <Spacer />
         </HStack>
       </HStack>
       <HStack
+        spacing={0}
         alignment="center"
         modifiers={[
           padding({ top: Space[1] }),
@@ -671,7 +678,7 @@ export function PulseCard({
 export function EndOfListHint({ text }: { text?: string }) {
   const palette = usePalette();
   return (
-    <HStack modifiers={[padding({ vertical: Space[2] })]}>
+    <HStack spacing={0} modifiers={[padding({ vertical: Space[2] })]}>
       <Spacer />
       <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textTertiary)]}>{text ?? t('common.noMore')}</Text>
       <Spacer />

@@ -206,7 +206,11 @@ export default function MineScreen() {
         {/* 退出登录 */}
         {session ? (
           <Section>
-            <HStack alignment="center" modifiers={[contentShape(shapes.rectangle()), onTapGesture(onSignOut)]}>
+            <HStack
+              spacing={0}
+              alignment="center"
+              modifiers={[contentShape(shapes.rectangle()), onTapGesture(onSignOut)]}
+            >
               <Spacer />
               <Text modifiers={[font({ size: 17, weight: 'semibold' }), foregroundColor(palette.danger)]}>
                 {t(signingOut ? 'settings.signingOut' : 'settings.signOut')}

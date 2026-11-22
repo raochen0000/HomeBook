@@ -621,6 +621,7 @@ const SearchResults = memo(function SearchResults({
         ))}
         <Section modifiers={[listRowBackground(palette.base), listRowSeparator('hidden')]}>
           <VStack
+            spacing={0}
             modifiers={[
               listRowInsets({ top: Space[2], bottom: 0, leading: Space[4], trailing: Space[4] }),
               frame({ maxWidth: 9999 }),

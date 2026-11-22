@@ -618,7 +618,7 @@ function RecordForm({
         <Host style={[styles.toolbarHost, { height: toolbarHeight }]}>
           <UIScrollView axes="horizontal" showsIndicators>
             <HStack spacing={Space[1]} alignment="center">
-              <HStack>
+              <HStack spacing={0}>
                 <Popover isPresented={dateOpen} onIsPresentedChange={setDateOpen} arrowEdge="bottom">
                   <Popover.Trigger>
                     <UIButton
@@ -655,7 +655,7 @@ function RecordForm({
                   </Popover.Content>
                 </Popover>
               </HStack>
-              <HStack>
+              <HStack spacing={0}>
                 <Popover isPresented={timeOpen} onIsPresentedChange={setTimeOpen}>
                   <Popover.Trigger>
                     <UIButton

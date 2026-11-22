@@ -535,6 +535,7 @@ export default function HomeScreen() {
               <Section
                 header={
                   <VStack
+                    spacing={0}
                     modifiers={[
                       // 顶部留白让脉搏卡落在悬浮头之下；放在 header，避免白卡背景向上延伸。
                       frame({ height: Math.max(0, headerHeight - insets.top - Space[5]) }),
@@ -558,7 +559,7 @@ export default function HomeScreen() {
                     pageHorizontalInset={HOME_CONTENT_INSETS.dayHeaderHorizontal}
                   />
                 ) : (
-                  <VStack>
+                  <VStack spacing={0}>
                     <PulseCardSkeleton
                       contentInsets={HOME_CONTENT_INSETS.hero}
                       message={
@@ -606,6 +607,7 @@ export default function HomeScreen() {
               {feedUnavailable ? (
                 <Section modifiers={[listRowBackground(palette.base), listRowSeparator('hidden')]}>
                   <VStack
+                    spacing={0}
                     modifiers={[
                       listRowInsets({ top: Space[2], bottom: Space[2], leading: Space[4], trailing: Space[4] }),
                     ]}
@@ -625,6 +627,7 @@ export default function HomeScreen() {
               ) : (!transactionsQ.data && transactionsQ.isPending) || (!familyId && familyQ.isLoading) ? (
                 <Section modifiers={[listRowBackground(palette.base), listRowSeparator('hidden')]}>
                   <VStack
+                    spacing={0}
                     modifiers={[
                       listRowInsets({ top: Space[2], bottom: Space[2], leading: Space[4], trailing: Space[4] }),
                     ]}
@@ -652,6 +655,7 @@ export default function HomeScreen() {
               {groups.length > 0 && (transactionsQ.hasNextPage || transactionsQ.isFetchingNextPage) ? (
                 <Section modifiers={[listRowBackground(palette.base), listRowSeparator('hidden')]}>
                   <VStack
+                    spacing={0}
                     modifiers={[
                       listRowInsets({ top: Space[2], bottom: Space[6], leading: Space[4], trailing: Space[4] }),
                       ...(transactionsQ.hasNextPage

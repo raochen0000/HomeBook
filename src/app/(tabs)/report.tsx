@@ -3827,7 +3827,7 @@ function CustomRangeSheet({
                       />
                     </Popover.Trigger>
                     <Popover.Content>
-                      <VStack modifiers={[padding({ all: 16 }), frame({ width: 300 })]}>
+                      <VStack spacing={0} modifiers={[padding({ all: 16 }), frame({ width: 300 })]}>
                         <DatePicker
                           selection={start}
                           displayedComponents={['date']}
@@ -3864,7 +3864,7 @@ function CustomRangeSheet({
                       />
                     </Popover.Trigger>
                     <Popover.Content>
-                      <VStack modifiers={[padding({ all: 16 }), frame({ width: 300 })]}>
+                      <VStack spacing={0} modifiers={[padding({ all: 16 }), frame({ width: 300 })]}>
                         <DatePicker
                           selection={end}
                           displayedComponents={['date']}

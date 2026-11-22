@@ -33,7 +33,7 @@ export default function AboutScreen() {
       <SettingsList>
         {/* 品牌头 */}
         <Section modifiers={[listRowBackground(palette.base), listRowSeparator('hidden')]}>
-          <HStack alignment="center">
+          <HStack spacing={0} alignment="center">
             <Spacer />
             <VStack spacing={Space[2]}>
               <RNHostView matchContents>
@@ -72,7 +72,7 @@ export default function AboutScreen() {
         </Section>
 
         <Section modifiers={[listRowBackground(palette.base), listRowSeparator('hidden')]}>
-          <HStack alignment="center">
+          <HStack spacing={0} alignment="center">
             <Spacer />
             <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textTertiary)]}>{t('about.copyright')}</Text>
             <Spacer />

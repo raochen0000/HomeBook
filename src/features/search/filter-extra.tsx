@@ -129,7 +129,7 @@ function DateField({ label, value, onChange }: { label: string; value: Date | nu
               </NativeButton>
             </Popover.Trigger>
             <Popover.Content>
-              <VStack modifiers={[padding({ all: 16 }), frame({ width: 300 })]}>
+              <VStack spacing={0} modifiers={[padding({ all: 16 }), frame({ width: 300 })]}>
                 <DatePicker
                   selection={value ?? new Date()}
                   displayedComponents={['date']}
