@@ -69,6 +69,7 @@ import { Pressable } from 'react-native';
 - **优先用 Expo UI 的 drop-in 替代**而非社区库：bottom-sheet、datetimepicker、masked-view、menu、pager-view、picker、segmented-control、slider 等已有官方替代，多数只需改 import。注意部分 prop 可能不支持或有差异（底层是 SwiftUI 而非 UIKit）。
 - 高频表单输入（如带格式化的输入框）优先考虑 `useNativeState`（来自 `@expo/ui/swift-ui`），把更新放到 UI 线程、绕过 JS 线程。
 - 路由用 `expo-router`；**不要同时安装 `react-navigation`**（expo-router 已解耦，混装会被 expo-doctor 警告）。全屏底部 tab 用 `expo-router/native-tabs`（SDK 58 起稳定，不再用 `unstable-native-tabs`），而不是 Expo UI 的 `TabView`。
+- SDK 58 起 iOS 26+ 的 Stack header 默认透明且内容延伸到其下；本项目在根 Stack 统一设 `headerTransparent: false`，新页面不要单独改回透明，除非已确认设计并给滚动容器加 `contentInsetAdjustmentBehavior="automatic"`。
 - React Native 0.88 默认启用 Strict TypeScript API：不要从 `react-native/Libraries/*` 深层导入；`InteractionManager` 已移除，改用 `requestIdleCallback`。
 
 ## 6. 缺组件时
