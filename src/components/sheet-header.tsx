@@ -23,7 +23,7 @@ import {
   labelStyle,
   disabled as swiftUIDisabled,
 } from '@expo/ui/swift-ui/modifiers';
-import MaskedView from '@react-native-masked-view/masked-view';
+import { MaskedView } from '@expo/ui/community/masked-view';
 import { BlurView } from 'expo-blur';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';

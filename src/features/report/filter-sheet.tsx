@@ -6,7 +6,7 @@ import {
   frame,
   glassEffect,
 } from '@expo/ui/swift-ui/modifiers';
-import MaskedView from '@react-native-masked-view/masked-view';
+import { MaskedView } from '@expo/ui/community/masked-view';
 import { BlurView } from 'expo-blur';
 import { SymbolView } from 'expo-symbols';
 import { Image } from 'expo-image';
