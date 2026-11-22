@@ -1,4 +1,4 @@
-// Expo SDK 56 · ESLint 9 (flat config) · TypeScript
+// Expo SDK 58 · ESLint 9 (flat config) · TypeScript
 // 基座:eslint-config-expo(已内置 TypeScript、React、React Hooks、import 支持)
 
 const { defineConfig } = require('eslint/config');

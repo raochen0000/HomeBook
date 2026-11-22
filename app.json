@@ -100,7 +100,11 @@
         }
       ],
       "./plugins/with-expo-precompiled-modules",
-      "./plugins/with-ios-app-icon"
+      "./plugins/with-ios-app-icon",
+      "expo-font",
+      "expo-image",
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
