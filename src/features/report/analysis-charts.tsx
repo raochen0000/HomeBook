@@ -264,12 +264,14 @@ export function TrendChart({
   hidden,
   currentPeriod,
   average,
+  onSelect,
 }: {
   series: { label: string; income: number; expense: number }[];
   metric: 'income' | 'expense';
   hidden: boolean;
   currentPeriod: boolean;
   average: number;
+  onSelect?: (index: number) => void;
 }) {
   const { amount, metricAmount } = useChartAmounts();
   const palette = usePalette();
@@ -368,7 +370,10 @@ export function TrendChart({
                 accessibilityRole="button"
                 accessibilityState={{ selected: selectedIndex === index }}
                 accessibilityLabel={`${item.label} ${metricAmount(item[metric], metric, hidden)}${currentPeriod && index === series.length - 1 ? ` · ${t('dates.inProgress')}` : ''}`}
-                onPress={() => setSelectedIndex(index)}
+                onPress={() => {
+                  setSelectedIndex(index);
+                  onSelect?.(index);
+                }}
                 style={({ pressed }) => [styles.column, { opacity: pressed ? 0.6 : 1 }]}
               >
                 <View style={{ height: plotHeight }} />

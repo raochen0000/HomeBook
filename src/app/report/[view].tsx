@@ -25,7 +25,7 @@ function validView(value: string | undefined): value is ReportAnalysisView {
 function titleFor(view: ReportAnalysisView, scope: string | undefined, balanceSource: string | undefined): string {
   if (view === 'trend') return scope === 'income' ? t('report.incomeTrend') : t('report.expenseTrend');
   if (view === 'comparison') return t('report.comparisonDetails');
-  if (view === 'category') return scope === 'income' ? t('report.incomeStructure') : t('report.expenseCategory');
+  if (view === 'category') return scope === 'income' ? t('report.incomeStructure') : t('report.expenseMix');
   if (view === 'category-change') return t('report.categoryMom');
   if (view === 'top-expenses') return t('report.topExpenses');
   if (view === 'balance') return t(reportBalanceTitleKey(balanceSource));

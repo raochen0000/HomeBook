@@ -100,6 +100,7 @@ import {
   reportDayFlows,
   reportPeriodCashFlow,
   reportTopicData,
+  reportTrendAverage,
   shiftAnchor,
   type Dimension,
 } from '@/lib/report';
@@ -2796,7 +2797,14 @@ function AmountTrendCard({
   metric,
 }: AmountTrendProps & { metric: 'income' | 'expense' }) {
   const { formatAmount } = useFamilyCurrency();
-  const selectedIndex = series.length - 1;
+  const [navigationPressed, setNavigationPressed] = useState(false);
+  const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
+  const selectedIndex = Math.max(
+    0,
+    series.findIndex((item) => item.label === selectedLabel),
+  );
+  const activeIndex =
+    selectedLabel !== null && series.some((item) => item.label === selectedLabel) ? selectedIndex : series.length - 1;
   const patternId = `trend-${useId().replace(/:/g, '')}`;
   const { width, fontScale } = useWindowDimensions();
   const [contentWidth, setContentWidth] = useState(Math.max(1, width - 64));
@@ -2809,6 +2817,7 @@ function AmountTrendCard({
   const groupW = (right - axisW) / Math.max(1, series.length);
   const barW = Math.min(24, groupW * 0.5);
   const yOf = (value: number) => bottom - ((bottom - 38) * value) / max;
+  const average = reportTrendAverage(series.map((item) => item[metric])).average;
   const color = palette[metric];
   const title = t(metric === 'income' ? 'report.incomeTrend' : 'report.expenseTrend');
   const valueText = (item: AmountTrendProps['series'][number]) =>
@@ -2818,13 +2827,31 @@ function AmountTrendCard({
     });
   const hasData = series.some((item) => item[metric] > 0);
   return (
-    <ReportPreviewCard onPress={onOpen} style={[styles.card, { backgroundColor: palette.card }]}>
-      <ReportCardHeader title={title} />
+    <View style={[styles.card, { backgroundColor: palette.card, opacity: navigationPressed ? 0.65 : 1 }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityHint={t('report.viewDetails')}
+        onPress={onOpen}
+        onPressIn={() => setNavigationPressed(true)}
+        onPressOut={() => setNavigationPressed(false)}
+        style={StyleSheet.absoluteFill}
+      />
+      <View pointerEvents="none">
+        <ReportCardHeader title={title} />
+      </View>
       {hasData ? (
         <View onLayout={(event) => setContentWidth(event.nativeEvent.layout.width)}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <View style={{ width: W }}>
-              <Svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} accessible={false}>
+              <Pressable
+                accessible={false}
+                onPress={onOpen}
+                onPressIn={() => setNavigationPressed(true)}
+                onPressOut={() => setNavigationPressed(false)}
+                style={StyleSheet.absoluteFill}
+              />
+              <Svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} accessible={false} pointerEvents="none">
                 <Defs>
                   <Pattern id={patternId} width={7} height={7} patternUnits="userSpaceOnUse">
                     <Line x1={-2} y1={7} x2={7} y2={-2} stroke={palette.card} strokeWidth={2} />
@@ -2840,6 +2867,15 @@ function AmountTrendCard({
                   gridColor={palette.separator}
                   hidden={hidden}
                 />
+                <Line
+                  x1={axisW}
+                  x2={right}
+                  y1={yOf(average)}
+                  y2={yOf(average)}
+                  stroke={palette.textSecondary}
+                  strokeDasharray="4 4"
+                  strokeWidth={1}
+                />
                 {series.map((item, index) => {
                   const x = axisW + groupW * index + (groupW - barW) / 2;
                   const h = item[metric] > 0 ? Math.max(2, bottom - yOf(item[metric])) : 0;
@@ -2854,7 +2890,7 @@ function AmountTrendCard({
                             width={barW}
                             height={h}
                             rx={4}
-                            fill={selectedIndex === index ? palette.info : color}
+                            fill={activeIndex === index ? palette.info : color}
                           />
                           {ongoing ? (
                             <Rect x={x} y={bottom - h} width={barW} height={h} rx={4} fill={`url(#${patternId})`} />
@@ -2866,11 +2902,11 @@ function AmountTrendCard({
                           cy={bottom}
                           r={3}
                           fill={palette.card}
-                          stroke={ongoing ? palette.info : palette.textSecondary}
+                          stroke={activeIndex === index ? palette.info : palette.textSecondary}
                           strokeWidth={1.5}
                         />
                       )}
-                      {selectedIndex === index ? (
+                      {activeIndex === index ? (
                         <SvgText
                           x={index === series.length - 1 ? W - 2 : x + barW / 2}
                           y={Math.max(18, bottom - h - 10)}
@@ -2886,18 +2922,35 @@ function AmountTrendCard({
                   );
                 })}
               </Svg>
-              <View style={{ flexDirection: 'row', paddingLeft: axisW, paddingRight: 2 }}>
-                {series.map((item, index) => (
+              {series.map((item, index) => {
+                const x = axisW + groupW * index + (groupW - barW) / 2;
+                const h = item[metric] > 0 ? Math.max(2, bottom - yOf(item[metric])) : 0;
+                return (
                   <Pressable
                     key={item.label}
                     accessibilityRole="button"
-                    accessibilityState={{ selected: selectedIndex === index }}
+                    accessibilityState={{ selected: activeIndex === index }}
                     accessibilityLabel={`${valueText(item)}${currentPeriod && index === series.length - 1 ? ` · ${t('dates.inProgress')}` : ''}`}
+                    onPress={() => setSelectedLabel(item.label)}
+                    style={{
+                      position: 'absolute',
+                      left: x - 10,
+                      top: Math.max(0, bottom - h - 10),
+                      width: barW + 20,
+                      height: Math.max(44, h + 20),
+                    }}
+                  />
+                );
+              })}
+              <View pointerEvents="none" style={{ flexDirection: 'row', paddingLeft: axisW, paddingRight: 2 }}>
+                {series.map((item, index) => (
+                  <View
+                    key={item.label}
                     style={{ flex: 1, minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' }}
                   >
                     <Text
                       style={{
-                        color: selectedIndex === index ? palette.info : palette.textSecondary,
+                        color: activeIndex === index ? palette.info : palette.textSecondary,
                         fontSize: 12,
                       }}
                     >
@@ -2906,7 +2959,7 @@ function AmountTrendCard({
                     {currentPeriod && index === series.length - 1 ? (
                       <Text style={{ color: palette.info, fontSize: 11 }}>{t('dates.inProgress')}</Text>
                     ) : null}
-                  </Pressable>
+                  </View>
                 ))}
               </View>
             </View>
@@ -2915,7 +2968,7 @@ function AmountTrendCard({
       ) : (
         <Text style={[styles.chartSelection, { color: palette.textSecondary }]}>{t('report.noTrendRecords')}</Text>
       )}
-    </ReportPreviewCard>
+    </View>
   );
 }
 
@@ -3299,6 +3352,8 @@ function MonthlyCategoryCard({
   const { locale } = useLocalePreference();
   const { fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(0);
+  const [pressed, setPressed] = useState(false);
+  const pressFeedback = { onPressIn: () => setPressed(true), onPressOut: () => setPressed(false) };
   const rows = useMemo(() => {
     void locale;
     return buildExpenseCategoryRows(categories, palette.textTertiary);
@@ -3370,9 +3425,10 @@ function MonthlyCategoryCard({
     });
   };
   return (
-    <View style={[styles.card, { backgroundColor: palette.card }]}>
-      <Pressable accessible={false} onPress={onOpenAnalysis} style={StyleSheet.absoluteFill} />
+    <View style={[styles.card, { backgroundColor: palette.card, opacity: pressed ? 0.65 : 1 }]}>
+      <Pressable {...pressFeedback} accessible={false} onPress={onOpenAnalysis} style={StyleSheet.absoluteFill} />
       <Pressable
+        {...pressFeedback}
         accessibilityRole="button"
         accessibilityLabel={t(type === 'income' ? 'report.incomeMixA11y' : 'report.mixA11y', {
           total: maskAmount(formatAmount(total, ''), hidden),
@@ -3390,7 +3446,7 @@ function MonthlyCategoryCard({
         </ThemedText>
       </Pressable>
       {categories.length === 0 ? (
-        <Pressable onPress={onOpenAnalysis} style={styles.emptyBox} accessibilityRole="button">
+        <Pressable {...pressFeedback} onPress={onOpenAnalysis} style={styles.emptyBox} accessibilityRole="button">
           <SymbolView name="chart.pie" tintColor={palette.textTertiary} size={40} />
           <ThemedText style={{ color: palette.textSecondary }}>{emptyText}</ThemedText>
         </Pressable>
@@ -3410,6 +3466,7 @@ function MonthlyCategoryCard({
                 {rows.map((row) => (
                   <Pressable
                     key={row.id}
+                    {...pressFeedback}
                     accessibilityRole="button"
                     accessibilityLabel={label(row)}
                     onPress={() => openCategory(row)}
@@ -3474,6 +3531,7 @@ function MonthlyCategoryCard({
                 return (
                   <Pressable
                     key={row.id}
+                    {...pressFeedback}
                     accessibilityRole="button"
                     accessibilityLabel={label(row)}
                     onPress={() => openCategory(row)}
@@ -3486,13 +3544,28 @@ function MonthlyCategoryCard({
                       justifyContent: 'center',
                     }}
                   >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <View
+                      style={{
+                        flexDirection: side < 0 ? 'row-reverse' : 'row',
+                        alignItems: 'center',
+                        justifyContent: side < 0 ? 'flex-start' : 'flex-start',
+                        gap: 4,
+                      }}
+                    >
                       <View style={[styles.categoryColorDot, { backgroundColor: row.color }]} />
                       <Text
                         style={{ color: palette.textPrimary, fontSize: 11, fontWeight: '600', flexShrink: 1 }}
                         numberOfLines={2}
                       >
-                        {row.name} <Text style={{ color: palette.textSecondary }}>{percentFor(row.amount)}%</Text>
+                        {side < 0 ? (
+                          <>
+                            <Text style={{ color: palette.textSecondary }}>{percentFor(row.amount)}%</Text> {row.name}
+                          </>
+                        ) : (
+                          <>
+                            {row.name} <Text style={{ color: palette.textSecondary }}>{percentFor(row.amount)}%</Text>
+                          </>
+                        )}
                       </Text>
                     </View>
                     <Text
@@ -3501,7 +3574,9 @@ function MonthlyCategoryCard({
                         fontSize: 12,
                         fontWeight: '600',
                         fontVariant: ['tabular-nums'],
-                        marginLeft: 12,
+                        marginLeft: side < 0 ? 0 : 12,
+                        marginRight: side < 0 ? 12 : 0,
+                        textAlign: side < 0 ? 'right' : 'left',
                       }}
                     >
                       {formatAmount(row.amount, sign)}

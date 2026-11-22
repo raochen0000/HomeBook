@@ -52,6 +52,8 @@ import {
   categoryChanges,
   equalPeriodIncomeExpenseSeries,
   incomeExpenseSeries,
+  periodRange,
+  shiftAnchor,
   reportAccountingTotals,
   reportCalendarDayTimestamp,
   reportDayFlows,
@@ -271,17 +273,7 @@ function ExpenseMixSummary({
   const palette = usePalette();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const title = t('report.expenseMixPeriodTotal');
-  const info = t('report.expenseMixDetailsInfo');
-  const chartRows = rows.slice(0, 5);
-  const remaining = rows.slice(5);
-  if (remaining.length) {
-    chartRows.push({
-      id: '__remaining__',
-      name: t('report.expenseMixRemaining', { count: remaining.length }),
-      color: palette.separator,
-      amount: remaining.reduce((sum, row) => sum + row.amount, 0),
-    });
-  }
+  const chartRows = rows;
   const selectedIndex = Math.max(
     0,
     chartRows.findIndex((row) => row.id === selectedId),
@@ -357,7 +349,6 @@ function ExpenseMixSummary({
           <Text style={{ color: palette.textSecondary }}>{t('report.emptyTopicExpense')}</Text>
         </View>
       )}
-      <Text style={[styles.caption, { color: palette.textSecondary }]}>{info}</Text>
     </SectionCard>
   );
 }
@@ -768,7 +759,7 @@ function ReportTransactionRow({
   type: 'expense' | 'income';
   timeZone?: string;
   hidden: boolean;
-  onPress: () => void;
+  onPress?: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
   const currency = useReportCurrency();
@@ -788,7 +779,8 @@ function ReportTransactionRow({
   const amountLabel = currency(item.amount, type === 'income' ? '+' : '-', hidden);
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessible
       accessibilityLabel={[
         categoryName,
         `${t('record.recorder')}: ${memberName}`,
@@ -799,6 +791,7 @@ function ReportTransactionRow({
         .filter(Boolean)
         .join('，')}
       onPress={onPress}
+      disabled={!onPress}
       style={[styles.transactionRow, { borderBottomColor: palette.separator }, style]}
     >
       <View style={[styles.transactionCategoryIcon, { backgroundColor: categoryColor }]}>
@@ -963,14 +956,10 @@ function TopExpensesAnalysis() {
             {overview && summary && rows.length > 0 ? (
               <ExpenseRankingSummary summary={summary} hidden={hidden} />
             ) : null}
-            {rows.length > 0 ? (
+            {rows.length > 0 && !group ? (
               <View style={[styles.expenseListHeader, { backgroundColor: palette.card }]}>
                 <Text accessibilityRole="header" style={[styles.cardTitle, { color: palette.textPrimary }]}>
-                  {overview
-                    ? t('report.expenseRankingHighlights')
-                    : group
-                      ? expenseCategoryName(categoriesById.get(group.categoryId))
-                      : t('report.topExpensesRanking')}
+                  {overview ? t('report.expenseRankingHighlights') : t('report.topExpensesRanking')}
                 </Text>
                 {overview && restCount > 0 ? (
                   <Pressable accessibilityRole="button" onPress={openAllRanking} style={styles.textAction}>
@@ -1002,7 +991,14 @@ function TopExpensesAnalysis() {
                 ? t('category.unspecified')
                 : categoryName;
             return (
-              <View style={{ backgroundColor: palette.card }}>
+              <View
+                style={{
+                  backgroundColor: palette.card,
+                  ...(index === 0
+                    ? { marginTop: Space[3], borderTopLeftRadius: Radius.lg, borderTopRightRadius: Radius.lg }
+                    : {}),
+                }}
+              >
                 <ReportTransactionRow
                   item={item}
                   category={category}
@@ -1011,10 +1007,8 @@ function TopExpensesAnalysis() {
                   type="expense"
                   timeZone={family?.timezone}
                   hidden={hidden}
-                  onPress={() => setSelectedId(item.id)}
                   style={styles.topExpenseDetailRow}
                 />
-                {selectedId === item.id && !transaction ? <TransactionLoadState query={transactionQ} /> : null}
               </View>
             );
           }
@@ -1503,6 +1497,8 @@ function RhythmAnalysis({
 }) {
   const currency = useReportCurrency();
   const palette = usePalette();
+  const [calendarWidth, setCalendarWidth] = useState(0);
+  const cellSize = Math.max(0, (calendarWidth - 24) / 7);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedWeekday, setSelectedWeekday] = useState<number | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
@@ -1635,14 +1631,17 @@ function RhythmAnalysis({
             {short || usesMonthPicker ? t('report.dailyExpense') : t('report.expenseCalendar')}
           </Text>
           <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.calendarHeatHint')}</Text>
-          <View style={styles.calendarGrid}>
+          <View style={styles.calendarGrid} onLayout={(event) => setCalendarWidth(event.nativeEvent.layout.width)}>
             {weekdayOrder.map((index) => (
-              <View key={index} style={styles.calendarHeading}>
+              <View key={index} style={[styles.calendarHeading, { width: cellSize }]}>
                 <Text style={{ color: palette.textSecondary }}>{labels[index]}</Text>
               </View>
             ))}
             {Array.from({ length: calendarOffset }, (_, index) => (
-              <View key={`empty-${index}`} style={styles.calendarPlaceholder} />
+              <View
+                key={`empty-${index}`}
+                style={[styles.calendarPlaceholder, { width: cellSize, height: cellSize }]}
+              />
             ))}
             {visibleDays.map((day) => (
               <Pressable
@@ -1657,6 +1656,8 @@ function RhythmAnalysis({
                 style={[
                   styles.calendarDay,
                   {
+                    width: cellSize,
+                    height: cellSize,
                     backgroundColor: palette.base,
                     borderColor: selected?.date === day.date ? palette.expense : 'transparent',
                   },
@@ -1869,11 +1870,39 @@ function CategoryDetail({
   const allowedIds = input.categoryIds.length
     ? descendants.filter((id) => input.categoryIds.includes(id))
     : descendants;
+  const [selectedPeriod, setSelectedPeriod] = useState(5);
   const detailQ = useCategoryDetail(
     categoryId && allowedIds.length
       ? {
           start: input.start,
           end: input.end,
+          historyStart: input.historyStart,
+          categoryIds: allowedIds,
+          memberIds: input.memberIds,
+          type,
+          familyId,
+        }
+      : null,
+  );
+  const offset = selectedPeriod - 5;
+  const selectedRange =
+    dimension === 'custom'
+      ? (() => {
+          const days = calendarDayDifference(range.start, range.end);
+          const start = new Date(range.start);
+          start.setDate(start.getDate() + offset * days);
+          const end = new Date(start);
+          end.setDate(end.getDate() + days);
+          return { start, end };
+        })()
+      : periodRange(dimension, shiftAnchor(dimension, periodRange(dimension, range.start).start, offset));
+  const dateKey = (date: Date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const rowsQ = useCategoryDetail(
+    categoryId && allowedIds.length
+      ? {
+          start: offset === 0 ? input.start : dateKey(selectedRange.start),
+          end: offset === 0 ? input.end : dateKey(selectedRange.end),
           historyStart: input.historyStart,
           categoryIds: allowedIds,
           memberIds: input.memberIds,
@@ -1893,7 +1922,7 @@ function CategoryDetail({
     [analytics, type],
   );
   const firstPage = detailQ.data?.pages[0];
-  const rows = detailQ.data?.pages.flatMap((page) => page.rows) ?? [];
+  const rows = rowsQ.data?.pages.flatMap((page) => page.rows) ?? [];
   const trend = useMemo(() => {
     const flows = (firstPage?.days ?? []).flatMap((item) => {
       const occurred_at = reportCalendarDayTimestamp(item.date);
@@ -1970,12 +1999,15 @@ function CategoryDetail({
           metric={type}
           hidden={hidden}
           currentPeriod={false}
+          onSelect={setSelectedPeriod}
           average={reportTrendAverage(trend.map((item) => item[type])).average}
         />
       </SectionCard>
       <SectionCard>
         <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('report.detailTxns')}</Text>
-        {rows.length === 0 ? (
+        {!rowsQ.data && (rowsQ.isLoading || rowsQ.isError || rowsQ.fetchStatus === 'paused') ? (
+          <PageState loading={rowsQ.isLoading} error={!rowsQ.isLoading} onRetry={() => void rowsQ.refetch()} />
+        ) : rows.length === 0 ? (
           <Text style={{ color: palette.textSecondary }}>
             {t(type === 'income' ? 'report.emptyCatIncome' : 'report.emptyCatExpense')}
           </Text>
@@ -2007,18 +2039,18 @@ function CategoryDetail({
             );
           })
         )}
-        {detailQ.hasNextPage ? (
+        {rowsQ.hasNextPage ? (
           <Pressable
             accessibilityRole="button"
-            disabled={detailQ.isFetchingNextPage}
-            onPress={() => void detailQ.fetchNextPage()}
+            disabled={rowsQ.isFetchingNextPage}
+            onPress={() => void rowsQ.fetchNextPage()}
             style={styles.loadMore}
           >
             <Text style={{ color: palette.accent }}>
               {t(
-                detailQ.isFetchingNextPage
+                rowsQ.isFetchingNextPage
                   ? 'common.loadingMore'
-                  : detailQ.isFetchNextPageError
+                  : rowsQ.isFetchNextPageError
                     ? 'common.retry'
                     : 'common.loadMore',
               )}
@@ -2480,7 +2512,7 @@ const styles = StyleSheet.create({
   },
   preferenceRow: { flexDirection: 'row', alignItems: 'center', gap: Space[3], minHeight: 44 },
   preferenceCategory: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Space[2] },
-  calendarGrid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '1%', rowGap: 4 },
+  calendarGrid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 4, rowGap: 4 },
   calendarHeading: { width: '13.4%', height: 32, alignItems: 'center', justifyContent: 'center' },
   calendarDetail: {
     flexDirection: 'row',

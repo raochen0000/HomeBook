@@ -609,15 +609,18 @@ export function TopExpensesCard({
 }) {
   const { formatAmount } = useFamilyCurrency();
   const [infoOpen, setInfoOpen] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  const pressFeedback = { onPressIn: () => setPressed(true), onPressOut: () => setPressed(false) };
   const previewItems = items.slice(0, 5);
   const max = Math.max(1, ...previewItems.map((item) => item.amount));
   const title = t('report.topExpenses');
   const hint = t('report.topExpensesPreviewHint');
   return (
-    <View style={[styles.card, { backgroundColor: palette.card }]}>
-      <Pressable accessible={false} onPress={onOpen} style={StyleSheet.absoluteFill} />
+    <View style={[styles.card, { backgroundColor: palette.card, opacity: pressed ? 0.65 : 1 }]}>
+      <Pressable {...pressFeedback} accessible={false} onPress={onOpen} style={StyleSheet.absoluteFill} />
       <View pointerEvents="box-none" style={styles.topHeader}>
         <Pressable
+          {...pressFeedback}
           accessibilityRole="button"
           accessibilityHint={t('report.viewDetails')}
           onPress={onOpen}
@@ -628,7 +631,13 @@ export function TopExpensesCard({
         <ReportInfoButton title={title} message={hint} open={infoOpen} onOpenChange={setInfoOpen} />
       </View>
       {Platform.OS !== 'ios' && infoOpen ? <Text style={{ color: palette.textSecondary }}>{hint}</Text> : null}
-      <ReportPreviewCard onPress={onOpen} style={styles.list}>
+      <Pressable
+        {...pressFeedback}
+        accessibilityRole="button"
+        accessibilityHint={t('report.viewDetails')}
+        onPress={onOpen}
+        style={styles.list}
+      >
         {previewItems.length === 0 ? (
           <Text style={{ color: palette.textSecondary }}>{t('report.emptyTopicExpense')}</Text>
         ) : null}
@@ -656,7 +665,7 @@ export function TopExpensesCard({
             </View>
           </View>
         ))}
-      </ReportPreviewCard>
+      </Pressable>
     </View>
   );
 }
