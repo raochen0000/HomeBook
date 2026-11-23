@@ -3032,6 +3032,7 @@ function BalanceWaterfallCard({
   hidden: boolean;
   onOpen?: () => void;
 }) {
+  const [pressed, setPressed] = useState(false);
   const categoryTotal = categories.reduce((sum, item) => sum + item.amount, 0);
   const otherExpense = Math.max(0, normalExpense - categoryTotal);
   const rows: WaterfallItem[] = [
@@ -3060,17 +3061,20 @@ function BalanceWaterfallCard({
   ];
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityHint={t('report.viewDetails')}
-      onPress={onOpen}
-      style={({ pressed }) => [styles.card, { backgroundColor: palette.card, opacity: pressed ? 0.65 : 1 }]}
-    >
-      <ThemedText style={[styles.sectionTitle, { color: palette.textPrimary }]}>
-        {t('report.familyBreakdown')}
-      </ThemedText>
-      <WaterfallGraph rows={rows} hidden={hidden} />
-    </Pressable>
+    <View style={[styles.card, { backgroundColor: palette.card, opacity: pressed ? 0.65 : 1 }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint={t('report.viewDetails')}
+        onPress={onOpen}
+        onPressIn={() => setPressed(true)}
+        onPressOut={() => setPressed(false)}
+      >
+        <ThemedText style={[styles.sectionTitle, { color: palette.textPrimary }]}>
+          {t('report.familyBreakdown')}
+        </ThemedText>
+      </Pressable>
+      <WaterfallGraph rows={rows} hidden={hidden} onPress={onOpen} />
+    </View>
   );
 }
 

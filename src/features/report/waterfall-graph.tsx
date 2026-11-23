@@ -1,4 +1,4 @@
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Line, Rect } from 'react-native-svg';
 
 import { usePalette } from '@/constants/design';
@@ -10,11 +10,13 @@ export function WaterfallGraph({
   hidden,
   selectedIndex,
   onSelect,
+  onPress,
 }: {
   rows: WaterfallItem[];
   hidden: boolean;
   selectedIndex?: number | null;
   onSelect?: (index: number) => void;
+  onPress?: () => void;
 }) {
   const palette = usePalette();
   const { fontScale } = useWindowDimensions();
@@ -39,11 +41,21 @@ export function WaterfallGraph({
   const groupWidth = chartWidth / Math.max(1, rows.length);
   const barWidth = Math.min(26, groupWidth * 0.58);
 
-  if (hidden) return <Text style={{ color: palette.textSecondary }}>****</Text>;
+  if (hidden)
+    return (
+      <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined}>
+        <Text style={{ color: palette.textSecondary }}>****</Text>
+      </Pressable>
+    );
 
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-      <View style={{ width }}>
+      <Pressable
+        style={{ width }}
+        onPress={onPress}
+        disabled={!onPress}
+        accessibilityRole={onPress ? 'button' : undefined}
+      >
         <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} accessibilityRole="image">
           <Line x1={left} y1={yOf(0)} x2={width - 8} y2={yOf(0)} stroke={palette.separator} strokeWidth="1" />
           {rows.map((row, index) => {
@@ -84,7 +96,7 @@ export function WaterfallGraph({
             </View>
           ))}
         </View>
-      </View>
+      </Pressable>
     </ScrollView>
   );
 }
