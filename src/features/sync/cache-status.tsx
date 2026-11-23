@@ -122,7 +122,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.12,
     shadowRadius: 6,
     zIndex: 15,
-    elevation: 4,
   },
   copy: { flexShrink: 1 },
   text: { fontSize: 13, lineHeight: 18, fontWeight: '600' },

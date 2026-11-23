@@ -11,21 +11,16 @@ import { fromI18nLanguage } from '@/i18n/locale';
 import { i18n } from '@/i18n/instance';
 import { supabase } from '@/lib/supabase';
 
-export type DevicePlatform = 'ios' | 'android';
 export type TokenProvider = 'expo' | 'apns';
 
 /** 本机已注册令牌的本地记录键——供登出/注销时（session 仍有效）取回并注销。 */
 const STORED_TOKEN_KEY = 'push.device_token.v1';
 
 /** 注册/更新本设备令牌（同设备换用户时服务端改挂当前登录者）。 */
-export async function registerDeviceToken(
-  token: string,
-  platform: DevicePlatform,
-  provider: TokenProvider = 'expo',
-): Promise<void> {
+export async function registerDeviceToken(token: string, provider: TokenProvider = 'expo'): Promise<void> {
   const { error } = await supabase.rpc('register_device_token', {
     p_token: token,
-    p_platform: platform,
+    p_platform: 'ios',
     p_provider: provider,
     p_locale: fromI18nLanguage(i18n.language),
   });

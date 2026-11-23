@@ -102,7 +102,6 @@ type Palette = {
   /** pageSheet 标题区常规圆形操作按钮的玻璃表面；必须与 sheet 底形成可见层级。 */
   sheetHeaderControl: string;
   /** 常驻「记一笔」浮钮表面；浅色白卡、深色 pageSheet，避开黑白反相造成的视觉跳跃。 */
-  floatingActionSurface: string;
   /** 浮钮图标颜色，与浮钮表面成对定义。 */
   onFloatingActionSurface: string;
 };
@@ -138,7 +137,6 @@ const light: Palette = {
   shadow: 'rgba(0,0,0,0.06)',
   cardPill: 'rgba(120,120,128,0.12)',
   sheetHeaderControl: '#FFFFFF',
-  floatingActionSurface: '#FFFFFF',
   onFloatingActionSurface: '#1C1C1E',
 };
 
@@ -169,7 +167,6 @@ const dark: Palette = {
   shadow: 'rgba(0,0,0,0.4)',
   cardPill: 'rgba(255,255,255,0.12)',
   sheetHeaderControl: '#3A3A3C',
-  floatingActionSurface: '#1C1C1E',
   onFloatingActionSurface: '#FFFFFF',
 };
 

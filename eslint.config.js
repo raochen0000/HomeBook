@@ -54,7 +54,6 @@ module.exports = defineConfig([
       'dist/*',
       'node_modules/*',
       'ios/*',
-      'android/*',
       '.expo/*',
       'expo-env.d.ts',
       'babel.config.js',

@@ -9,24 +9,15 @@
  */
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SwiftUIPrimaryButton } from '@/components/swift-ui-primary-button';
+import { PasswordVisibilityButton, SwiftUITextField } from '@/components/swift-ui-text-field';
 import { PageSheet } from '@/components/page-sheet';
 import { HeaderIconButton } from '@/components/sheet-header';
 import { toast } from '@/components/toast';
 import { Radius, Space, useSheetPalette } from '@/constants/design';
-import { singleLineTextInputStyle } from '@/constants/text-input';
 import { t, useLocalePreference } from '@/i18n';
 import { normalizeEmail, sendPasswordResetOtp, updatePassword, verifyPasswordResetOtp } from '@/lib/auth';
 
@@ -178,18 +169,14 @@ export function ForgotPasswordSheet({
               <View style={[styles.field, { backgroundColor: palette.card }]}>
                 <SymbolView name="envelope" tintColor={palette.textTertiary} size={16} />
                 <View style={styles.fieldGap} />
-                <TextInput
-                  style={[styles.input, { color: palette.textPrimary }]}
+                <SwiftUITextField
+                  fillRow
+                  color={palette.textPrimary}
                   placeholder={t('auth.emailPlaceholder')}
-                  placeholderTextColor={palette.textTertiary}
                   value={email}
                   onChangeText={setEmail}
-                  autoCapitalize="none"
-                  autoComplete="email"
-                  autoCorrect={false}
-                  keyboardType="email-address"
-                  inputMode="email"
-                  textContentType="emailAddress"
+                  keyboard="email-address"
+                  contentType="emailAddress"
                   editable={!busy}
                 />
                 {email.length > 0 ? (
@@ -201,14 +188,15 @@ export function ForgotPasswordSheet({
 
               {/* 验证码 */}
               <View style={[styles.field, { backgroundColor: palette.card }]}>
-                <TextInput
-                  style={[styles.input, { color: palette.textPrimary }]}
+                <SwiftUITextField
+                  fillRow
+                  color={palette.textPrimary}
                   placeholder={t('auth.codePlaceholder')}
-                  placeholderTextColor={palette.textTertiary}
                   value={code}
-                  onChangeText={(t) => setCode(t.replace(/\D/g, ''))}
-                  keyboardType="number-pad"
-                  textContentType="oneTimeCode"
+                  onChangeText={setCode}
+                  normalize={(t) => t.replace(/\D/g, '')}
+                  keyboard="numeric"
+                  contentType="oneTimeCode"
                   maxLength={OTP_LEN}
                   editable={!busy}
                 />
@@ -224,42 +212,35 @@ export function ForgotPasswordSheet({
               <View style={[styles.field, { backgroundColor: palette.card }]}>
                 <SymbolView name="lock" tintColor={palette.textTertiary} size={16} />
                 <View style={styles.fieldGap} />
-                <TextInput
-                  style={[styles.input, { color: palette.textPrimary }]}
+                <SwiftUITextField
+                  fillRow
+                  color={palette.textPrimary}
                   placeholder={t('auth.newPasswordPlaceholder')}
-                  placeholderTextColor={palette.textTertiary}
                   value={password}
                   onChangeText={setPassword}
-                  secureTextEntry={!showPassword}
-                  autoCapitalize="none"
-                  autoComplete="off"
-                  autoCorrect={false}
-                  textContentType="newPassword"
+                  secure={!showPassword}
+                  contentType="newPassword"
                   editable={!busy}
                   onSubmitEditing={onSubmit}
-                  returnKeyType="go"
+                  returnKey="go"
                 />
-                <Pressable
-                  hitSlop={8}
+                <PasswordVisibilityButton
+                  visible={showPassword}
+                  color={palette.textSecondary}
                   onPress={() => setShowPassword((v) => !v)}
-                  accessibilityLabel={t('auth.showPassword')}
-                >
-                  <SymbolView name={showPassword ? 'eye.slash' : 'eye'} tintColor={palette.textSecondary} size={18} />
-                </Pressable>
+                />
               </View>
 
               {/* 主按钮 */}
-              <Pressable
+              <SwiftUIPrimaryButton
+                height={52}
+                cornerRadius={Radius.full}
+                label={t('auth.resetPassword')}
                 onPress={onSubmit}
                 disabled={!canSubmit}
-                style={[styles.primary, { backgroundColor: palette.ink, opacity: canSubmit ? 1 : 0.35 }]}
-              >
-                {busy ? (
-                  <ActivityIndicator color={palette.onInk} />
-                ) : (
-                  <Text style={[styles.primaryText, { color: palette.onInk }]}>{t('auth.resetPassword')}</Text>
-                )}
-              </Pressable>
+                busy={busy}
+                style={styles.primary}
+              />
 
               {/* 安全说明 */}
               <View style={styles.hintRow}>
@@ -300,18 +281,9 @@ const styles = StyleSheet.create({
   },
   fieldGap: { width: Space[2] },
   ccDivider: { width: StyleSheet.hairlineWidth, height: 22, marginHorizontal: Space[3] },
-  input: singleLineTextInputStyle,
   sendText: { fontSize: 15, fontWeight: '600' },
 
-  primary: {
-    alignSelf: 'stretch',
-    height: 52,
-    borderRadius: Radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: Space[3],
-  },
-  primaryText: { fontSize: 17, fontWeight: '600' },
+  primary: { marginTop: Space[3] },
 
   hintRow: {
     flexDirection: 'row',

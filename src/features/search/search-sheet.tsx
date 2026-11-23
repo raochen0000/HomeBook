@@ -4,8 +4,21 @@
  * 空态：最近搜索卡片 + 引导插图；无结果：search-empty.png 占位图。
  * 结果列表复用首页 DayGroup（点击查看详情、左滑编辑/删除）。
  */
-import { Button, Host, List, Section, VStack, type ButtonProps } from '@expo/ui/swift-ui';
 import {
+  Button,
+  HStack,
+  Host,
+  Image,
+  List,
+  Section,
+  TextField,
+  VStack,
+  useNativeState,
+  type TextFieldRef,
+} from '@expo/ui/swift-ui';
+import {
+  accessibilityLabel,
+  autocorrectionDisabled,
   buttonStyle,
   controlSize,
   foregroundColor,
@@ -19,11 +32,14 @@ import {
   listSectionSpacing,
   listStyle,
   onAppear,
+  onSubmit,
+  padding,
+  submitLabel,
+  textFieldStyle,
 } from '@expo/ui/swift-ui/modifiers';
-import { GlassView } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { Alert, Animated, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 
@@ -39,6 +55,7 @@ import {
   useTransaction,
   type Transaction,
 } from '@/api';
+import { HeaderGlassButton } from '@/components/header-glass-button';
 import { toast } from '@/components/toast';
 import { Radius, Space, useCategoryColors, usePalette } from '@/constants/design';
 import { DayGroup, EndOfListHint, type AvatarInfo, type RowData } from '@/features/home/components';
@@ -49,7 +66,6 @@ import { alertOk, categorySearchNames, displayCategoryName, t, useLocalePreferen
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { buildCategoryHierarchy, matchingCategoryIds } from '@/lib/category-hierarchy';
 import { clockTime, dayKey, humanDay, signForType } from '@/lib/format';
-import { supportsLiquidGlass } from '@/lib/liquid-glass';
 import { memberDisplayName } from '@/lib/member-name';
 import { isNetworkAvailable } from '@/lib/query-network';
 import {
@@ -78,10 +94,6 @@ const SEARCH_RESULT_ROW_INSETS = { horizontal: Space[3], vertical: Space[2] };
 const KEYWORD_SEARCH_DEBOUNCE_MS = 300;
 
 export function SearchScreen({ onClose }: { onClose: () => void }) {
-  return <SearchBody onClose={onClose} />;
-}
-
-function SearchBody({ onClose }: { onClose: () => void }) {
   const palette = usePalette();
   const { locale } = useLocalePreference();
   const catColors = useCategoryColors();
@@ -100,6 +112,8 @@ function SearchBody({ onClose }: { onClose: () => void }) {
 
   const [keyword, setKeyword] = useState('');
   const [searchKeyword, setSearchKeyword] = useState('');
+  const searchText = useNativeState('');
+  const searchField = useRef<TextFieldRef>(null);
   const [types, setTypes] = useState<Set<TxnType>>(new Set());
   const [categoryIds, setCategoryIds] = useState<Set<string>>(new Set());
   const [recorderIds, setRecorderIds] = useState<Set<string>>(new Set());
@@ -121,7 +135,6 @@ function SearchBody({ onClose }: { onClose: () => void }) {
   }, [draft]);
   const [filterInteractionId, setFilterInteractionId] = useState(0);
   // 点击结果行 → 详情；左滑 → 编辑 / 删除，与首页列表一致。
-  const [detail, setDetail] = useState<{ open: boolean; txn: Transaction | null }>({ open: false, txn: null });
   const [editing, setEditing] = useState<Transaction | null>(null);
   const softDeleteM = useSoftDeleteTransaction();
   const [selectedTransactionId, setSelectedTransactionId] = useState<string | null>(null);
@@ -332,11 +345,6 @@ function SearchBody({ onClose }: { onClose: () => void }) {
     setDraft({ ...draft, types: type ? new Set([type]) : new Set(), categoryIds: ids });
   };
 
-  const onRowPress = useCallback((id: string) => {
-    setSelectedTransactionId(id);
-    setDetail({ open: true, txn: null });
-  }, []);
-
   const openEdit = useCallback(async (id: string) => {
     const txn = await fetchTransaction(id);
     if (!txn) return toast.error(t('home.missingTxn'));
@@ -386,41 +394,105 @@ function SearchBody({ onClose }: { onClose: () => void }) {
     });
   };
 
-  const submitKeyword = () => {
-    setSearchKeyword(keyword);
-    history.push(keyword);
+  const rememberKeyword = history.push;
+  const submitKeyword = useCallback(() => {
+    const value = searchText.get();
+    setKeyword(value);
+    setSearchKeyword(value);
+    rememberKeyword(value);
+    void searchField.current?.blur();
+  }, [rememberKeyword, searchText]);
+
+  const pickKeyword = (value: string) => {
+    searchText.set(value);
+    setKeyword(value);
   };
 
-  const clearKeyword = () => {
-    setKeyword('');
-    setSearchKeyword('');
+  const openFilters = () => {
+    void searchField.current?.blur();
+    setSliderActive(false);
+    setSearchKeyword(keyword);
+    setTypeNotice(false);
+    setDraft({ ...filters, keyword });
+    setFilterOpen(true);
   };
 
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]}>
       <SafeAreaView style={styles.flex} edges={['top']}>
-        {/* 顶栏：原生玻璃返回键 + 玻璃搜索框。 */}
         <View style={styles.topBar}>
-          <SearchBackButton onPress={onClose} />
-          <SearchInput keyword={keyword} onChangeKeyword={setKeyword} onSubmit={submitKeyword} onClear={clearKeyword} />
-          <SearchFilterButton
-            active={filtersActive}
-            onPress={() => {
-              Keyboard.dismiss();
-              setSliderActive(false);
-              setSearchKeyword(keyword);
-              setTypeNotice(false);
-              setDraft({ ...filters, keyword });
-              setFilterOpen(true);
-            }}
+          <HeaderGlassButton
+            icon="chevron.left"
+            label={t('common.back')}
+            tintColor={palette.textPrimary}
+            onPress={onClose}
+            size={40}
           />
+          <Host style={styles.searchInput}>
+            <HStack
+              spacing={Space[2]}
+              modifiers={[
+                padding({ horizontal: Space[3] }),
+                frame({ height: 40 }),
+                glassEffect({
+                  glass: { variant: 'regular', interactive: true },
+                  shape: 'roundedRectangle',
+                  cornerRadius: Radius.md,
+                }),
+              ]}
+            >
+              <Image systemName="magnifyingglass" size={17} color={palette.textTertiary} />
+              <TextField
+                ref={searchField}
+                text={searchText}
+                autoFocus
+                onTextChange={setKeyword}
+                modifiers={[
+                  accessibilityLabel(t('search.placeholder')),
+                  autocorrectionDisabled(true),
+                  textFieldStyle('plain'),
+                  foregroundColor(palette.textPrimary),
+                  font({ size: 16 }),
+                  submitLabel('search'),
+                  // The modifier registers this callback for the native submit event.
+                  // eslint-disable-next-line react-hooks/refs
+                  onSubmit(submitKeyword),
+                ]}
+              />
+              {keyword.trim() ? (
+                <Button
+                  systemImage="xmark.circle.fill"
+                  label={t('search.clearKeyword')}
+                  onPress={() => {
+                    searchText.set('');
+                    setKeyword('');
+                    setSearchKeyword('');
+                  }}
+                  modifiers={[
+                    labelStyle('iconOnly'),
+                    buttonStyle('plain'),
+                    foregroundColor(palette.textTertiary),
+                    font({ size: 17 }),
+                  ]}
+                />
+              ) : null}
+            </HStack>
+          </Host>
+          <HeaderGlassButton
+            icon="line.3.horizontal.decrease.circle"
+            label={t('search.filters')}
+            tintColor={palette.textPrimary}
+            onPress={openFilters}
+            size={40}
+          >
+            {filtersActive ? <View style={[styles.filterBadge, { backgroundColor: palette.accent }]} /> : null}
+          </HeaderGlassButton>
         </View>
-
         {/* 主体：搜索历史 / 校验提示 / 结果 / 空结果 */}
         {presentation === 'invalid' ? (
           <InvalidFiltersEmptyState />
         ) : presentation === 'history' ? (
-          <HistoryCloud history={history} onPick={setKeyword} />
+          <HistoryCloud history={history} onPick={pickKeyword} />
         ) : presentation === 'skeleton' ||
           searchQ.isLoading ||
           catsQ.isLoading ||
@@ -456,7 +528,7 @@ function SearchBody({ onClose }: { onClose: () => void }) {
           <SearchResults
             groups={groups}
             palette={palette}
-            onRowPress={onRowPress}
+            onRowPress={setSelectedTransactionId}
             onEdit={openEdit}
             onDelete={confirmDelete}
             hasNextPage={searchQ.hasNextPage}
@@ -562,12 +634,19 @@ function SearchBody({ onClose }: { onClose: () => void }) {
       )}
 
       <TransactionDetailSheet
-        visible={detail.open}
-        transaction={selectedTransactionQ.data ?? detail.txn}
-        onClose={() => {
-          setDetail({ open: false, txn: null });
-          setSelectedTransactionId(null);
-        }}
+        visible={selectedTransactionId != null}
+        transaction={selectedTransactionQ.data ?? null}
+        failure={
+          selectedTransactionQ.isError || selectedTransactionQ.fetchStatus === 'paused'
+            ? t(isNetworkAvailable() ? 'common.loadFailed' : 'common.noCachedData')
+            : selectedTransactionQ.isSuccess && !selectedTransactionQ.data
+              ? t('home.missingTxn')
+              : undefined
+        }
+        onRetry={
+          selectedTransactionQ.isError && isNetworkAvailable() ? () => void selectedTransactionQ.refetch() : undefined
+        }
+        onClose={() => setSelectedTransactionId(null)}
       />
 
       {/* 编辑 / 删除（流程 10）；保存后 RQ 失效 → 结果自动重算 */}
@@ -698,149 +777,6 @@ function InvalidFiltersEmptyState() {
   );
 }
 
-/** iOS 26+ 用原生 SwiftUI 圆形玻璃按钮；其他平台保留可感知的普通返回键。 */
-function SearchBackButton({ onPress }: { onPress: () => void }) {
-  const palette = usePalette();
-  useLocalePreference();
-  if (supportsLiquidGlass()) {
-    return (
-      <Host matchContents>
-        <Button
-          label={t('common.back')}
-          systemImage={'chevron.left' as ButtonProps['systemImage']}
-          onPress={onPress}
-          modifiers={[
-            labelStyle('iconOnly'),
-            controlSize('large'),
-            frame({ width: 40, height: 40 }),
-            buttonStyle('plain'),
-            foregroundColor(palette.textPrimary),
-            glassEffect({ glass: { variant: 'regular', interactive: true }, shape: 'circle' }),
-          ]}
-        />
-      </Host>
-    );
-  }
-
-  return (
-    <Pressable
-      style={styles.navIconButton}
-      hitSlop={10}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={t('common.back')}
-    >
-      <SymbolView name="chevron.left" tintColor={palette.textPrimary} size={21} />
-    </Pressable>
-  );
-}
-
-/**
- * 输入层继续使用 RN TextInput：与既有 React 状态、清除按钮和搜索提交直接绑定；
- * iOS 26+ 仅由原生 GlassView 承担容器材质，低版本回退为主题卡片底。
- */
-function SearchInput({
-  keyword,
-  onChangeKeyword,
-  onSubmit,
-  onClear,
-}: {
-  keyword: string;
-  onChangeKeyword: (value: string) => void;
-  onSubmit: () => void;
-  onClear: () => void;
-}) {
-  const palette = usePalette();
-  useLocalePreference();
-  const content = (
-    <>
-      <SymbolView name="magnifyingglass" tintColor={palette.textTertiary} size={17} />
-      <TextInput
-        style={[styles.searchInput, { color: palette.textPrimary }]}
-        accessibilityLabel={t('search.placeholder')}
-        value={keyword}
-        onChangeText={onChangeKeyword}
-        onSubmitEditing={onSubmit}
-        autoFocus
-        autoCorrect={false}
-        returnKeyType="search"
-        clearButtonMode="never"
-      />
-      {keyword.trim() ? (
-        <Pressable
-          hitSlop={8}
-          onPress={onClear}
-          accessibilityRole="button"
-          accessibilityLabel={t('search.clearKeyword')}
-        >
-          <SymbolView name="xmark.circle.fill" tintColor={palette.textTertiary} size={17} />
-        </Pressable>
-      ) : null}
-    </>
-  );
-
-  if (supportsLiquidGlass()) {
-    return (
-      <GlassView style={styles.searchBox} glassEffectStyle="regular" isInteractive colorScheme="auto">
-        {content}
-      </GlassView>
-    );
-  }
-
-  return <View style={[styles.searchBox, { backgroundColor: palette.card }]}>{content}</View>;
-}
-
-function SearchFilterButton({ active, onPress }: { active: boolean; onPress: () => void }) {
-  const palette = usePalette();
-  return (
-    <View>
-      {Platform.OS === 'ios' ? (
-        <Host matchContents>
-          <Button
-            label={t('search.filters')}
-            systemImage="line.3.horizontal.decrease.circle"
-            onPress={onPress}
-            modifiers={[
-              labelStyle('iconOnly'),
-              controlSize('large'),
-              font({ size: 23 }),
-              frame({ width: 40, height: 40 }),
-              buttonStyle('plain'),
-              foregroundColor(palette.textPrimary),
-              ...(supportsLiquidGlass()
-                ? [glassEffect({ glass: { variant: 'regular', interactive: true }, shape: 'circle' })]
-                : []),
-            ]}
-          />
-        </Host>
-      ) : (
-        <Pressable
-          onPress={onPress}
-          accessibilityRole="button"
-          accessibilityLabel={t('search.filters')}
-          style={styles.navIconButton}
-        >
-          <SymbolView name="line.3.horizontal.decrease.circle" tintColor={palette.textPrimary} size={21} />
-        </Pressable>
-      )}
-      {active && (
-        <View
-          pointerEvents="none"
-          style={{
-            position: 'absolute',
-            right: 1,
-            top: 1,
-            width: 8,
-            height: 8,
-            borderRadius: 4,
-            backgroundColor: palette.accent,
-          }}
-        />
-      )}
-    </View>
-  );
-}
-
 // ── 无结果占位 ────────────────────────────────────────────────────────────────
 function NoResultEmpty({ filtersActive, onClearFilters }: { filtersActive: boolean; onClearFilters: () => void }) {
   const palette = usePalette();
@@ -954,28 +890,12 @@ const styles = StyleSheet.create({
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    // 为 Liquid Glass 返回按钮的按压扩张态预留空间，避免遮住搜索框左沿。
     gap: Space[4],
     paddingHorizontal: Space[4],
-    paddingTop: Space[2],
-    paddingBottom: Space[2],
+    paddingVertical: Space[2],
   },
-  navIconButton: {
-    width: 32,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  searchBox: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space[2],
-    height: 40,
-    borderRadius: Radius.md,
-    paddingHorizontal: Space[3],
-  },
-  searchInput: { flex: 1, fontSize: 16, paddingVertical: 0 },
+  searchInput: { flex: 1, height: 40 },
+  filterBadge: { position: 'absolute', top: 1, right: 1, width: 8, height: 8, borderRadius: 4 },
   center: {
     flex: 1,
     alignItems: 'center',

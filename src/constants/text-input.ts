@@ -1,4 +1,4 @@
-import { Platform, type TextStyle, type ViewStyle } from 'react-native';
+import type { TextStyle, ViewStyle } from 'react-native';
 
 /**
  * 单行 TextInput 的共享样式。
@@ -12,11 +12,4 @@ export const singleLineTextInputStyle: TextStyle & ViewStyle = {
   paddingTop: 0,
   paddingBottom: 0,
   paddingVertical: 0,
-  ...(Platform.OS === 'android'
-    ? {
-        includeFontPadding: false,
-        textAlignVertical: 'center',
-        lineHeight: 20,
-      }
-    : null),
 };

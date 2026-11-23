@@ -1,3 +1,5 @@
+import { Host, Toggle } from '@expo/ui/swift-ui';
+import { accessibilityLabel, disabled, labelsHidden, tint } from '@expo/ui/swift-ui/modifiers';
 /**
  * G16 意见反馈（PRD §18.3.7）。RN 表单子页，视觉沿用账号子页（灰底白卡 + accent 主按钮，
  * 见 account/phone.tsx）——多行文本 + 图片网格在 @expo/ui SwiftUI 里受限，故不用原生 List。
@@ -10,19 +12,18 @@ import { Stack, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
+import { SwiftUIPrimaryButton } from '@/components/swift-ui-primary-button';
 import {
   ImageTooLargeError,
   PermissionDeniedError,
@@ -194,7 +195,6 @@ export default function FeedbackScreen() {
               onChangeText={setContent}
               multiline
               maxLength={FEEDBACK_CONTENT_MAX}
-              textAlignVertical="top"
               editable={!busy}
               scrollEnabled={false}
             />
@@ -250,12 +250,19 @@ export default function FeedbackScreen() {
                 {t('feedback.contactHint')}
               </Text>
             </View>
-            <Switch
-              value={contactOk}
-              onValueChange={setContactOk}
-              disabled={busy}
-              trackColor={{ true: palette.success, false: palette.separator }}
-            />
+            <Host matchContents>
+              <Toggle
+                label={t('feedback.contact')}
+                isOn={contactOk}
+                onIsOnChange={setContactOk}
+                modifiers={[
+                  labelsHidden(),
+                  accessibilityLabel(t('feedback.contact')),
+                  disabled(busy),
+                  tint(palette.success),
+                ]}
+              />
+            </Host>
           </View>
 
           {/* 诊断信息：先说明会随反馈附带，再列出实际机型/系统/版本 */}
@@ -270,17 +277,15 @@ export default function FeedbackScreen() {
           </View>
 
           {/* 主按钮 */}
-          <Pressable
+          <SwiftUIPrimaryButton
+            height={52}
+            cornerRadius={Radius.full}
+            label={t('feedback.submit')}
             onPress={onSubmit}
             disabled={!canSubmit}
-            style={[styles.primary, { backgroundColor: palette.ink, opacity: canSubmit ? 1 : 0.35 }]}
-          >
-            {busy ? (
-              <ActivityIndicator color={palette.onInk} />
-            ) : (
-              <Text style={[styles.primaryText, { color: palette.onInk }]}>{t('feedback.submit')}</Text>
-            )}
-          </Pressable>
+            busy={busy}
+            style={styles.primary}
+          />
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -351,13 +356,5 @@ const styles = StyleSheet.create({
   diagNote: { flexShrink: 1, fontSize: 12, lineHeight: 16 },
   diagDevice: { fontSize: 13, fontWeight: '500', marginLeft: 14 + Space[2] },
 
-  primary: {
-    alignSelf: 'stretch',
-    height: 52,
-    borderRadius: Radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: Space[3],
-  },
-  primaryText: { fontSize: 17, fontWeight: '600' },
+  primary: { marginTop: Space[3] },
 });

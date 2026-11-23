@@ -1,22 +1,13 @@
-import { useFamilyCurrency } from '@/features/family/currency-context';
-/**
- * 流水详情（只读）：列表项点击后从底部升起、贴合内容高度的 bottom sheet（抓手可下拉关 / 点遮罩关）。
- * 内容短且固定，用系统 pageSheet 会在底部留大片空白；RN Modal 无 detent / 自适应高度，故自绘贴合内容
- * （与 FilterDropdown、AppleLoginSheet 同一约束，DESIGN §9.9：短内容 sheet 自绘、高/可滚动内容才用系统 pageSheet）。
- * 整个内容区域使用 UI 线程手势支持下拉关闭。
- * 编辑 / 删除走列表左滑，不在此处。RN 实现（remote 头像可直接用 expo-image）。
- */
+import { BottomSheet, Group, Host, RNHostView } from '@expo/ui/swift-ui';
+import { presentationBackground, presentationDragIndicator } from '@expo/ui/swift-ui/modifiers';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { useEffect } from 'react';
-import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { scheduleOnRN } from 'react-native-worklets';
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { useAllCategories, useCategoryLayout, useFamilyMembers, useMyProfile, type Transaction } from '@/api';
 import { UserAvatar } from '@/components/user-avatar';
-import { Radius, Space, useCategoryColors, usePalette } from '@/constants/design';
+import { Space, useCategoryColors, usePalette } from '@/constants/design';
+import { useFamilyCurrency } from '@/features/family/currency-context';
 import { displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { i18n } from '@/i18n/instance';
 import { fromI18nLanguage, INTL_LOCALE } from '@/i18n/locale';
@@ -24,9 +15,6 @@ import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { buildCategoryHierarchy, categoryPath } from '@/lib/category-hierarchy';
 import { clockTime, maskAmount, signForType } from '@/lib/format';
 import { memberDisplayName } from '@/lib/member-name';
-
-/** 下拉超过此位移（pt）即判定为关闭，否则弹回原位。 */
-const DISMISS_THRESHOLD = 80;
 
 function fullDate(iso: string): string {
   const d = new Date(iso);
@@ -66,79 +54,73 @@ export function TransactionDetailSheet({
   visible,
   transaction,
   onClose,
+  failure,
+  onRetry,
   hidden = false,
 }: {
   visible: boolean;
   transaction: Transaction | null;
   onClose: () => void;
+  failure?: string;
+  onRetry?: () => void;
   hidden?: boolean;
 }) {
+  const palette = usePalette();
+  const { height } = useWindowDimensions();
+  const [dismissingTransaction, setDismissingTransaction] = useState<Transaction | null>(null);
+  const displayedTransaction = visible ? transaction : (transaction ?? dismissingTransaction);
+
+  const dismiss = () => {
+    setDismissingTransaction(transaction);
+    onClose();
+  };
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        {transaction ? <Body visible={visible} transaction={transaction} onClose={onClose} hidden={hidden} /> : null}
-      </GestureHandlerRootView>
-    </Modal>
+    <Host style={styles.anchor}>
+      <BottomSheet
+        isPresented={visible}
+        fitToContents
+        onIsPresentedChange={(presented) => {
+          if (!presented && visible) dismiss();
+        }}
+        onDismiss={() => setDismissingTransaction(null)}
+      >
+        <Group modifiers={[presentationDragIndicator('visible'), presentationBackground(palette.sheet)]}>
+          <RNHostView matchContents={{ vertical: true }}>
+            <View style={styles.sheet} onAccessibilityEscape={dismiss}>
+              <ScrollView style={{ maxHeight: height * 0.7 }} contentContainerStyle={styles.content}>
+                {displayedTransaction ? (
+                  <Body transaction={displayedTransaction} hidden={hidden} />
+                ) : failure ? (
+                  <View style={styles.failure}>
+                    <Text style={{ color: palette.textSecondary }}>{failure}</Text>
+                    {onRetry ? (
+                      <Pressable accessibilityRole="button" onPress={onRetry}>
+                        <Text style={{ color: palette.accent }}>{t('common.retry')}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : (
+                  <ActivityIndicator accessibilityLabel={t('common.loading')} color={palette.textSecondary} />
+                )}
+              </ScrollView>
+            </View>
+          </RNHostView>
+        </Group>
+      </BottomSheet>
+    </Host>
   );
 }
 
-function Body({
-  visible,
-  transaction: txn,
-  onClose,
-  hidden,
-}: {
-  visible: boolean;
-  transaction: Transaction;
-  onClose: () => void;
-  hidden: boolean;
-}) {
+function Body({ transaction: txn, hidden }: { transaction: Transaction; hidden: boolean }) {
   const { formatAmount } = useFamilyCurrency();
   const palette = usePalette();
   useLocalePreference();
-  const insets = useSafeAreaInsets();
   const catColors = useCategoryColors();
   const categoriesQ = useAllCategories();
   const layoutQ = useCategoryLayout();
   const membersQ = useFamilyMembers();
   const profileQ = useMyProfile();
-
-  const { height } = useWindowDimensions();
-  const translateY = useSharedValue(0);
-  const startY = useSharedValue(0);
-  useEffect(() => {
-    if (visible) {
-      cancelAnimation(translateY);
-      translateY.set(0);
-    }
-  }, [visible, translateY]);
-  const pan = Gesture.Pan()
-    .activeOffsetY([-10, 10])
-    .failOffsetX([-20, 20])
-    .onStart(() => {
-      cancelAnimation(translateY);
-      startY.set(translateY.get());
-    })
-    .onUpdate((event) => translateY.set(Math.max(0, startY.get() + event.translationY)))
-    .onEnd((event) => {
-      if (translateY.get() > DISMISS_THRESHOLD || event.velocityY > 800) {
-        translateY.set(
-          withSpring(
-            height,
-            { duration: 300, dampingRatio: 1, velocity: event.velocityY, overshootClamping: true },
-            (finished) => {
-              if (finished) scheduleOnRN(onClose);
-            },
-          ),
-        );
-      } else {
-        translateY.set(withSpring(0, { duration: 300, dampingRatio: 0.8, velocity: event.velocityY }));
-      }
-    })
-    .onFinalize((_event, success) => {
-      if (!success) translateY.set(withSpring(0));
-    });
-  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ translateY: translateY.get() }] }));
 
   const ttype = (txn.type === 'income' ? 'income' : 'expense') as 'income' | 'expense';
   const cat = (categoriesQ.data ?? []).find((c) => c.id === txn.category_id) ?? null;
@@ -173,118 +155,82 @@ function Body({
 
   const iconColor = catColors[categoryColorKey(cat?.name ?? '', ttype, cat?.color_key)];
   const amountColor = ttype === 'income' ? palette.income : palette.expense;
-  const editedByOther = !!txn.last_editor_user_id && txn.last_editor_user_id !== txn.recorder_user_id;
+  const editorId = txn.last_editor_user_id !== txn.recorder_user_id ? txn.last_editor_user_id : null;
 
   return (
-    <View style={styles.backdrop}>
-      {/* 上方遮罩：点击关闭 */}
-      <Pressable style={styles.scrim} onPress={onClose} />
-      <GestureDetector gesture={pan}>
-        <Animated.View
-          style={[
-            styles.sheet,
-            {
-              backgroundColor: palette.sheet,
-              borderTopColor: palette.separator,
-              paddingBottom: Math.max(insets.bottom, Space[4]),
-            },
-            animatedStyle,
-          ]}
-        >
-          {/* 抓手命中区：下拉可关闭 */}
-          <View style={styles.grabberArea}>
-            <View style={[styles.grabber, { backgroundColor: palette.separator }]} />
-          </View>
+    <>
+      {/* 头部：分类图标 + 名称/类型 + 金额（同一水平行） */}
+      <View style={styles.head}>
+        <View style={[styles.catIcon, { backgroundColor: iconColor }]}>
+          <SymbolView
+            name={categorySymbol(cat?.icon ?? null, ttype) as SymbolViewProps['name']}
+            tintColor="#FFFFFF"
+            size={26}
+          />
+        </View>
+        <View style={styles.headText}>
+          <Text style={[styles.catName, { color: palette.textPrimary }]} numberOfLines={2}>
+            {pathSeparator >= 0 && path ? (
+              <>
+                <Text style={{ color: palette.textSecondary }}>{path.slice(0, pathSeparator + 3)}</Text>
+                {path.slice(pathSeparator + 3)}
+              </>
+            ) : (
+              (path ?? t('common.uncategorized'))
+            )}
+          </Text>
+          <Text style={[styles.typeTag, { color: palette.textSecondary }]}>
+            {ttype === 'income' ? t('record.income') : t('record.expense')}
+          </Text>
+        </View>
+        <Text style={[styles.amount, { color: amountColor }]} numberOfLines={1}>
+          {maskAmount(formatAmount(txn.amount, signForType(ttype)), hidden)}
+        </Text>
+      </View>
 
-          <View style={styles.content}>
-            {/* 头部：分类图标 + 名称/类型 + 金额（同一水平行） */}
-            <View style={styles.head}>
-              <View style={[styles.catIcon, { backgroundColor: iconColor }]}>
-                <SymbolView
-                  name={categorySymbol(cat?.icon ?? null, ttype) as SymbolViewProps['name']}
-                  tintColor="#FFFFFF"
-                  size={26}
-                />
-              </View>
-              <View style={styles.headText}>
-                <Text style={[styles.catName, { color: palette.textPrimary }]} numberOfLines={2}>
-                  {pathSeparator >= 0 && path ? (
-                    <>
-                      <Text style={{ color: palette.textSecondary }}>{path.slice(0, pathSeparator + 3)}</Text>
-                      {path.slice(pathSeparator + 3)}
-                    </>
-                  ) : (
-                    (path ?? t('common.uncategorized'))
-                  )}
-                </Text>
-                <Text style={[styles.typeTag, { color: palette.textSecondary }]}>
-                  {ttype === 'income' ? t('record.income') : t('record.expense')}
-                </Text>
-              </View>
-              <Text style={[styles.amount, { color: amountColor }]} numberOfLines={1}>
-                {maskAmount(formatAmount(txn.amount, signForType(ttype)), hidden)}
-              </Text>
-            </View>
+      <View style={[styles.divider, { backgroundColor: palette.separator }]} />
 
-            <View style={[styles.divider, { backgroundColor: palette.separator }]} />
-
-            {/* 字段 */}
-            <View style={styles.field}>
-              <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>{t('record.time')}</Text>
-              <Text style={[styles.fieldValue, { color: palette.textPrimary }]}>{fullDate(txn.occurred_at)}</Text>
-            </View>
-            {txn.note ? (
-              <View style={styles.field}>
-                <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>{t('record.note')}</Text>
-                <Text style={[styles.fieldValue, { color: palette.textPrimary }]}>{txn.note}</Text>
-              </View>
-            ) : null}
-            <MemberRow
-              label={t('record.recorder')}
-              nickname={nameOf(txn.recorder_user_id)}
-              avatarNickname={avatarNameOf(txn.recorder_user_id)}
-              avatarUrl={avatarOf(txn.recorder_user_id)}
-            />
-            {editedByOther ? (
-              <MemberRow
-                label={t('record.modifier')}
-                nickname={nameOf(txn.last_editor_user_id as string)}
-                avatarNickname={avatarNameOf(txn.last_editor_user_id as string)}
-                avatarUrl={avatarOf(txn.last_editor_user_id as string)}
-                sub={t('record.modifiedAt', { time: fullDate(txn.updated_at) })}
-              />
-            ) : null}
-            {txn.is_recurring ? (
-              <View style={[styles.recurringOrigin, { borderTopColor: palette.separator }]}>
-                <SymbolView
-                  name={{ ios: 'clock', android: 'schedule', web: 'schedule' }}
-                  size={16}
-                  tintColor={palette.textSecondary}
-                />
-                <Text style={[styles.recurringText, { color: palette.textSecondary }]}>
-                  {t('record.recurringOrigin')}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        </Animated.View>
-      </GestureDetector>
-    </View>
+      {/* 字段 */}
+      <View style={styles.field}>
+        <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>{t('record.time')}</Text>
+        <Text style={[styles.fieldValue, { color: palette.textPrimary }]}>{fullDate(txn.occurred_at)}</Text>
+      </View>
+      {txn.note ? (
+        <View style={styles.field}>
+          <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>{t('record.note')}</Text>
+          <Text style={[styles.fieldValue, { color: palette.textPrimary }]}>{txn.note}</Text>
+        </View>
+      ) : null}
+      <MemberRow
+        label={t('record.recorder')}
+        nickname={nameOf(txn.recorder_user_id)}
+        avatarNickname={avatarNameOf(txn.recorder_user_id)}
+        avatarUrl={avatarOf(txn.recorder_user_id)}
+      />
+      {editorId ? (
+        <MemberRow
+          label={t('record.modifier')}
+          nickname={nameOf(editorId)}
+          avatarNickname={avatarNameOf(editorId)}
+          avatarUrl={avatarOf(editorId)}
+          sub={t('record.modifiedAt', { time: fullDate(txn.updated_at) })}
+        />
+      ) : null}
+      {txn.is_recurring ? (
+        <View style={[styles.recurringOrigin, { borderTopColor: palette.separator }]}>
+          <SymbolView name="clock" size={16} tintColor={palette.textSecondary} />
+          <Text style={[styles.recurringText, { color: palette.textSecondary }]}>{t('record.recurringOrigin')}</Text>
+        </View>
+      ) : null}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
-  scrim: { flex: 1 },
-  sheet: {
-    borderTopLeftRadius: Radius.xl,
-    borderTopRightRadius: Radius.xl,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: Space[5],
-  },
-  grabberArea: { alignItems: 'center', justifyContent: 'center', paddingTop: Space[2], paddingBottom: Space[1] },
-  grabber: { width: 38, height: 5, borderRadius: Radius.full },
-  content: { paddingTop: Space[2], gap: Space[3] },
+  anchor: { position: 'absolute', width: 0, height: 0 },
+  sheet: { paddingHorizontal: Space[5], paddingTop: Space[3] },
+  failure: { alignItems: 'center', gap: Space[2] },
+  content: { paddingTop: Space[2], paddingBottom: Space[4], gap: Space[3] },
   head: { flexDirection: 'row', alignItems: 'center', gap: Space[3] },
   headText: { flex: 1, minWidth: 0 },
   catIcon: {

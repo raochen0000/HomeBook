@@ -10,15 +10,9 @@
 import Constants from 'expo-constants';
 import type { DevicePushToken } from 'expo-notifications';
 import { useEffect } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState } from 'react-native';
 
-import {
-  registerDeviceToken,
-  rememberDeviceToken,
-  unregisterCurrentDevice,
-  type DevicePlatform,
-  type TokenProvider,
-} from '@/api';
+import { registerDeviceToken, rememberDeviceToken, unregisterCurrentDevice, type TokenProvider } from '@/api';
 import { useSession } from '@/lib/auth';
 
 import { getNotifications } from './expo-notifications-safe';
@@ -66,7 +60,7 @@ export async function registerPushDevice(devicePushToken?: DevicePushToken): Pro
 
   const result = await fetchPushToken(devicePushToken);
   if (!result) return;
-  await registerDeviceToken(result.token, Platform.OS as DevicePlatform, result.provider);
+  await registerDeviceToken(result.token, result.provider);
   await rememberDeviceToken(result.token);
 }
 

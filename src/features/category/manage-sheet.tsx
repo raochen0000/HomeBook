@@ -10,7 +10,7 @@ import { Host, Picker, Text as UIText } from '@expo/ui/swift-ui';
 import { pickerStyle, tag } from '@expo/ui/swift-ui/modifiers';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { Fragment, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -36,6 +36,7 @@ import {
 import { CategoryLoadError } from '@/components/category-load-error';
 import { useCategoryLoadTimeout } from '@/components/use-category-load-timeout';
 import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
+import { SwiftUITextField } from '@/components/swift-ui-text-field';
 import { PageSheet } from '@/components/page-sheet';
 import { Radius, Space, useCategoryColors, usePalette, useSheetPalette } from '@/constants/design';
 import { isLikelyNetworkError } from '@/features/record/save-attempt';
@@ -948,14 +949,14 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
             </Text>
           </View>
 
-          <TextInput
-            style={[styles.nameInput, { backgroundColor: palette.card, color: palette.textPrimary }]}
+          <SwiftUITextField
+            style={[styles.nameInput, { backgroundColor: palette.card }]}
+            fontSize={17}
+            color={palette.textPrimary}
             placeholder={t('category.namePlaceholder')}
-            placeholderTextColor={palette.textTertiary}
             value={name}
             onChangeText={setName}
             autoFocus={!isEdit}
-            returnKeyType="done"
           />
 
           <ScrollView
@@ -1021,7 +1022,7 @@ const styles = StyleSheet.create({
   preview: { alignItems: 'center', gap: Space[2], paddingVertical: Space[4] },
   previewDot: { width: 64, height: 64, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
   previewType: { fontSize: 13 },
-  nameInput: { height: 50, borderRadius: Radius.md, paddingHorizontal: Space[4], fontSize: 17 },
+  nameInput: { height: 50, borderRadius: Radius.md, paddingHorizontal: Space[4] },
   iconScroll: { flex: 1 },
   iconScrollContent: {},
   iconGroupList: { gap: Space[4] },

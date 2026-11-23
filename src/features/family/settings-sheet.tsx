@@ -13,7 +13,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -33,6 +32,7 @@ import {
   useUploadFamilyAvatar,
   useUploadFamilyCover,
 } from '@/api';
+import { SwiftUITextField } from '@/components/swift-ui-text-field';
 import { PageSheet } from '@/components/page-sheet';
 import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
 import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
@@ -309,9 +309,9 @@ function SettingsForm({
               label={t('family.name')}
               value={name}
               onChangeText={setName}
-              onBlur={() => {
+              onBlur={(value) => {
                 setNameTouched(true);
-                saveText('name', name);
+                saveText('name', value);
               }}
               editable={isOwner && !uploading}
               maxLength={NAME_MAX}
@@ -327,9 +327,9 @@ function SettingsForm({
               label={t('family.motto')}
               value={slogan}
               onChangeText={setSlogan}
-              onBlur={() => {
+              onBlur={(value) => {
                 setSloganTouched(true);
-                saveText('slogan', slogan);
+                saveText('slogan', value);
               }}
               editable={isOwner && !uploading}
               maxLength={SLOGAN_MAX}
@@ -691,7 +691,7 @@ function EditableRow({
   label: string;
   value: string;
   onChangeText: (value: string) => void;
-  onBlur: () => void;
+  onBlur: (value: string) => void;
   editable: boolean;
   maxLength: number;
   count: number;
@@ -706,18 +706,16 @@ function EditableRow({
       <Text style={[styles.fieldLabel, { color: palette.textPrimary }]}>{label}</Text>
       <View style={styles.fieldValue}>
         {editable ? (
-          <TextInput
+          <SwiftUITextField
             value={value}
             onChangeText={onChangeText}
             onBlur={onBlur}
             editable={editable}
             maxLength={maxLength}
             placeholder={placeholder}
-            placeholderTextColor={palette.textTertiary}
-            style={[styles.fieldInput, { color: palette.textPrimary }]}
-            textAlign="right"
-            returnKeyType="done"
-            accessibilityLabel={accessibilityLabel}
+            color={palette.textPrimary}
+            align="trailing"
+            label={accessibilityLabel}
           />
         ) : (
           <Text style={[styles.fieldReadOnly, { color: palette.textPrimary }]} numberOfLines={1}>
@@ -824,7 +822,6 @@ const styles = StyleSheet.create({
   fieldRow: { minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: Space[3], paddingHorizontal: Space[4] },
   fieldLabel: { flexShrink: 0, fontSize: 16, lineHeight: 22, fontWeight: '500' },
   fieldValue: { flex: 1, minWidth: 0, alignItems: 'stretch', gap: 1 },
-  fieldInput: { minHeight: 24, padding: 0, fontSize: 16, lineHeight: 22 },
   fieldReadOnly: { minHeight: 22, fontSize: 16, lineHeight: 22, textAlign: 'right' },
   counter: { fontSize: 13, lineHeight: 17, textAlign: 'right', fontVariant: ['tabular-nums'] },
   formDivider: { height: StyleSheet.hairlineWidth, marginLeft: Space[4] },

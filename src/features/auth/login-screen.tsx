@@ -11,17 +11,28 @@
  * 均被 ensureAgreed 拦下并 toast 提示。原为默认勾选且仅告知，
  * 不符合《个人信息保护法》明示同意与工信部对「默认勾选隐私政策」的认定。
  */
+import { BottomSheet, Group, Host, RNHostView } from '@expo/ui/swift-ui';
+import {
+  interactiveDismissDisabled,
+  presentationBackground,
+  presentationDragIndicator,
+} from '@expo/ui/swift-ui/modifiers';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  AppleAuthenticationButton,
+  AppleAuthenticationButtonStyle,
+  AppleAuthenticationButtonType,
+} from 'expo-apple-authentication';
 import { Image } from 'expo-image';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Animated,
+  Keyboard,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -31,8 +42,9 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SwiftUIPrimaryButton } from '@/components/swift-ui-primary-button';
+import { PasswordVisibilityButton, SwiftUITextField } from '@/components/swift-ui-text-field';
 import { toast } from '@/components/toast';
-import { HeaderIconButton } from '@/components/sheet-header';
 import { Radius, Space, usePalette } from '@/constants/design';
 import { singleLineTextInputStyle } from '@/constants/text-input';
 import { t, useLocalePreference } from '@/i18n';
@@ -341,6 +353,7 @@ export function LoginScreen() {
                     disabled={busy}
                     onPress={() => {
                       if (!ensureAgreed()) return;
+                      Keyboard.dismiss();
                       setAppleSheetOpen(true);
                     }}
                   />
@@ -497,7 +510,15 @@ function PhoneForm({
 
       <LoginOptionsRow palette={palette} rememberMe={rememberMe} setRememberMe={setRememberMe} />
 
-      <PrimaryButton palette={palette} busy={busy} enabled={canLogin} label={t('auth.login')} onPress={onLogin} />
+      <SwiftUIPrimaryButton
+        height={52}
+        cornerRadius={Radius.full}
+        style={styles.primary}
+        busy={busy}
+        disabled={!canLogin}
+        label={t('auth.login')}
+        onPress={onLogin}
+      />
 
       <View style={styles.hintRow}>
         <SymbolView name="checkmark.shield" tintColor={palette.textTertiary} size={13} />
@@ -586,17 +607,14 @@ function EmailForm({
       <View style={[styles.field, { backgroundColor: palette.base }]}>
         <SymbolView name="envelope" tintColor={palette.textTertiary} size={16} />
         <View style={styles.fieldGap} />
-        <TextInput
-          style={[styles.input, { color: palette.textPrimary }]}
+        <SwiftUITextField
+          fillRow
+          color={palette.textPrimary}
           placeholder={t('auth.emailPlaceholder')}
-          placeholderTextColor={palette.textTertiary}
           value={email}
           onChangeText={onEmailChange}
-          autoCapitalize="none"
-          autoComplete="email"
-          keyboardType="email-address"
-          inputMode="email"
-          textContentType="emailAddress"
+          keyboard="email-address"
+          contentType="emailAddress"
           editable={!busy}
         />
         {email.length > 0 ? (
@@ -609,29 +627,36 @@ function EmailForm({
       <View style={[styles.field, { backgroundColor: palette.base }]}>
         <SymbolView name="lock" tintColor={palette.textTertiary} size={16} />
         <View style={styles.fieldGap} />
-        <TextInput
-          style={[styles.input, { color: palette.textPrimary }]}
+        <SwiftUITextField
+          fillRow
+          color={palette.textPrimary}
           placeholder={t('auth.passwordPlaceholder')}
-          placeholderTextColor={palette.textTertiary}
           value={password}
           onChangeText={setPassword}
-          secureTextEntry={!showPassword}
-          autoCapitalize="none"
-          autoComplete="off"
-          autoCorrect={false}
-          textContentType="password"
+          secure={!showPassword}
+          contentType="password"
           editable={!busy}
           onSubmitEditing={onLogin}
-          returnKeyType="go"
+          returnKey="go"
         />
-        <Pressable hitSlop={8} onPress={() => setShowPassword((v) => !v)} accessibilityLabel={t('auth.showPassword')}>
-          <SymbolView name={showPassword ? 'eye.slash' : 'eye'} tintColor={palette.textSecondary} size={18} />
-        </Pressable>
+        <PasswordVisibilityButton
+          visible={showPassword}
+          color={palette.textSecondary}
+          onPress={() => setShowPassword((v) => !v)}
+        />
       </View>
 
       <LoginOptionsRow palette={palette} rememberMe={rememberMe} setRememberMe={setRememberMe} onForgot={onForgot} />
 
-      <PrimaryButton palette={palette} busy={busy} enabled={canLogin} label={t('auth.login')} onPress={onLogin} />
+      <SwiftUIPrimaryButton
+        height={52}
+        cornerRadius={Radius.full}
+        style={styles.primary}
+        busy={busy}
+        disabled={!canLogin}
+        label={t('auth.login')}
+        onPress={onLogin}
+      />
 
       {confirmationRequired ? (
         <View style={styles.confirmationRow}>
@@ -697,6 +722,8 @@ function LoginOptionsRow({
   );
 }
 
+const APPLE_BENEFIT_ICON_SIZE = 40;
+
 function AppleLoginSheet({
   visible,
   palette,
@@ -711,120 +738,88 @@ function AppleLoginSheet({
   onContinue: () => Promise<void>;
 }) {
   useLocalePreference();
-  const insets = useSafeAreaInsets();
-  const [translateY] = useState(() => new Animated.Value(0));
-  const busyRef = useRef(busy);
-  const dragStartY = useRef(0);
-  const currentDragY = useRef(0);
-
-  useEffect(() => {
-    if (visible) translateY.setValue(0);
-  }, [translateY, visible]);
-
-  useEffect(() => {
-    busyRef.current = busy;
-  }, [busy]);
-
-  const closeWithDrag = useCallback(() => {
-    Animated.timing(translateY, {
-      toValue: 420,
-      duration: 180,
-      useNativeDriver: true,
-    }).start(() => {
-      translateY.setValue(0);
-      onClose();
-    });
-  }, [onClose, translateY]);
-
-  const resetSheetPosition = () => {
-    Animated.spring(translateY, { toValue: 0, useNativeDriver: true }).start();
-  };
-
-  const finishDrag = () => {
-    if (busyRef.current) {
-      resetSheetPosition();
-      return;
-    }
-    if (currentDragY.current > 80) {
-      closeWithDrag();
-      return;
-    }
-    resetSheetPosition();
-  };
+  const dark = useColorScheme() === 'dark';
+  const { height } = useWindowDimensions();
+  const [benefitsWidth, setBenefitsWidth] = useState(0);
+  const benefitTextWidth = Math.max(0, benefitsWidth - APPLE_BENEFIT_ICON_SIZE - Space[4]);
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      presentationStyle="overFullScreen"
-      onRequestClose={onClose}
-    >
-      <View style={styles.appleModalRoot}>
-        <Animated.View
-          style={[
-            styles.appleSheet,
-            {
-              backgroundColor: palette.card,
-              paddingBottom: Math.max(insets.bottom + Space[2], Space[5]),
-              transform: [{ translateY }],
-            },
+    <Host style={styles.appleSheetAnchor}>
+      <BottomSheet
+        isPresented={visible}
+        fitToContents
+        onIsPresentedChange={(presented) => {
+          if (!presented && visible) onClose();
+        }}
+      >
+        <Group
+          modifiers={[
+            presentationDragIndicator('visible'),
+            presentationBackground(palette.card),
+            interactiveDismissDisabled(busy),
           ]}
         >
-          <View
-            style={styles.sheetGrabberHitArea}
-            onStartShouldSetResponder={() => true}
-            onMoveShouldSetResponder={() => true}
-            onResponderGrant={(event) => {
-              dragStartY.current = event.nativeEvent.pageY;
-              currentDragY.current = 0;
-            }}
-            onResponderMove={(event) => {
-              const dy = Math.max(0, event.nativeEvent.pageY - dragStartY.current);
-              currentDragY.current = dy;
-              translateY.setValue(dy);
-            }}
-            onResponderRelease={finishDrag}
-            onResponderTerminate={finishDrag}
-          >
-            <View style={[styles.sheetGrabber, { backgroundColor: palette.separator }]} />
-          </View>
-          <View style={styles.sheetCancel}>
-            <HeaderIconButton
-              icon="xmark"
-              label={t('common.close')}
-              tintColor={busy ? palette.textTertiary : palette.textPrimary}
-              onPress={onClose}
-              disabled={busy}
-            />
-          </View>
-
-          <SymbolView name="apple.logo" tintColor={palette.textPrimary} size={38} />
-          <Text style={[styles.sheetTitle, { color: palette.textPrimary }]}>{t('auth.appleLogin')}</Text>
-
-          <View style={styles.sheetBenefits}>
-            <AppleBenefit
-              palette={palette}
-              icon="checkmark.shield"
-              title={t('auth.appleTitle')}
-              text={t('auth.appleBody')}
-            />
-            <AppleBenefit palette={palette} icon="person" title={t('auth.shareTitle')} text={t('auth.shareBody')} />
-            <AppleBenefit palette={palette} icon="key" title={t('auth.devicesTitle')} text={t('auth.devicesBody')} />
-          </View>
-
-          <View style={[styles.sheetRule, { backgroundColor: palette.separator }]} />
-          <PrimaryButton
-            palette={palette}
-            busy={busy}
-            enabled={!busy}
-            label={t('auth.appleContinue')}
-            onPress={onContinue}
-          />
-          <Text style={[styles.sheetBottomNote, { color: palette.textTertiary }]}>{t('auth.appleOnlyForLogin')}</Text>
-        </Animated.View>
-      </View>
-    </Modal>
+          <RNHostView matchContents={{ vertical: true }}>
+            <View
+              style={styles.appleSheetFrame}
+              onAccessibilityEscape={() => {
+                if (!busy) onClose();
+              }}
+            >
+              <ScrollView style={{ maxHeight: height * 0.85 }} contentContainerStyle={styles.appleSheet}>
+                <SymbolView name="apple.logo" tintColor={palette.textPrimary} size={38} />
+                <Text style={[styles.sheetTitle, { color: palette.textPrimary }]}>{t('auth.appleLogin')}</Text>
+                <View
+                  style={styles.sheetBenefits}
+                  onLayout={({ nativeEvent }) => setBenefitsWidth(nativeEvent.layout.width)}
+                >
+                  <AppleBenefit
+                    palette={palette}
+                    textWidth={benefitTextWidth}
+                    icon="checkmark.shield"
+                    title={t('auth.appleTitle')}
+                    text={t('auth.appleBody')}
+                  />
+                  <AppleBenefit
+                    palette={palette}
+                    textWidth={benefitTextWidth}
+                    icon="person"
+                    title={t('auth.shareTitle')}
+                    text={t('auth.shareBody')}
+                  />
+                  <AppleBenefit
+                    palette={palette}
+                    textWidth={benefitTextWidth}
+                    icon="key"
+                    title={t('auth.devicesTitle')}
+                    text={t('auth.devicesBody')}
+                  />
+                </View>
+                <View style={[styles.sheetRule, { backgroundColor: palette.separator }]} />
+                {busy ? (
+                  <ActivityIndicator
+                    accessibilityLabel={t('common.loading')}
+                    color={palette.textPrimary}
+                    style={styles.appleButton}
+                  />
+                ) : (
+                  <AppleAuthenticationButton
+                    buttonType={AppleAuthenticationButtonType.CONTINUE}
+                    buttonStyle={dark ? AppleAuthenticationButtonStyle.WHITE : AppleAuthenticationButtonStyle.BLACK}
+                    cornerRadius={Radius.md}
+                    style={styles.appleButton}
+                    onPress={onContinue}
+                  />
+                )}
+                <Text style={[styles.sheetBottomNote, { color: palette.textTertiary }]}>
+                  {t('auth.appleOnlyForLogin')}
+                </Text>
+              </ScrollView>
+            </View>
+          </RNHostView>
+        </Group>
+      </BottomSheet>
+    </Host>
   );
 }
 
@@ -833,50 +828,24 @@ function AppleBenefit({
   icon,
   title,
   text,
+  textWidth,
 }: {
   palette: ReturnType<typeof usePalette>;
   icon: SymbolViewProps['name'];
   title: string;
   text: string;
+  textWidth: number;
 }) {
   return (
     <View style={styles.benefitRow}>
       <View style={[styles.benefitIcon, { backgroundColor: palette.base }]}>
         <SymbolView name={icon} tintColor={palette.textSecondary} size={24} />
       </View>
-      <View style={styles.benefitText}>
+      <View style={[styles.benefitText, { width: textWidth || undefined }]}>
         <Text style={[styles.benefitTitle, { color: palette.textPrimary }]}>{title}</Text>
         <Text style={[styles.benefitBody, { color: palette.textSecondary }]}>{text}</Text>
       </View>
     </View>
-  );
-}
-
-function PrimaryButton({
-  palette,
-  busy,
-  enabled,
-  label,
-  onPress,
-}: {
-  palette: ReturnType<typeof usePalette>;
-  busy: boolean;
-  enabled: boolean;
-  label: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={!enabled}
-      style={[styles.primary, { backgroundColor: palette.ink, opacity: enabled ? 1 : 0.35 }]}
-    >
-      {busy ? (
-        <ActivityIndicator color={palette.onInk} />
-      ) : (
-        <Text style={[styles.primaryText, { color: palette.onInk }]}>{label}</Text>
-      )}
-    </Pressable>
   );
 }
 
@@ -958,7 +927,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 14 },
     shadowOpacity: 1,
     shadowRadius: 28,
-    elevation: 3,
   },
   formArea: { minHeight: 188, gap: Space[3] },
   label: { fontSize: 14, marginTop: Space[2], marginBottom: Space[1] },
@@ -975,15 +943,7 @@ const styles = StyleSheet.create({
   input: singleLineTextInputStyle,
   sendText: { fontSize: 15, fontWeight: '600' },
 
-  primary: {
-    alignSelf: 'stretch',
-    height: 52,
-    borderRadius: Radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: Space[3],
-  },
-  primaryText: { fontSize: 17, fontWeight: '600' },
+  primary: { marginTop: Space[3] },
 
   hintRow: {
     flexDirection: 'row',
@@ -1025,7 +985,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 1,
-    elevation: 1,
   },
   secondaryText: { fontSize: 16, fontWeight: '600' },
 
@@ -1034,38 +993,29 @@ const styles = StyleSheet.create({
   agreeText: { flex: 1, fontSize: 12, lineHeight: 18 },
 
   // Apple 登录说明 Sheet：不拉伸，靠内容自然决定高度。
-  appleModalRoot: { flex: 1, justifyContent: 'flex-end' },
+  appleSheetAnchor: { position: 'absolute', width: 0, height: 0 },
+  appleSheetFrame: { paddingHorizontal: Space[5] },
   appleSheet: {
-    minHeight: 526,
-    borderTopLeftRadius: Radius.lgPlus,
-    borderTopRightRadius: Radius.lgPlus,
-    paddingTop: Space[2],
-    paddingHorizontal: Space[5],
+    paddingTop: Space[4],
     paddingBottom: Space[5],
     alignItems: 'center',
     gap: Space[2],
   },
-  sheetGrabberHitArea: {
-    alignItems: 'center',
-    alignSelf: 'stretch',
-    paddingTop: Space[1],
-    paddingBottom: Space[2],
-  },
-  sheetGrabber: { width: 38, height: 5, borderRadius: Radius.full },
-  sheetCancel: { position: 'absolute', top: Space[4], left: Space[5] },
-  sheetTitle: { fontSize: 22, lineHeight: 28, marginBottom: Space[1] },
-  sheetBenefits: { width: '100%', gap: Space[6], marginVertical: Space[6] },
+  appleButton: { width: '100%', height: 50 },
+  sheetTitle: { fontSize: 22, lineHeight: 28, marginBottom: Space[1], textAlign: 'center' },
+  sheetBenefits: { alignSelf: 'stretch', gap: Space[6], marginVertical: Space[6] },
   benefitRow: { flexDirection: 'row', gap: Space[4], alignItems: 'flex-start' },
   benefitIcon: {
-    width: 40,
-    height: 40,
+    width: APPLE_BENEFIT_ICON_SIZE,
+    height: APPLE_BENEFIT_ICON_SIZE,
+    flexShrink: 0,
     borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  benefitText: { flex: 1, gap: Space[1] },
+  benefitText: { minWidth: 0, flexShrink: 1, gap: Space[1] },
   benefitTitle: { fontSize: 13, lineHeight: 20, fontWeight: '500' },
   benefitBody: { fontSize: 12, lineHeight: 17 },
   sheetRule: { alignSelf: 'stretch', height: StyleSheet.hairlineWidth, marginTop: Space[6] },
-  sheetBottomNote: { fontSize: 11, lineHeight: 16, textAlign: 'center' },
+  sheetBottomNote: { alignSelf: 'stretch', fontSize: 11, lineHeight: 16, textAlign: 'center' },
 });

@@ -2,9 +2,22 @@
  * 通知中心（流程 13，App 内）：仅展示最新 100 条待处理通知；点按阅读后立即删除，可一键清除当前列表。
  * 系统推送由 iOS 的 Expo Push → APNs 链路唤回；通知中心只展示 channel=in_app 的消息。
  */
-import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { Button, HStack, Image, Section, Spacer, Text as NativeText, VStack } from '@expo/ui/swift-ui';
+import {
+  accessibilityHint,
+  accessibilityLabel,
+  buttonStyle,
+  contentShape,
+  disabled,
+  font,
+  foregroundColor,
+  layoutPriority,
+  shapes,
+} from '@expo/ui/swift-ui/modifiers';
+import { SymbolView } from 'expo-symbols';
+import type { ComponentProps } from 'react';
 import { useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -17,7 +30,8 @@ import {
 } from '@/api';
 import { PageSheet } from '@/components/page-sheet';
 import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
-import { Radius, Space, Typography, useSheetPalette } from '@/constants/design';
+import { Space, Typography, useSheetPalette } from '@/constants/design';
+import { SettingsList } from '@/features/settings/native-list';
 import { notificationHrefForItem } from '@/features/notifications/notification-routes';
 import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { i18n, t, useLocalePreference } from '@/i18n';
@@ -27,7 +41,7 @@ import { isNetworkAvailable } from '@/lib/query-network';
 type Payload = Record<string, unknown> | null;
 type NotificationTone = 'accent' | 'danger' | 'info' | 'success' | 'warning';
 type NoticeDescription = {
-  icon: SymbolViewProps['name'];
+  icon: ComponentProps<typeof Image>['systemName'];
   title: string;
   body: string;
   tone: NotificationTone;
@@ -145,7 +159,7 @@ function timeLabel(iso: string): string {
 
 export function NotificationCenterSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   return (
-    <PageSheet visible={visible} onClose={onClose}>
+    <PageSheet visible={visible} onClose={onClose} allowSwipeDismissal>
       <Body onClose={onClose} />
     </PageSheet>
   );
@@ -166,179 +180,122 @@ function Body({ onClose }: { onClose: () => void }) {
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]}>
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.flex}>
-        {/* 悬浮磨砂标题区（自动保存型：纯标题，DESIGN §9.9）；关闭靠下滑手势 */}
-        <SheetHeader title={t('notifications.center')} />
-        {listQ.data ? (
-          <CacheInlineNotice
-            failed={hasSettledRefreshFailure([listQ, familyQ, profileQ])}
-            updatedAt={listQ.dataUpdatedAt}
-          />
-        ) : null}
+        <View style={styles.content}>
+          {listQ.data ? (
+            <CacheInlineNotice
+              failed={hasSettledRefreshFailure([listQ, familyQ, profileQ])}
+              updatedAt={listQ.dataUpdatedAt}
+            />
+          ) : null}
 
-        {!listQ.data ? (
-          <View style={styles.center}>
-            {listQ.isError || familyQ.isError || profileQ.isError || !isNetworkAvailable() ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  void familyQ.refetch();
-                  void profileQ.refetch();
-                  void listQ.refetch();
-                }}
-              >
-                <Text style={{ color: palette.textSecondary }}>
-                  {t(isNetworkAvailable() ? 'common.loadFailed' : 'common.noCachedData')} · {t('common.retry')}
-                </Text>
-              </Pressable>
-            ) : (
-              <ActivityIndicator />
-            )}
-          </View>
-        ) : items.length === 0 ? (
-          <View style={styles.center}>
-            <SymbolView name="bell.slash" tintColor={palette.textTertiary} size={48} />
-            <Text selectable style={[styles.emptyTitle, { color: palette.textPrimary }]}>
-              {t('notifications.empty')}
-            </Text>
-            <Text selectable style={[styles.emptyBody, { color: palette.textSecondary }]}>
-              {t('notifications.emptySub')}
-            </Text>
-          </View>
-        ) : (
-          <ScrollView contentContainerStyle={styles.content}>
-            <View style={styles.listToolbar}>
-              <Text selectable style={[styles.unreadSummary, { color: palette.textPrimary }]}>
-                {t('notifications.latestCount', { count: items.length })}
+          {!listQ.data ? (
+            <View style={styles.center}>
+              {listQ.isError || familyQ.isError || profileQ.isError || !isNetworkAvailable() ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    void familyQ.refetch();
+                    void profileQ.refetch();
+                    void listQ.refetch();
+                  }}
+                >
+                  <Text style={{ color: palette.textSecondary }}>
+                    {t(isNetworkAvailable() ? 'common.loadFailed' : 'common.noCachedData')} · {t('common.retry')}
+                  </Text>
+                </Pressable>
+              ) : (
+                <ActivityIndicator />
+              )}
+            </View>
+          ) : items.length === 0 ? (
+            <View style={styles.center}>
+              <SymbolView name="bell.slash" tintColor={palette.textTertiary} size={48} />
+              <Text selectable style={[styles.emptyTitle, { color: palette.textPrimary }]}>
+                {t('notifications.empty')}
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                disabled={deleteAll.isPending}
-                hitSlop={8}
-                onPress={() => deleteAll.mutate(items.map((item) => item.id))}
-                style={({ pressed }) => [styles.markAllRow, pressed ? styles.pressed : null]}
-              >
-                <Text selectable style={[styles.action, { color: palette.info }]}>
-                  {t('notifications.clearAll')}
-                </Text>
-              </Pressable>
+              <Text selectable style={[styles.emptyBody, { color: palette.textSecondary }]}>
+                {t('notifications.emptySub')}
+              </Text>
             </View>
-
-            <Text selectable style={[styles.sectionTitle, { color: palette.textSecondary }]}>
-              {t('notifications.latest')}
-            </Text>
-            <View style={[styles.listGroup, { backgroundColor: palette.card }]}>
-              {items.map((n, index) => (
-                <NotificationRow
-                  key={n.id}
-                  item={n}
-                  isLast={index === items.length - 1}
-                  onRead={() =>
-                    deleteOne.mutate(n.id, {
-                      onSuccess: () => {
-                        onClose();
-                        router.push(notificationHrefForItem(n));
-                      },
-                    })
-                  }
+          ) : (
+            <SettingsList>
+              <Section title={t('notifications.latestCount', { count: items.length })}>
+                <Button
+                  label={t('notifications.clearAll')}
+                  onPress={() => deleteAll.mutate(items.map((item) => item.id))}
+                  modifiers={[disabled(deleteAll.isPending || deleteOne.isPending)]}
                 />
-              ))}
-            </View>
-          </ScrollView>
-        )}
+              </Section>
+              <Section title={t('notifications.latest')}>
+                {items.map((item) => (
+                  <NotificationRow
+                    key={item.id}
+                    item={item}
+                    pending={deleteOne.isPending || deleteAll.isPending}
+                    onRead={() =>
+                      deleteOne.mutate(item.id, {
+                        onSuccess: () => {
+                          onClose();
+                          router.push(notificationHrefForItem(item));
+                        },
+                      })
+                    }
+                  />
+                ))}
+              </Section>
+            </SettingsList>
+          )}
+        </View>
+        <SheetHeader title={t('notifications.center')} />
       </SafeAreaView>
     </View>
   );
 }
 
-function NotificationRow({ item, isLast, onRead }: { item: Notification; isLast: boolean; onRead: () => void }) {
+function NotificationRow({ item, pending, onRead }: { item: Notification; pending: boolean; onRead: () => void }) {
   const palette = useSheetPalette();
-  useLocalePreference();
-  const d = describe(item);
+  const notice = describe(item);
   const time = timeLabel(item.created_at);
-  const iconColor = d.tone === 'accent' ? palette.accent : palette[d.tone];
-  const accessibilityLabel = `${d.title}${d.body ? `，${d.body}` : ''}${time ? `，${time}` : ''}`;
-
-  const content = (
-    <>
-      <View style={[styles.unreadIndicator, { backgroundColor: palette.accent }]} />
-      <View style={[styles.iconWrap, { backgroundColor: palette.base }]}>
-        <SymbolView name={d.icon} tintColor={iconColor} size={20} />
-      </View>
-      <View style={styles.col}>
-        <View style={styles.rowTop}>
-          <Text selectable numberOfLines={1} style={[styles.rowTitle, { color: palette.textPrimary }]}>
-            {d.title}
-          </Text>
-          {time ? (
-            <Text selectable style={[styles.rowTime, { color: palette.textTertiary }]}>
-              {time}
-            </Text>
-          ) : null}
-        </View>
-        {d.body ? (
-          <Text selectable style={[styles.rowBody, { color: palette.textSecondary }]}>
-            {d.body}
-          </Text>
-        ) : null}
-      </View>
-    </>
-  );
+  const iconColor = palette[notice.tone];
 
   return (
-    <View>
-      <Pressable
-        accessibilityHint={t('notifications.readToDelete')}
-        accessibilityLabel={accessibilityLabel}
-        accessibilityRole="button"
-        onPress={onRead}
-        style={({ pressed }) => [styles.row, { backgroundColor: palette.accentTint }, pressed ? styles.pressed : null]}
-      >
-        {content}
-      </Pressable>
-      {!isLast ? <View style={[styles.separator, { backgroundColor: palette.separator }]} /> : null}
-    </View>
+    <Button
+      onPress={onRead}
+      modifiers={[
+        buttonStyle('plain'),
+        disabled(pending),
+        accessibilityLabel([notice.title, notice.body, time].filter(Boolean).join(' · ')),
+        accessibilityHint(t('notifications.readToDelete')),
+      ]}
+    >
+      <HStack alignment="top" spacing={Space[3]} modifiers={[contentShape(shapes.rectangle())]}>
+        <Image systemName={notice.icon} size={20} color={iconColor} />
+        <VStack alignment="leading" spacing={Space[1]}>
+          <HStack alignment="firstTextBaseline" spacing={Space[2]}>
+            <NativeText modifiers={[font({ size: 16, weight: 'semibold' }), layoutPriority(1)]}>
+              {notice.title}
+            </NativeText>
+            <Spacer />
+            {time ? (
+              <NativeText modifiers={[font({ size: 12 }), foregroundColor(palette.textTertiary)]}>{time}</NativeText>
+            ) : null}
+          </HStack>
+          {notice.body ? (
+            <NativeText modifiers={[font({ size: 14 }), foregroundColor(palette.textSecondary)]}>
+              {notice.body}
+            </NativeText>
+          ) : null}
+        </VStack>
+      </HStack>
+    </Button>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
+  content: { flex: 1, paddingTop: SHEET_CONTENT_TOP_PADDING },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Space[2] },
   emptyTitle: Typography.headline,
   emptyBody: Typography.subheadline,
-  content: {
-    paddingTop: SHEET_CONTENT_TOP_PADDING,
-    paddingHorizontal: Space[6],
-    paddingBottom: Space[12],
-    gap: Space[3],
-  },
-  listToolbar: {
-    minHeight: 28,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Space[3],
-  },
-  unreadSummary: { ...Typography.subheadline, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  markAllRow: { minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
-  action: { ...Typography.subheadline, fontWeight: '600' },
-  sectionTitle: { ...Typography.caption, fontWeight: '600', marginTop: Space[1] },
-  listGroup: { borderRadius: Radius.lg, overflow: 'hidden' },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Space[3],
-    minHeight: 72,
-    paddingHorizontal: Space[4],
-    paddingVertical: Space[3],
-  },
-  unreadIndicator: { position: 'absolute', top: 22, left: Space[2], width: 3, height: 28, borderRadius: Radius.full },
-  iconWrap: { width: 40, height: 40, borderRadius: Radius.full, alignItems: 'center', justifyContent: 'center' },
-  col: { flex: 1, gap: 2, paddingTop: 1 },
-  rowTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: Space[2] },
-  rowTitle: { ...Typography.headline, flex: 1 },
-  rowBody: Typography.subheadline,
-  rowTime: { ...Typography.caption, flexShrink: 0, fontVariant: ['tabular-nums'] },
-  separator: { height: StyleSheet.hairlineWidth, marginLeft: Space[4] + 40 + Space[3] },
-  pressed: { opacity: 0.72 },
 });

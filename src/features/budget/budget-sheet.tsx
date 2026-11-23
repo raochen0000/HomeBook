@@ -1,3 +1,5 @@
+import { Host, Toggle } from '@expo/ui/swift-ui';
+import { accessibilityLabel, labelsHidden } from '@expo/ui/swift-ui/modifiers';
 import { useFamilyCurrency } from '@/features/family/currency-context';
 import { useCurrencyDraft } from '@/features/family/use-currency-draft';
 /**
@@ -16,7 +18,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
@@ -421,7 +422,14 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
 
             <View style={[styles.switchRow, { backgroundColor: palette.card }]}>
               <Text style={{ color: palette.textPrimary, fontSize: 15 }}>{t('budget.alert80')}</Text>
-              <Switch value={alertEnabled} onValueChange={setAlertEnabled} />
+              <Host matchContents>
+                <Toggle
+                  label={t('budget.alert80')}
+                  isOn={alertEnabled}
+                  onIsOnChange={setAlertEnabled}
+                  modifiers={[labelsHidden(), accessibilityLabel(t('budget.alert80'))]}
+                />
+              </Host>
             </View>
 
             <View style={styles.groupTitleRow}>

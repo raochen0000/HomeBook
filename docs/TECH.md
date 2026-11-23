@@ -10,7 +10,7 @@
 
 ## 1. 技术决策背景
 
-- **目标平台**：iOS（iOS 26+），后续可扩展 Android。
+- **目标平台**：iOS 26.0 及以上。最低版本由 `app.json` 的 `expo.ios.deploymentTarget` 设置，使用 iOS prebuild 后由 Xcode 写入构建产物的 `MinimumOSVersion`。发包时同时核对 App Store Connect 的构建元数据。
 - **用户与区域**：首版仅面向海外用户；App Store 不选择中国大陆 storefront，不再把中国大陆网络可达性作为产品目标。
 - **核心约束**：离线优先记账、家庭多端协作、数据归家防串账（见 PRD §2.3、DATAMODEL §6）、海外数据处理披露与可恢复性（见 §7.6）。
 - **团队背景**：个人开发者，前端 React + TypeScript 为主，会用 Node/TS 写服务端逻辑，以 Cursor 为主要编程工具，重度依赖 AI 辅助（规则见根目录 AGENTS.md）。
@@ -108,7 +108,6 @@ git --version
 | **Cursor**                     | 已在用。建议扩展：ESLint、Prettier；接 Supabase MCP（仅连开发库，生产加 `?read_only=true`）；装 supabase / postgres-best-practices agent-skills                               |
 | **Supabase + SMTP 服务商账号** | Cloud 项目、Auth、Storage、Edge/Cron 与生产认证邮件；两者均启用 MFA，凭据存密码管理器，不写入仓库                                                                             |
 | **Apple Developer Program**    | 99 美元/年。**仅在需要真机调试或上架时购买**，模拟器阶段无需                                                                                                                  |
-| Android Studio / JDK           | **iOS-only 阶段无需安装**，未来做 Android 再装                                                                                                                                |
 
 > Expo CLI 无需全局安装：项目内 `npx expo` 自动使用项目版本。
 
@@ -239,7 +238,7 @@ git --version
 
 - **当前实现**：客户端获取 Expo Push Token；Cloud `push-dispatch` Edge Function 由 Supabase Cron 每 2 分钟调用，向 Expo Push API 投递，再由 Expo 转交 APNs。
 - **并发与重试**：函数用数据库原子 claim 防止重叠调度重复投递；一轮最多处理 100 条消息。Expo 接受或按个人偏好跳过后写终态；临时失败按 1 分钟至 1 小时退避，`DeviceNotRegistered` 会删除失效令牌。
-- **范围**：第一版只保障 iOS。Android 厂商渠道、通知渠道配置及适配均不在本期范围。
+- **范围**：iOS 客户端使用 Expo Push 或 APNs；注册设备令牌时提交平台 `ios`。
 - **可靠性**：授权后立即登记 token（含当前界面 `locale`），前台恢复、token 轮换与切语言会同步；Edge Function 按令牌 `locale` 选中/英模板。推送点按（含冷启动）仅跳转 App 内白名单路由。
 - **上线验收**：发布前验证 Apple Push Key、Bundle ID、Expo 项目、Cloud Function secret/Cron 和真机端到端到达；未完成验收前，不将远程推送视为已上线能力。
 

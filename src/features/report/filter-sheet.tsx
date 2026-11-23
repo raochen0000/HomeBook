@@ -37,7 +37,6 @@ import { categoryDescendantIds, type CategoryHierarchy } from '@/lib/category-hi
 import { selectedCategoryCount } from './filter-logic';
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { summarizeSelectedLabels } from '@/lib/search-labels';
-import { supportsLiquidGlass } from '@/lib/liquid-glass';
 
 export type ReportFilters = { memberIds: string[]; categoryIds: string[] };
 type Member = { id: string; nickname: string; avatarUrl: string | null; accessibilityLabel?: string };
@@ -103,7 +102,6 @@ export function ReportFilterSheet({
   const insets = useSafeAreaInsets();
   const [footerWidth, setFooterWidth] = useState(0);
   const [footerHeight, setFooterHeight] = useState(0);
-  const nativeGlass = supportsLiquidGlass();
   const buttonWidth = Math.max(0, (footerWidth - Space[4] * 2 - Space[3]) / 2);
   const columns = Math.max(2, Math.min(5, Math.floor((width - 64) / (48 * Math.max(1, fontScale / 1.2)))));
   const [open, setOpen] = useState({ members: true, expense: false, income: false });
@@ -448,58 +446,38 @@ export function ReportFilterSheet({
                 const isLoading = pending === action || (!!search && action === 'confirm' && search.loading);
                 const primary = action === 'confirm';
                 const disabled = !!pending || isLoading || (!!search && primary && search.invalid);
-                return nativeGlass && buttonWidth > 0 ? (
+                return (
                   <View key={action} style={styles.buttonHost}>
-                    <Host style={styles.nativeButtonHost} ignoreSafeArea="all">
-                      <NativeButton
-                        label={label}
-                        onPress={() => onSubmit(action)}
-                        modifiers={[
-                          frame({ width: buttonWidth, height: 48 }),
-                          buttonStyle('plain'),
-                          foregroundColor(isLoading ? 'transparent' : primary ? palette.onAccent : palette.textPrimary),
-                          glassEffect({
-                            glass: {
-                              variant: 'regular',
-                              interactive: !disabled,
-                              ...(primary ? { tint: palette.accent } : {}),
-                            },
-                            shape: 'capsule',
-                          }),
-                          ...(disabled ? [swiftUIDisabled(true)] : []),
-                        ]}
-                      />
-                    </Host>
+                    {buttonWidth > 0 ? (
+                      <Host style={styles.nativeButtonHost} ignoreSafeArea="all">
+                        <NativeButton
+                          label={label}
+                          onPress={() => onSubmit(action)}
+                          modifiers={[
+                            frame({ width: buttonWidth, height: 48 }),
+                            buttonStyle('plain'),
+                            foregroundColor(
+                              isLoading ? 'transparent' : primary ? palette.onAccent : palette.textPrimary,
+                            ),
+                            glassEffect({
+                              glass: {
+                                variant: 'regular',
+                                interactive: !disabled,
+                                ...(primary ? { tint: palette.accent } : {}),
+                              },
+                              shape: 'capsule',
+                            }),
+                            ...(disabled ? [swiftUIDisabled(true)] : []),
+                          ]}
+                        />
+                      </Host>
+                    ) : null}
                     {isLoading ? (
                       <View pointerEvents="none" style={styles.loadingOverlay}>
                         <ActivityIndicator color={primary ? palette.onAccent : palette.textPrimary} />
                       </View>
                     ) : null}
                   </View>
-                ) : (
-                  <Pressable
-                    key={action}
-                    disabled={disabled}
-                    onPress={() => onSubmit(action)}
-                    accessibilityRole="button"
-                    accessibilityLabel={label}
-                    accessibilityState={{ disabled, busy: isLoading }}
-                    style={[
-                      styles.button,
-                      primary
-                        ? { backgroundColor: palette.accent }
-                        : { backgroundColor: palette.card, borderColor: palette.separator, borderWidth: 1 },
-                      pending && !isLoading && { opacity: 0.5 },
-                    ]}
-                  >
-                    {isLoading ? (
-                      <ActivityIndicator color={primary ? palette.onAccent : palette.textPrimary} />
-                    ) : (
-                      <Text style={{ color: primary ? palette.onAccent : palette.textPrimary, fontWeight: '600' }}>
-                        {label}
-                      </Text>
-                    )}
-                  </Pressable>
                 );
               })}
             </View>
@@ -588,5 +566,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  button: { flex: 1, minHeight: 48, borderRadius: Radius.full, alignItems: 'center', justifyContent: 'center' },
 });

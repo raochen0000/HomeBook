@@ -52,5 +52,5 @@ export function UserAvatar({ avatarUrl, nickname, size }: UserAvatarProps) {
 const styles = StyleSheet.create({
   avatar: { overflow: 'hidden' },
   fallback: { alignItems: 'center', justifyContent: 'center' },
-  initial: { color: '#FFFFFF', fontWeight: '700', includeFontPadding: false },
+  initial: { color: '#FFFFFF', fontWeight: '700' },
 });

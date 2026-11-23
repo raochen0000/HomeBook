@@ -276,11 +276,7 @@ export function ReportInfoButton({
         onPress={() => onOpenChange(!open)}
         style={styles.info}
       >
-        <SymbolView
-          name={{ ios: 'info.circle', android: 'info', web: 'info' }}
-          size={17}
-          tintColor={palette.textSecondary}
-        />
+        <SymbolView name={{ ios: 'info.circle', web: 'info' }} size={17} tintColor={palette.textSecondary} />
       </Pressable>
     </View>
   );

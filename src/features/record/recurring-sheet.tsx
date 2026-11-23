@@ -41,12 +41,13 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SwiftUIPrimaryButton } from '@/components/swift-ui-primary-button';
+import { SwiftUITextField } from '@/components/swift-ui-text-field';
 import {
   useAllCategories,
   useCategoryLayout,
@@ -457,14 +458,15 @@ function RecurringForm({ familyId, recorderId, editing, onClose, onSaved }: Omit
             {divider}
             <View style={styles.rowInner}>
               <SymbolView name="pencil" tintColor={palette.textTertiary} size={16} />
-              <TextInput
-                style={[styles.noteInput, { color: palette.textPrimary }]}
+              <SwiftUITextField
+                fillRow
+                color={palette.textPrimary}
+                fontSize={15}
                 placeholder={t('record.recurringNotePlaceholder')}
-                placeholderTextColor={palette.textTertiary}
                 value={note}
                 onChangeText={setNote}
                 maxLength={50}
-                returnKeyType="done"
+                returnKey="done"
               />
             </View>
             {divider}
@@ -527,17 +529,13 @@ function RecurringForm({ familyId, recorderId, editing, onClose, onSaved }: Omit
           ))}
         </View>
 
-        <Pressable
-          disabled={!canSave}
+        <SwiftUIPrimaryButton
+          label={t('common.save')}
           onPress={handleSave}
-          style={[styles.save, { backgroundColor: palette.ink, opacity: canSave ? 1 : 0.35 }]}
-        >
-          {saving ? (
-            <ActivityIndicator color={palette.onInk} />
-          ) : (
-            <Text style={[styles.saveText, { color: palette.onInk }]}>{t('common.save')}</Text>
-          )}
-        </Pressable>
+          disabled={!canSave}
+          busy={saving}
+          style={styles.save}
+        />
       </View>
 
       {scheduleMounted ? (
@@ -729,7 +727,6 @@ const styles = StyleSheet.create({
   catCircle: { width: 52, height: 52, borderRadius: Radius.full, alignItems: 'center', justifyContent: 'center' },
   divider: { height: StyleSheet.hairlineWidth, marginLeft: Space[6] },
   rowInner: { flexDirection: 'row', alignItems: 'center', gap: Space[2], paddingVertical: Space[3], minHeight: 48 },
-  noteInput: { flex: 1, fontSize: 15, padding: 0 },
   scheduleHint: { fontSize: 13, lineHeight: 18, textAlign: 'center', paddingVertical: Space[3] },
   sheetAnchor: { width: 1, height: 1 },
   scheduleSheet: { flex: 1, paddingHorizontal: Space[4], paddingTop: Space[6] },
@@ -759,6 +756,5 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
   },
   keyText: { fontSize: 26, fontWeight: '500', fontVariant: ['tabular-nums'] },
-  save: { height: 50, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center', marginTop: Space[3] },
-  saveText: { fontSize: 17, fontWeight: '600' },
+  save: { marginTop: Space[3] },
 });

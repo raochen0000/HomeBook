@@ -45,11 +45,12 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
   type DimensionValue,
 } from 'react-native';
+import { SwiftUIPrimaryButton } from '@/components/swift-ui-primary-button';
+import { SwiftUITextField } from '@/components/swift-ui-text-field';
 
 import {
   useAccountingPrefs,
@@ -600,14 +601,15 @@ function RecordForm({
       {/* 备注 */}
       <View style={styles.rowInner}>
         <SymbolView name="pencil" tintColor={palette.textTertiary} size={16} />
-        <TextInput
-          style={[styles.noteInput, { color: palette.textPrimary }]}
+        <SwiftUITextField
+          fillRow
+          color={palette.textPrimary}
+          fontSize={15}
           placeholder={t('record.notePlaceholder')}
-          placeholderTextColor={palette.textTertiary}
           value={note}
           onChangeText={setNote}
           maxLength={50}
-          returnKeyType="done"
+          returnKey="done"
         />
       </View>
 
@@ -782,17 +784,13 @@ function RecordForm({
           ))}
         </View>
 
-        <Pressable
-          disabled={!canSave}
+        <SwiftUIPrimaryButton
+          label={t('common.save')}
           onPress={handleSave}
-          style={[styles.save, { backgroundColor: palette.ink, opacity: canSave ? 1 : 0.35 }]}
-        >
-          {saving ? (
-            <ActivityIndicator color={palette.onInk} />
-          ) : (
-            <Text style={[styles.saveText, { color: palette.onInk }]}>{t('common.save')}</Text>
-          )}
-        </Pressable>
+          disabled={!canSave}
+          busy={saving}
+          style={styles.save}
+        />
       </View>
 
       {continueToast ? (
@@ -840,7 +838,6 @@ const styles = StyleSheet.create({
   },
   divider: { height: StyleSheet.hairlineWidth, marginLeft: Space[6] },
   rowInner: { flexDirection: 'row', alignItems: 'center', gap: Space[2], paddingVertical: Space[3], minHeight: 48 },
-  noteInput: { flex: 1, fontSize: 15, padding: 0 },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: Space[2], minHeight: 48 },
   toolbarHost: { flex: 1, minWidth: 0 },
   // pageSheet 自带安全区，额外留白用于避免按钮与底部圆角贴合。
@@ -859,6 +856,5 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
   },
   keyText: { fontSize: 26, fontWeight: '500', fontVariant: ['tabular-nums'] },
-  save: { height: 50, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center', marginTop: Space[3] },
-  saveText: { fontSize: 17, fontWeight: '600' },
+  save: { marginTop: Space[3] },
 });

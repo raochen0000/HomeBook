@@ -82,8 +82,7 @@ export function DangerConfirmSheet({
       // 先保持 pending，避免退场过程中再次滑动提交。
       succeededRef.current = true;
       onClose();
-      // Android 的 Modal 没有 onDismiss，等这次关闭先提交后再通知外层。
-      if (Platform.OS !== 'ios') setTimeout(finishSuccess, 0);
+      if (Platform.OS === 'web') setTimeout(finishSuccess, 0);
     } catch (e) {
       succeededRef.current = false;
       setError(failureMessage ?? (e as Error).message ?? String(e));

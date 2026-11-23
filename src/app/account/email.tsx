@@ -15,12 +15,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
+import { SwiftUITextField } from '@/components/swift-ui-text-field';
 import { toast } from '@/components/toast';
 import { Radius, Space, usePalette } from '@/constants/design';
-import { singleLineTextInputStyle } from '@/constants/text-input';
 import { requireSensitiveReauthentication } from '@/features/auth/sensitive-reauth';
 import { t, useLocalePreference } from '@/i18n';
 import { bindEmail, normalizeEmail, resendEmailChange, useSession, verifyEmailChange } from '@/lib/auth';
@@ -227,18 +226,14 @@ export default function EmailScreen() {
                 <View style={[styles.field, { backgroundColor: palette.card }]}>
                   <SymbolView name="envelope" tintColor={palette.textTertiary} size={16} />
                   <View style={styles.fieldGap} />
-                  <TextInput
-                    style={[styles.input, { color: palette.textPrimary }]}
+                  <SwiftUITextField
+                    fillRow
+                    color={palette.textPrimary}
                     placeholder={t('auth.emailPlaceholder')}
-                    placeholderTextColor={palette.textTertiary}
                     value={email}
                     onChangeText={setDraft}
-                    autoCapitalize="none"
-                    autoComplete="email"
-                    autoCorrect={false}
-                    keyboardType="email-address"
-                    inputMode="email"
-                    textContentType="emailAddress"
+                    keyboard="email-address"
+                    contentType="emailAddress"
                     editable={!busy}
                   />
                   {email.length > 0 ? (
@@ -249,19 +244,18 @@ export default function EmailScreen() {
                 </View>
                 {verifying ? (
                   <View style={[styles.field, { backgroundColor: palette.card }]}>
-                    <TextInput
-                      style={[styles.input, { color: palette.textPrimary }]}
+                    <SwiftUITextField
+                      fillRow
+                      color={palette.textPrimary}
                       placeholder={t('auth.codePlaceholder')}
-                      placeholderTextColor={palette.textTertiary}
                       value={code}
-                      onChangeText={(value) => setCode(value.replace(/\D/g, '').slice(0, EMAIL_CHANGE_CODE_LENGTH))}
-                      keyboardType="number-pad"
-                      inputMode="numeric"
-                      textContentType="oneTimeCode"
-                      autoComplete="one-time-code"
+                      onChangeText={setCode}
+                      normalize={(value) => value.replace(/\D/g, '').slice(0, EMAIL_CHANGE_CODE_LENGTH)}
+                      keyboard="numeric"
+                      contentType="oneTimeCode"
                       maxLength={EMAIL_CHANGE_CODE_LENGTH}
                       editable={!busy}
-                      accessibilityLabel={t('auth.codePlaceholder')}
+                      label={t('auth.codePlaceholder')}
                     />
                     <View style={[styles.codeDivider, { backgroundColor: palette.separator }]} />
                     <Pressable
@@ -345,7 +339,6 @@ const styles = StyleSheet.create({
   },
   fieldGap: { width: Space[2] },
   codeDivider: { width: StyleSheet.hairlineWidth, height: 22, marginHorizontal: Space[3] },
-  input: singleLineTextInputStyle,
   sendText: { fontSize: 15, fontWeight: '600' },
 
   primary: {

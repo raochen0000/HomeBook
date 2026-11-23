@@ -24,6 +24,7 @@ import {
   type SavingsGoal,
 } from '@/api';
 import { AmountField } from '@/components/amount-field';
+import { SwiftUITextField } from '@/components/swift-ui-text-field';
 import { PageSheet } from '@/components/page-sheet';
 import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
 import { toast } from '@/components/toast';
@@ -481,10 +482,10 @@ function GoalForm({ goal, onBack }: { goal: SavingsGoal | null; onBack: () => vo
 
       <ScrollView contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled">
         <Field label={t('savings.name')} palette={palette}>
-          <TextInput
-            style={[styles.input, { backgroundColor: palette.card, color: palette.textPrimary }]}
+          <SwiftUITextField
+            style={[styles.input, { backgroundColor: palette.card }]}
+            color={palette.textPrimary}
             placeholder={t('savings.namePlaceholder')}
-            placeholderTextColor={palette.textTertiary}
             value={name}
             onChangeText={setName}
             maxLength={12}
@@ -526,10 +527,10 @@ function GoalForm({ goal, onBack }: { goal: SavingsGoal | null; onBack: () => vo
         </Field>
 
         <Field label={t('savings.noteOptional')} palette={palette}>
-          <TextInput
-            style={[styles.input, { backgroundColor: palette.card, color: palette.textPrimary }]}
+          <SwiftUITextField
+            style={[styles.input, { backgroundColor: palette.card }]}
+            color={palette.textPrimary}
             placeholder={t('savings.notePlaceholder')}
-            placeholderTextColor={palette.textTertiary}
             value={note}
             onChangeText={setNote}
             maxLength={50}
@@ -634,10 +635,10 @@ function TxnForm({
         {overWithdraw ? (
           <Text style={{ color: palette.danger, paddingHorizontal: Space[1] }}>{t('savings.overWithdraw')}</Text>
         ) : null}
-        <TextInput
-          style={[styles.input, { backgroundColor: palette.card, color: palette.textPrimary }]}
+        <SwiftUITextField
+          style={[styles.input, { backgroundColor: palette.card }]}
+          color={palette.textPrimary}
           placeholder={isDep ? t('savings.depositNote') : t('savings.withdrawNote')}
-          placeholderTextColor={palette.textTertiary}
           value={note}
           onChangeText={setNote}
           maxLength={50}

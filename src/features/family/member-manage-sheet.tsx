@@ -4,15 +4,26 @@
  * 点其他成员弹系统操作单（转让 / 移除）；移除 / 转让复用 DangerConfirmSheet 的「输入昵称 + 滑动确认」闸门。
  * 邀请面板由成员管理页打开，关闭后回到成员名册。
  */
-import { SymbolView } from 'expo-symbols';
+import { Button, HStack, Image, ProgressView, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui';
+import {
+  buttonStyle,
+  contentShape,
+  disabled,
+  font,
+  foregroundColor,
+  lineLimit,
+  shapes,
+} from '@expo/ui/swift-ui/modifiers';
 import { useState } from 'react';
-import { ActionSheetIOS, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActionSheetIOS, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useMemberships, useMyProfile, useRemoveMember, useTransferOwnership, type FamilyMembership } from '@/api';
-import { UserAvatar } from '@/components/user-avatar';
-import { Radius, Space, useSheetPalette } from '@/constants/design';
+import { ListUserAvatar } from '@/components/list-user-avatar';
+import { Space, useSheetPalette } from '@/constants/design';
 import { MAX_FAMILY_MEMBERS } from '@/constants/family';
+import { useAvatarFiles } from '@/features/home/use-avatar-files';
+import { SettingsList } from '@/features/settings/native-list';
 import { t, useLocalePreference } from '@/i18n';
 
 import { DangerConfirmSheet } from './danger-confirm-sheet';
@@ -37,6 +48,7 @@ function Body({ onClose, onRequestInvite }: { onClose: () => void; onRequestInvi
   const myId = profileQ.data?.id;
   const members = membershipsQ.data ?? [];
   const full = members.length >= MAX_FAMILY_MEMBERS;
+  const avatars = useAvatarFiles(members.map((member) => ({ id: member.userId, avatar_url: member.avatarUrl })));
 
   const [removeTarget, setRemoveTarget] = useState<FamilyMembership | null>(null);
   const [transferTarget, setTransferTarget] = useState<FamilyMembership | null>(null);
@@ -62,63 +74,58 @@ function Body({ onClose, onRequestInvite }: { onClose: () => void; onRequestInvi
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]}>
       <SafeAreaView edges={['left', 'right']} style={styles.flex}>
-        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
-          {/* 计数 + 邀请 */}
-          <View style={styles.countRow}>
-            <Text style={[styles.count, { color: palette.textSecondary }]}>
-              {t('family.memberCountOf', { count: members.length, max: MAX_FAMILY_MEMBERS })}
-            </Text>
-            <Pressable
+        <SettingsList>
+          <Section
+            title={t('family.memberCountOf', { count: members.length, max: MAX_FAMILY_MEMBERS })}
+            footer={<Text>{t('member.manageHint')}</Text>}
+          >
+            <Button
+              label={full ? t('member.full') : t('family.invite')}
+              systemImage="person.crop.circle.badge.plus"
               onPress={onRequestInvite}
-              disabled={full}
-              style={[styles.inviteBtn, { backgroundColor: palette.ink, opacity: full ? 0.4 : 1 }]}
-            >
-              <SymbolView name="person.crop.circle.badge.plus" tintColor={palette.onInk} size={16} />
-              <Text style={[styles.inviteText, { color: palette.onInk }]}>
-                {full ? t('member.full') : t('family.invite')}
-              </Text>
-            </Pressable>
-          </View>
-
-          <View style={[styles.card, { backgroundColor: palette.card }]}>
-            {members.map((m, i) => {
-              // 只有「其他普通成员」有可执行操作，才可点、才显示 chevron。
-              const actionable = m.userId !== myId && m.role !== 'owner';
-              return (
-                <View key={m.id}>
-                  {i > 0 ? <View style={[styles.divider, { backgroundColor: palette.separator }]} /> : null}
-                  <Pressable style={styles.memberRow} onPress={() => onMemberTap(m)} disabled={!actionable}>
-                    <UserAvatar avatarUrl={m.avatarUrl} nickname={m.nickname} size={44} />
-                    <View style={styles.flex}>
-                      <View style={styles.nameRow}>
-                        <Text style={[styles.name, { color: palette.textPrimary }]} numberOfLines={1}>
-                          {m.nickname}
-                          {m.userId === myId ? t('member.meSuffix') : ''}
-                        </Text>
-                        <View style={[styles.roleBadge, { backgroundColor: palette.bannerTint }]}>
-                          <Text
-                            style={[
-                              styles.roleBadgeText,
-                              { color: m.role === 'owner' ? palette.textPrimary : palette.textSecondary },
-                            ]}
-                          >
-                            {m.role === 'owner' ? t('common.owner') : t('common.member')}
-                          </Text>
-                        </View>
-                      </View>
-                      <Text style={[styles.sub, { color: palette.textSecondary }]}>
-                        {t('member.joinedAt', { date: joinLabel(m.joinedAt) })}
+              modifiers={[disabled(!membershipsQ.data || full)]}
+            />
+            {!membershipsQ.data ? (
+              membershipsQ.isPending ? (
+                <ProgressView />
+              ) : (
+                <Button label={t('common.retry')} onPress={() => void membershipsQ.refetch()} />
+              )
+            ) : null}
+            {members.map((member) => {
+              const actionable = !!myId && member.userId !== myId && member.role !== 'owner';
+              const row = (
+                <HStack spacing={Space[3]} modifiers={[contentShape(shapes.rectangle())]}>
+                  <ListUserAvatar uri={avatars.get(member.userId) ?? null} nickname={member.nickname} size={44} />
+                  <VStack alignment="leading" spacing={2}>
+                    <HStack spacing={Space[2]}>
+                      <Text modifiers={[font({ size: 16, weight: 'semibold' }), lineLimit(1)]}>
+                        {member.nickname + (member.userId === myId ? t('member.meSuffix') : '')}
                       </Text>
-                    </View>
-                    {actionable ? <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={14} /> : null}
-                  </Pressable>
-                </View>
+                      <Text modifiers={[font({ size: 12 }), foregroundColor(palette.textSecondary)]}>
+                        {t(member.role === 'owner' ? 'common.owner' : 'common.member')}
+                      </Text>
+                    </HStack>
+                    <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textSecondary)]}>
+                      {t('member.joinedAt', { date: joinLabel(member.joinedAt) })}
+                    </Text>
+                  </VStack>
+                  <Spacer />
+                  {actionable ? <Image systemName="chevron.right" size={14} color={palette.textTertiary} /> : null}
+                </HStack>
+              );
+              return actionable ? (
+                <Button key={member.id} onPress={() => onMemberTap(member)} modifiers={[buttonStyle('plain')]}>
+                  {row}
+                </Button>
+              ) : (
+                <VStack key={member.id} alignment="leading">
+                  {row}
+                </VStack>
               );
             })}
-          </View>
-
-          <Text style={[styles.hint, { color: palette.textTertiary }]}>{t('member.manageHint')}</Text>
-        </ScrollView>
+          </Section>
+        </SettingsList>
       </SafeAreaView>
 
       {/* 移除二次确认 */}
@@ -157,53 +164,4 @@ function Body({ onClose, onRequestInvite }: { onClose: () => void; onRequestInvi
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Space[6],
-    paddingTop: Space[5],
-    paddingBottom: Space[4],
-  },
-  title: { flex: 1, fontSize: 17, fontWeight: '600', textAlign: 'center' },
-  action: { fontSize: 16 },
-  content: {
-    paddingTop: Space[4],
-    paddingHorizontal: Space[6],
-    paddingBottom: Space[12],
-    gap: Space[3],
-  },
-
-  countRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Space[1],
-  },
-  count: { fontSize: 14 },
-  inviteBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space[1],
-    paddingHorizontal: Space[3],
-    paddingVertical: Space[2],
-    borderRadius: Radius.full,
-  },
-  inviteText: { fontSize: 14, fontWeight: '600' },
-
-  card: { borderRadius: Radius.lg, overflow: 'hidden' },
-  divider: { height: StyleSheet.hairlineWidth, marginLeft: Space[4] + 44 + Space[3] },
-  memberRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space[3],
-    paddingVertical: Space[3],
-    paddingHorizontal: Space[4],
-  },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: Space[2] },
-  name: { flexShrink: 1, fontSize: 16, fontWeight: '600' },
-  sub: { fontSize: 13, lineHeight: 16, marginTop: 2 },
-  roleBadge: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: Radius.sm },
-  roleBadgeText: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
-  hint: { fontSize: 13, lineHeight: 18, paddingHorizontal: Space[1] },
 });

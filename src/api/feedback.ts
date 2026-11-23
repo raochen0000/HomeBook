@@ -30,10 +30,7 @@ export const FEEDBACK_IMAGE_MAX = 5;
 function collectDevice(): Record<string, string | number | null> {
   return {
     app_version: Constants.expoConfig?.version ?? 'unknown',
-    build:
-      Platform.OS === 'ios'
-        ? (Constants.expoConfig?.ios?.buildNumber ?? null)
-        : (Constants.expoConfig?.android?.versionCode ?? null),
+    build: Constants.expoConfig?.ios?.buildNumber ?? null,
     platform: Platform.OS,
     os_version: Device.osVersion ?? String(Platform.Version),
     device_model: Device.modelName ?? 'unknown',

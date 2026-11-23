@@ -25,13 +25,12 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import { MaskedView } from '@expo/ui/community/masked-view';
 import { BlurView } from 'expo-blur';
-import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { type SymbolViewProps } from 'expo-symbols';
+import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, Rect, Stop, LinearGradient as SvgLinearGradient } from 'react-native-svg';
 
 import { t } from '@/i18n/instance';
 import { Space, useSheetPalette } from '@/constants/design';
-import { supportsLiquidGlass } from '@/lib/liquid-glass';
 
 /** 标题区总高：sheet 滚动内容应以此作顶部内边距。 */
 export const SHEET_HEADER_HEIGHT = 64;
@@ -85,56 +84,29 @@ export function HeaderIconButton({
   onPress: () => void;
 }) {
   const palette = useSheetPalette();
-  const nativeIconColor = disabled ? palette.textTertiary : palette.textPrimary;
-
-  // 仅在支持 Liquid Glass 的 iOS 上启用原生 interactive glass。
-  // 低版本走下方的 RN 表面，避免 SwiftUI `bordered` 降级成不符合页面层级的灰色按钮。
-  if (supportsLiquidGlass()) {
-    return (
-      <Host matchContents>
-        <Button
-          label={label}
-          systemImage={icon as ButtonProps['systemImage']}
-          onPress={onPress}
-          modifiers={[
-            labelStyle('iconOnly'),
-            controlSize('large'),
-            frame({ width: SLOT_SIZE, height: SLOT_SIZE }),
-            buttonStyle('plain'),
-            foregroundColor(nativeIconColor),
-            glassEffect({
-              glass: {
-                variant: 'regular',
-                interactive: !disabled,
-              },
-              shape: 'circle',
-            }),
-            ...(disabled ? [swiftUIDisabled(true)] : []),
-          ]}
-        />
-      </Host>
-    );
-  }
-
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      disabled={disabled}
-      hitSlop={6}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.btn,
-        {
-          backgroundColor: palette.sheetHeaderControl,
-          borderColor: palette.separator,
-          shadowColor: palette.shadow,
-        },
-        pressed ? styles.btnPressed : null,
-      ]}
-    >
-      <SymbolView name={icon} tintColor={tintColor} size={18} weight="semibold" />
-    </Pressable>
+    <Host matchContents>
+      <Button
+        label={label}
+        systemImage={icon as ButtonProps['systemImage']}
+        onPress={onPress}
+        modifiers={[
+          labelStyle('iconOnly'),
+          controlSize('large'),
+          frame({ width: SLOT_SIZE, height: SLOT_SIZE }),
+          buttonStyle('plain'),
+          foregroundColor(disabled ? palette.textTertiary : tintColor),
+          glassEffect({
+            glass: {
+              variant: 'regular',
+              interactive: !disabled,
+            },
+            shape: 'circle',
+          }),
+          ...(disabled ? [swiftUIDisabled(true)] : []),
+        ]}
+      />
+    </Host>
   );
 }
 
@@ -215,18 +187,5 @@ const styles = StyleSheet.create({
     gap: Space[2],
   },
   slot: { width: SLOT_SIZE, height: SLOT_SIZE, alignItems: 'center', justifyContent: 'center' },
-  btn: {
-    width: SLOT_SIZE,
-    height: SLOT_SIZE,
-    borderRadius: SLOT_SIZE / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  btnPressed: { opacity: 0.72, transform: [{ scale: 0.97 }] },
   title: { flex: 1, fontSize: 17, fontWeight: '600', textAlign: 'center' },
 });

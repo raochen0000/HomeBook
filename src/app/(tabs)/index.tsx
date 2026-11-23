@@ -6,9 +6,7 @@ import { Button, Host, List, Section, Spacer, VStack } from '@expo/ui/swift-ui';
 import {
   accessibilityHint,
   accessibilityLabel,
-  background,
   buttonStyle,
-  clipShape,
   contentShape,
   font,
   foregroundStyle,
@@ -22,7 +20,6 @@ import {
   listStyle,
   onAppear,
   scrollDisabled,
-  shadow,
   shapes,
 } from '@expo/ui/swift-ui/modifiers';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -30,7 +27,7 @@ import { onlineManager } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, AppState, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -52,7 +49,7 @@ import {
 } from '@/api';
 import { ThemedText } from '@/components/themed-text';
 import { toast } from '@/components/toast';
-import { Radius, Space, TabBarInset, useCategoryColors, usePalette } from '@/constants/design';
+import { Space, TabBarInset, useCategoryColors, usePalette } from '@/constants/design';
 import {
   DayGroup,
   EndOfListHint,
@@ -75,7 +72,6 @@ import { useSession } from '@/lib/auth';
 import { daysToMonthEnd } from '@/lib/budget';
 import { isNetworkAvailable } from '@/lib/query-network';
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
-import { supportsLiquidGlass } from '@/lib/liquid-glass';
 import {
   clockTime,
   currentPeriod,
@@ -110,18 +106,10 @@ const HOME_CONTENT_INSETS = {
 const EMPTY_HERO_RESERVE = 196;
 
 /**
- * iOS 走 SwiftUI 原生 Button：系统负责按压态、触控与 VoiceOver 语义；Android / Web 保留 RN 回退。
+ * SwiftUI Button 提供原生按压态和触控。
  * 浮层定位仍留在 RN 壳上，避免 SwiftUI Host 与页面滚动容器争夺布局所有权。
  */
-function RecordFloatingActionButton({
-  onPress,
-  surfaceColor,
-  iconColor,
-}: {
-  onPress: () => void;
-  surfaceColor: string;
-  iconColor: string;
-}) {
+function RecordFloatingActionButton({ onPress, iconColor }: { onPress: () => void; iconColor: string }) {
   const { width } = useWindowDimensions();
   const travel = Math.max(0, width - 56 - Space[4] * 2);
   const [side, setSide] = useState<RecordFabSide>('right');
@@ -175,61 +163,6 @@ function RecordFloatingActionButton({
     });
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ translateX: position.get() }] }));
 
-  let button;
-  if (Platform.OS === 'ios') {
-    const surfaceModifiers = supportsLiquidGlass()
-      ? [
-          // iOS 26+：使用不叠加色调的系统 Liquid Glass。
-          glassEffect({
-            glass: { variant: 'regular', interactive: true },
-            shape: 'circle',
-          }),
-        ]
-      : [
-          // 旧系统没有 Liquid Glass，回退为无描边的中性实底，仍保持 56pt 触控面。
-          background(surfaceColor, shapes.circle()),
-          clipShape('circle'),
-          shadow({ color: '#29000000', radius: 10, x: 0, y: 3 }),
-        ];
-
-    button = (
-      <Host matchContents>
-        <Button
-          label={t('home.recordCta')}
-          systemImage="plus"
-          onPress={onPress}
-          modifiers={[
-            buttonStyle('plain'),
-            labelStyle('iconOnly'),
-            font({ size: RECORD_FAB_ICON_SIZE, weight: 'medium' }),
-            foregroundStyle(iconColor),
-            frame({ width: 56, height: 56 }),
-            contentShape(shapes.circle()),
-            ...surfaceModifiers,
-            accessibilityLabel(t('home.recordCta')),
-            accessibilityHint(t('home.recordA11yHint')),
-          ]}
-        />
-      </Host>
-    );
-  } else {
-    button = (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('home.recordCta')}
-        accessibilityHint={t('home.recordA11yHint')}
-        onPress={onPress}
-        style={({ pressed }) => [
-          styles.fabFallback,
-          { backgroundColor: surfaceColor, shadowColor: '#000' },
-          pressed ? styles.fabPressed : null,
-        ]}
-      >
-        <SymbolView name="plus" tintColor={iconColor} size={RECORD_FAB_ICON_SIZE} weight="medium" />
-      </Pressable>
-    );
-  }
-
   if (!ready) return null;
   return (
     <GestureHandlerRootView style={styles.fabLayer} pointerEvents="box-none">
@@ -252,7 +185,24 @@ function RecordFloatingActionButton({
           }}
           onAccessibilityTap={onPress}
         >
-          {button}
+          <Host matchContents>
+            <Button
+              label={t('home.recordCta')}
+              systemImage="plus"
+              onPress={onPress}
+              modifiers={[
+                buttonStyle('plain'),
+                labelStyle('iconOnly'),
+                font({ size: RECORD_FAB_ICON_SIZE, weight: 'medium' }),
+                foregroundStyle(iconColor),
+                frame({ width: 56, height: 56 }),
+                contentShape(shapes.circle()),
+                glassEffect({ glass: { variant: 'regular', interactive: true }, shape: 'circle' }),
+                accessibilityLabel(t('home.recordCta')),
+                accessibilityHint(t('home.recordA11yHint')),
+              ]}
+            />
+          </Host>
         </Animated.View>
       </GestureDetector>
     </GestureHandlerRootView>
@@ -726,11 +676,7 @@ export default function HomeScreen() {
       </View>
 
       {/* 记一笔 悬浮钮（IA §2：Tab Bar 右上方常驻） */}
-      <RecordFloatingActionButton
-        onPress={openCreate}
-        surfaceColor={palette.floatingActionSurface}
-        iconColor={palette.onFloatingActionSurface}
-      />
+      <RecordFloatingActionButton onPress={openCreate} iconColor={palette.onFloatingActionSurface} />
 
       {/* 记账面板（流程 2 + 编辑/删除 流程 10） */}
       <RecordSheet
@@ -760,7 +706,7 @@ export default function HomeScreen() {
 
       {/* 预算设置（降级态户主 CTA → 流程 8） */}
 
-      {/* 流水详情弹窗（点击列表项 → 只读详情；点遮罩/X 关闭） */}
+      {/* 流水详情弹窗（点击列表项 → 只读详情；系统下拉关闭） */}
       <TransactionDetailSheet
         visible={detail.open}
         transaction={detail.txn}
@@ -801,16 +747,4 @@ const styles = StyleSheet.create({
   emptyHint: { fontSize: 15, lineHeight: 20, textAlign: 'center' },
   fabLayer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   fabHost: { position: 'absolute', right: Space[4], bottom: 96, width: 56, height: 56 },
-  fabFallback: {
-    width: 56,
-    height: 56,
-    borderRadius: Radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowOpacity: 0.16,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 5,
-  },
-  fabPressed: { opacity: 0.82, transform: [{ scale: 0.96 }] },
 });

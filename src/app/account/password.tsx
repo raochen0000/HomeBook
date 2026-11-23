@@ -15,12 +15,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
+import { PasswordVisibilityButton, SwiftUITextField } from '@/components/swift-ui-text-field';
 import { toast } from '@/components/toast';
 import { Radius, Space, usePalette } from '@/constants/design';
-import { singleLineTextInputStyle } from '@/constants/text-input';
 import { requireSensitiveReauthentication } from '@/features/auth/sensitive-reauth';
 import { t, useLocalePreference } from '@/i18n';
 import { updatePassword, useSession } from '@/lib/auth';
@@ -111,46 +110,38 @@ export default function PasswordScreen() {
           <View style={[styles.field, { backgroundColor: palette.card }]}>
             <SymbolView name="lock" tintColor={palette.textTertiary} size={16} />
             <View style={styles.fieldGap} />
-            <TextInput
-              style={[styles.input, { color: palette.textPrimary }]}
+            <SwiftUITextField
+              fillRow
+              color={palette.textPrimary}
               placeholder={t('account.newPasswordPlaceholder', { min: MIN_LEN })}
-              placeholderTextColor={palette.textTertiary}
               value={pwd}
               onChangeText={setPwd}
-              secureTextEntry={!showPwd}
-              autoCapitalize="none"
-              autoComplete="new-password"
-              autoCorrect={false}
-              textContentType="newPassword"
+              secure={!showPwd}
+              contentType="newPassword"
               editable={!busy}
             />
-            <Pressable
-              hitSlop={8}
+            <PasswordVisibilityButton
+              visible={showPwd}
+              color={palette.textSecondary}
               onPress={() => setShowPwd((v) => !v)}
-              accessibilityLabel={showPwd ? t('auth.hidePassword') : t('auth.showPasswordOnly')}
-            >
-              <SymbolView name={showPwd ? 'eye.slash' : 'eye'} tintColor={palette.textSecondary} size={18} />
-            </Pressable>
+            />
           </View>
 
           {/* 确认新密码 */}
           <View style={[styles.field, { backgroundColor: palette.card }]}>
             <SymbolView name="lock.rotation" tintColor={palette.textTertiary} size={16} />
             <View style={styles.fieldGap} />
-            <TextInput
-              style={[styles.input, { color: palette.textPrimary }]}
+            <SwiftUITextField
+              fillRow
+              color={palette.textPrimary}
               placeholder={t('account.confirmPasswordPlaceholder')}
-              placeholderTextColor={palette.textTertiary}
               value={confirm}
               onChangeText={setConfirm}
-              secureTextEntry={!showPwd}
-              autoCapitalize="none"
-              autoComplete="new-password"
-              autoCorrect={false}
-              textContentType="newPassword"
+              secure={!showPwd}
+              contentType="newPassword"
               editable={!busy}
               onSubmitEditing={onSave}
-              returnKeyType="done"
+              returnKey="done"
             />
           </View>
 
@@ -203,7 +194,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space[4],
   },
   fieldGap: { width: Space[2] },
-  input: singleLineTextInputStyle,
 
   errorRow: { flexDirection: 'row', alignItems: 'center', gap: Space[1], paddingHorizontal: Space[1] },
   errorText: { fontSize: 12 },
