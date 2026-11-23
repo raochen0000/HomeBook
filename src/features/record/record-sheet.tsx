@@ -84,6 +84,7 @@ import {
   sortCategoriesByUsage,
   type CategoryUsageEvent,
 } from './category-usage';
+import { displayParts, KEY_ROWS, rawToCents } from './amount-entry';
 import { MemberPopover } from './member-popover';
 import { isLikelyNetworkError, isSaveAttemptTimeout, SAVE_NETWORK_TIMEOUT_MS, withDeadline } from './save-attempt';
 
@@ -107,28 +108,8 @@ export type RecordSheetProps = {
   onDismiss?: () => void;
 };
 
-/** 数字键盘按行排布（便于画分割线，形成网格分割感）。 */
-const KEY_ROWS = [
-  ['1', '2', '3'],
-  ['4', '5', '6'],
-  ['7', '8', '9'],
-  ['.', '0', '⌫'],
-] as const;
-
 // 固定时间触发区域，使时间文字变化时 Popover 锚点保持不变。
 const TIME_TRIGGER_WIDTH = 96;
-
-/** 把正在输入的金额字符串拆为「整数（含千分位） + 小数」用于展示。 */
-function displayParts(raw: string): { integer: string; decimal: string; hasDot: boolean } {
-  const [intRaw = '', decRaw] = raw.split('.');
-  const intNum = intRaw === '' ? 0 : Number(intRaw);
-  return { integer: intNum.toLocaleString('en-US'), decimal: decRaw ?? '', hasDot: raw.includes('.') };
-}
-
-/** 输入串 → 分（bigint 口径）。 */
-function rawToCents(raw: string): number {
-  return Math.round(Number(raw || '0') * 100);
-}
 
 /** 外壳：原生 pageSheet。内部表单只在打开时挂载，靠 useState 初值按 editing 还原（避免 setState-in-effect）。 */
 export function RecordSheet({ visible, onClose, onDismiss, familyId, recorderId, editing, onSaved }: RecordSheetProps) {

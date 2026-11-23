@@ -70,6 +70,7 @@ import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { currentPeriodInTimeZone } from '@/lib/format';
 import { isNetworkAvailable } from '@/lib/query-network';
 
+import { displayParts, KEY_ROWS, rawToCents } from './amount-entry';
 import { MemberPopover } from './member-popover';
 import { isLikelyNetworkError, isSaveAttemptTimeout, SAVE_NETWORK_TIMEOUT_MS, withDeadline } from './save-attempt';
 
@@ -87,23 +88,6 @@ export type RecurringSheetProps = {
   /** 保存成功回调（父层据此尝试补记已到期的规则）。 */
   onSaved?: () => void;
 };
-
-const KEY_ROWS = [
-  ['1', '2', '3'],
-  ['4', '5', '6'],
-  ['7', '8', '9'],
-  ['.', '0', '⌫'],
-] as const;
-
-function displayParts(raw: string): { integer: string; decimal: string; hasDot: boolean } {
-  const [intRaw = '', decRaw] = raw.split('.');
-  const intNum = intRaw === '' ? 0 : Number(intRaw);
-  return { integer: intNum.toLocaleString('en-US'), decimal: decRaw ?? '', hasDot: raw.includes('.') };
-}
-
-function rawToCents(raw: string): number {
-  return Math.round(Number(raw || '0') * 100);
-}
 
 /** 当月 1 日的 YYYY-MM-DD（新建规则的 start_date）。 */
 function firstOfCurrentMonth(timezone: string): string {

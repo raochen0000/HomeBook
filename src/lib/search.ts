@@ -2,6 +2,8 @@
  * 搜索筛选条件的纯逻辑层（流程 14 / PRD §16）：条件结构、区间解析与即时校验。
  * 检索与合计由服务端 RPC 完成，见 `src/api/analytics.ts`。
  */
+import { addDays, startOfLocalDay as startOfDay } from '@/lib/local-date';
+
 export type TxnType = 'expense' | 'income';
 
 export type DatePresetKey = 'all' | 'thisMonth' | 'lastMonth' | 'last7' | 'last30' | 'thisYear' | 'custom';
@@ -36,16 +38,6 @@ export const EMPTY_FILTERS: SearchFilters = {
 };
 
 export type ValidationError = { amount: boolean; date: boolean };
-
-function startOfDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
-
-function addDays(d: Date, n: number): Date {
-  const r = new Date(d);
-  r.setDate(r.getDate() + n);
-  return r;
-}
 
 /** 解析金额区间为「分」；空串或非法（非数 / 负数）→ null。 */
 export function resolveAmountRange(filters: SearchFilters): { minCents: number | null; maxCents: number | null } {
