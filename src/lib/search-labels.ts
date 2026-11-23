@@ -73,10 +73,6 @@ export function compactAmountFilterLabel(minYuan: string, maxYuan: string, symbo
   return `≤${symbol}${trimNumberText(max)}`;
 }
 
-export function isAmountFilterUnrestricted(minYuan: string, maxYuan: string): boolean {
-  return minYuan.trim() === '' && maxYuan.trim() === '';
-}
-
 function shortDate(d: Date, showYear: boolean): string {
   const mm = (d.getMonth() + 1).toString().padStart(2, '0');
   const dd = d.getDate().toString().padStart(2, '0');

@@ -1,7 +1,7 @@
 # HomeBook
 
 家庭协作记账 iOS App（Expo SDK 58 + React Native + TypeScript，后端 Supabase）。
-产品 / 技术文档见 [`docs/`](docs/)（PRD / MVP / IA / DESIGN / DATAMODEL / TECH）。
+产品 / 技术文档见 [`docs/`](docs/)（PRD / IA / DESIGN / DATAMODEL / TECH）。
 
 ## 本地开发与构建
 
@@ -33,32 +33,12 @@ npm run ios:sim:clean  # 救援版：重装 Pod + 清构建缓存 + 重编。pod
 
 App 源码在 **`src/app`**（[expo-router](https://docs.expo.dev/router/introduction) 文件式路由）+ **`src/features`** / **`src/api`** / **`src/lib`**。
 
-## Get a fresh project
-
-When you're ready, run:
+### 验证
 
 ```bash
-npm run reset-project
+pnpm exec tsc --noEmit
+pnpm lint
+pnpm test          # Vitest 单元测试
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
-
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+数据库测试位于 `supabase/tests/`，需在已应用全部迁移的本地 Supabase 上运行 `supabase test db`。

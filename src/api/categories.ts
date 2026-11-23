@@ -66,7 +66,7 @@ export function useCategoryLayout() {
   });
 }
 
-// ── 按家庭隐藏系统分类（流程 11 / MVP §2.4）──────────────────────────────────
+// ── 按家庭隐藏系统分类（流程 11）────────────────────────────────────────────
 // 系统分类是全局单行，不能改其全局 status；隐藏走 family_hidden_categories 覆盖表。
 // 隐藏项在全局仍 active，故 useCategories() 仍能解析历史流水的分类名（显示零回归），
 // 只在「记账/预算选择器」用 useVisibleCategories 剔除。

@@ -2,15 +2,15 @@ import { useFamilyCurrency } from '@/features/family/currency-context';
 import { useCurrencyDraft } from '@/features/family/use-currency-draft';
 import { onlineManager, useQueryClient } from '@tanstack/react-query';
 /**
- * 报表（Tab 2，流程 9 完整版）：周/月/年维度切换 + 收支结余概览 + 结余率仪表 + 消费趋势折线
- * + 累计同期对比双线 + 收支对比双柱 + 支出分类占比环形图 + 分类环比 + 成员贡献条形图
- * + 大额支出 Top 5 + 收入结构环形图 + 分类明细下钻。
- * 月度总结入口已上移首页 hero「本月脉搏卡」（全屏可翻月，PRD §11），报表内不再设入口。
- * 口径（PRD §11）：收支结余 / 结余率统计全部流水（含储蓄类，对账）；分类占比 / 趋势 / 累计同期
+ * 报表（Tab 2，流程 9）：支出 / 收入 / 结余三页 + 周/月/年/自定义周期 + 成员与分类筛选。
+ * 各页卡片可显隐排序（见 PRD §11.5.1 / §18.3.1.1）；趋势为发生额柱图 + 均线，
+ * 同期比较由概览比较行进入分析页；结余率在结余页卡片内点按查看，无独立仪表卡。
+ * 月度总结入口在首页 hero「本月脉搏卡」（全屏可翻月），报表内不再设入口。
+ * 口径（PRD §11）：收支结余 / 结余率统计全部流水（含储蓄类，对账）；分类占比 / 趋势
  * / 分类环比 / 成员贡献 / 大额 Top N 仅算「支出 + source=normal」；收入结构仅算 source=normal 收入
  * （均排除储蓄类）。
  */
-import { Button as UIButton, DatePicker, Host, Picker, Popover, VStack, Text as UIText } from '@expo/ui/swift-ui';
+import { DatePicker, Host, Picker, Popover, Button as UIButton, Text as UIText, VStack } from '@expo/ui/swift-ui';
 import {
   background,
   datePickerStyle,
@@ -45,15 +45,15 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Circle, Defs, G, Line, Pattern, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 
 import {
-  fetchReportAnalytics,
   DEFAULT_ACCOUNTING_PREFS,
   EMPTY_REPORT_ANALYTICS,
+  fetchReportAnalytics,
   useAccountingPrefs,
+  useAllCategories,
   useBudget,
   useBudgetProgress,
-  useAllCategories,
-  useCategoryLayout,
   useCategoryDetail,
+  useCategoryLayout,
   useFamilyMembers,
   useMyFamily,
   useMyProfile,
@@ -70,30 +70,29 @@ import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-heade
 import { ThemedText } from '@/components/themed-text';
 import { UserAvatar } from '@/components/user-avatar';
 import { Radius, Space, TabBarInset, useCategoryColors, usePalette, useSheetPalette } from '@/constants/design';
-import { WaterfallGraph, type WaterfallItem } from '@/features/report/waterfall-graph';
 import { CategoryMomCard, IncomeExpenseCard, TopExpensesCard, type TopItem } from '@/features/report/advanced';
+import type { ReportAnalysisView } from '@/features/report/analysis-pages';
+import { Donut } from '@/features/report/donut';
+import { filterRequests, prepareFilterResults } from '@/features/report/filter-logic';
+import { ReportFilterSheet } from '@/features/report/filter-sheet';
+import { useReportInsights, type FinancialInsight } from '@/features/report/insights-context';
+import { MoreStatsEntryCard } from '@/features/report/more-stats-ui';
+import { isOfflinePeriodUnavailable } from '@/features/report/period-availability';
 import {
   ReportCardHeader,
-  ReportPreviewCard,
   ReportDetailText,
   ReportDisclosure,
   ReportEmptyGroup,
   ReportFilterButton,
+  ReportPreviewCard,
 } from '@/features/report/presentation';
-import { compactReportCards, reportComparisonChange, reportComparisonRangeLabel } from '@/lib/report-presentation';
-import { Donut } from '@/features/report/donut';
-import { ReportFilterSheet } from '@/features/report/filter-sheet';
-import { filterRequests, prepareFilterResults } from '@/features/report/filter-logic';
-import { MoreStatsEntryCard } from '@/features/report/more-stats-ui';
-import type { ReportAnalysisView } from '@/features/report/analysis-pages';
-import { useReportInsights, type FinancialInsight } from '@/features/report/insights-context';
-import { isOfflinePeriodUnavailable } from '@/features/report/period-availability';
+import { WaterfallGraph, type WaterfallItem } from '@/features/report/waterfall-graph';
 import { TAB_HEADER_ESTIMATED_HEIGHT, useCollapsibleHeader } from '@/features/shared/use-collapsible-header';
 import { hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { displayCategoryName, i18n, INTL_LOCALE, NATIVE_LOCALE, t, useLocalePreference } from '@/i18n';
 import { fromI18nLanguage } from '@/i18n/locale';
-import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { buildCategoryHierarchy, categoryDescendantIds, type CategoryHierarchy } from '@/lib/category-hierarchy';
+import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { calendarDateInTimeZone, currentPeriod, maskAmount, signForNet } from '@/lib/format';
 import { memberDisplayName } from '@/lib/member-name';
 import { isNetworkAvailable, requestNetworkRecovery, useNetworkAvailable } from '@/lib/query-network';
@@ -117,6 +116,7 @@ import {
   type Dimension,
 } from '@/lib/report';
 import { resolveScopeCardLayout, type ReportCardId, type ReportScope } from '@/lib/report-cards';
+import { compactReportCards, reportComparisonChange, reportComparisonRangeLabel } from '@/lib/report-presentation';
 
 type CatSlice = { id: string; name: string; amount: number; color: string; symbol: string };
 /** 分类下钻：单类用 id；「其它」聚合用 categoryIds。 */

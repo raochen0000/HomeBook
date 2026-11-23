@@ -1,16 +1,7 @@
 /**
- * 搜索检索的纯逻辑层（流程 14 / PRD §16）。
- *
- * 不依赖 UI / 主题，只做「过滤 + 合计」。当前数据源是已加载到内存的流水
- * （Supabase + React Query 全量加载），将来切到本地 WatermelonDB 时，只需替换
- * 调用处传入的 txns 来源（或把这里的条件改写为 SQL where），UI 层无需改动。
- *
- * 合计口径（PRD §16.5 / §16.6）：支出 / 收入 / 净额默认排除储蓄类流水
- * （`source !== 'normal'`），与对账「日常消费」口径一致；储蓄类仍可出现在结果列表中
- * （由调用方标注），但金额不并入合计。
+ * 搜索筛选条件的纯逻辑层（流程 14 / PRD §16）：条件结构、区间解析与即时校验。
+ * 检索与合计由服务端 RPC 完成，见 `src/api/analytics.ts`。
  */
-import type { Transaction } from '@/api';
-
 export type TxnType = 'expense' | 'income';
 
 export type DatePresetKey = 'all' | 'thisMonth' | 'lastMonth' | 'last7' | 'last30' | 'thisYear' | 'custom';
@@ -42,24 +33,6 @@ export const EMPTY_FILTERS: SearchFilters = {
   customTo: null,
   amountMinYuan: '',
   amountMaxYuan: '',
-};
-
-export type SearchContext = {
-  /** category_id → 可供关键词命中的名称（存库名 + 翻译名） */
-  categoryNamesById: Map<string, string[]>;
-  /** user_id → 昵称（关键词命中成员名用） */
-  recorderNameById: Map<string, string>;
-  /** 当前登录用户 id（关键词命中「我」用） */
-  myId: string | undefined;
-  /** 当前语言下「我」的标签 */
-  meLabel: string;
-};
-
-export type SearchTotals = {
-  count: number;
-  expenseCents: number;
-  incomeCents: number;
-  netCents: number;
 };
 
 export type ValidationError = { amount: boolean; date: boolean };
@@ -153,67 +126,4 @@ export function hasAnyQuery(filters: SearchFilters): boolean {
     filters.amountMinYuan.trim() !== '' ||
     filters.amountMaxYuan.trim() !== ''
   );
-}
-
-function matchesKeyword(t: Transaction, kw: string, ctx: SearchContext): boolean {
-  if (kw === '') return true;
-  const catNames = ctx.categoryNamesById.get(t.category_id) ?? [];
-  const recName = t.recorder_user_id === ctx.myId ? ctx.meLabel : (ctx.recorderNameById.get(t.recorder_user_id) ?? '');
-  const hay = `${t.note ?? ''} ${catNames.join(' ')} ${recName}`.toLowerCase();
-  return hay.includes(kw);
-}
-
-/**
- * 执行检索：返回命中流水（按记账时间倒序）+ 合计。
- * 维度间为 AND（逐步收窄）。校验不通过（金额 / 日期区间非法）时返回空结果与 valid=false。
- */
-export function runSearch(
-  txns: Transaction[],
-  filters: SearchFilters,
-  ctx: SearchContext,
-  now = new Date(),
-): { matched: Transaction[]; totals: SearchTotals; valid: boolean } {
-  const errors = validateFilters(filters);
-  if (errors.amount || errors.date) {
-    return { matched: [], totals: { count: 0, expenseCents: 0, incomeCents: 0, netCents: 0 }, valid: false };
-  }
-
-  const kw = filters.keyword.trim().toLowerCase();
-  const { fromMs, toMs } = resolveDateRange(filters, now);
-  const { minCents, maxCents } = resolveAmountRange(filters);
-
-  const matched: Transaction[] = [];
-  let expenseCents = 0;
-  let incomeCents = 0;
-
-  for (const t of txns) {
-    const ttype: TxnType = t.type === 'income' ? 'income' : 'expense';
-    if (filters.types.size > 0 && !filters.types.has(ttype)) continue;
-    if (filters.categoryIds.size > 0 && !filters.categoryIds.has(t.category_id)) continue;
-    if (filters.recorderIds.size > 0 && !filters.recorderIds.has(t.recorder_user_id)) continue;
-
-    const ts = new Date(t.occurred_at).getTime();
-    if (fromMs != null && ts < fromMs) continue;
-    if (toMs != null && ts >= toMs) continue;
-
-    if (minCents != null && t.amount < minCents) continue;
-    if (maxCents != null && t.amount > maxCents) continue;
-
-    if (!matchesKeyword(t, kw, ctx)) continue;
-
-    matched.push(t);
-    // 合计口径：仅普通流水计入金额；储蓄类（source !== 'normal'）不并入（PRD §16.5/§16.6）。
-    if (t.source === 'normal') {
-      if (ttype === 'income') incomeCents += t.amount;
-      else expenseCents += t.amount;
-    }
-  }
-
-  matched.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
-
-  return {
-    matched,
-    totals: { count: matched.length, expenseCents, incomeCents, netCents: incomeCents - expenseCents },
-    valid: true,
-  };
 }

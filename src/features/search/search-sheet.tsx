@@ -1,7 +1,7 @@
 /**
  * 搜索（流程 14 / PRD §16）：独立路由页，按参考图实现。
  * 顶栏：返回 + 搜索框 + 筛选入口；统一面板内编辑筛选草稿。
- * 空态：最近搜索卡片 + 引导插图；无结果：search-empty.png 占位图。
+ * 空态：最近搜索卡片 + 引导插图；无结果：SearchEmptyIllustration 占位图。
  * 结果列表复用首页 DayGroup（点击查看详情、左滑编辑/删除）。
  */
 import {
@@ -21,8 +21,8 @@ import {
   autocorrectionDisabled,
   buttonStyle,
   controlSize,
-  foregroundColor,
   font,
+  foregroundColor,
   frame,
   glassEffect,
   labelStyle,
@@ -63,8 +63,8 @@ import { TransactionDetailSheet } from '@/features/home/transaction-detail-sheet
 import { useAvatarFiles } from '@/features/home/use-avatar-files';
 import { RecordSheet } from '@/features/record/record-sheet';
 import { alertOk, categorySearchNames, displayCategoryName, t, useLocalePreference } from '@/i18n';
-import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { buildCategoryHierarchy, matchingCategoryIds } from '@/lib/category-hierarchy';
+import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { clockTime, dayKey, humanDay, signForType } from '@/lib/format';
 import { memberDisplayName } from '@/lib/member-name';
 import { isNetworkAvailable } from '@/lib/query-network';

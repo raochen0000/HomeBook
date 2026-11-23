@@ -1,4 +1,4 @@
--- 家账 HomeBook · 全量建库脚本（58 个迁移按序合并）
+-- HomeBook · 全量建库脚本（67 个迁移按序合并）
 -- 用法：在自托管实例的 Studio → SQL Editor 整段粘贴执行一次。
 -- 全程包在一个事务里，任一步出错整体回滚，便于安全重试。
 -- 注意：表无 IF NOT EXISTS，仅供首次建库；重复执行会因对象已存在而报错（属预期）。
@@ -5442,5 +5442,1638 @@ revoke all on function private.freeze_membership_nickname() from public, anon, a
 create trigger memberships_freeze_nickname
   before insert or update of status on public.memberships
   for each row execute function private.freeze_membership_nickname();
+
+-- ============================================================
+-- >>> migrations/20261101065802_recurring_daily_yearly_background.sql
+-- ============================================================
+-- Daily, monthly and yearly recurring entries. All due dates use Asia/Shanghai;
+-- the scheduler and the existing authenticated catch-up RPC share one generator.
+
+alter table public.recurring_transactions
+  drop constraint recurring_transactions_frequency_check,
+  drop constraint recurring_transactions_day_of_month_check,
+  add column month_of_year integer,
+  add column next_due_date date;
+
+alter table public.recurring_transactions
+  add constraint recurring_frequency_check check (frequency in ('daily', 'monthly', 'yearly')),
+  add constraint recurring_schedule_check check (
+    (frequency = 'daily' and day_of_month = 1 and month_of_year is null)
+    or (frequency = 'monthly' and day_of_month between 1 and 28 and month_of_year is null)
+    or (frequency = 'yearly' and month_of_year is not null and month_of_year between 1 and 12 and day_of_month between 1 and
+      extract(day from (make_date(2000, month_of_year, 1) + interval '1 month - 1 day'))::integer)
+  );
+
+-- Returns the first occurrence on or after p_from. 2000 is a leap year, so
+-- February 29 remains selectable; in other years the day is clamped to Feb 28.
+create or replace function private.recurring_next_date(
+  p_frequency text, p_day integer, p_month integer, p_from date
+) returns date
+language plpgsql immutable
+set search_path = ''
+as $$
+declare
+  v_year integer := extract(year from p_from)::integer;
+  v_month integer := extract(month from p_from)::integer;
+  v_date date;
+  v_last_day integer;
+begin
+  if p_frequency = 'daily' then
+    return p_from;
+  elsif p_frequency = 'monthly' then
+    v_date := make_date(v_year, v_month, p_day);
+    if v_date < p_from then
+      v_date := (date_trunc('month', p_from) + interval '1 month')::date + (p_day - 1);
+    end if;
+    return v_date;
+  elsif p_frequency = 'yearly' then
+    v_last_day := extract(day from (make_date(v_year, p_month, 1) + interval '1 month - 1 day'))::integer;
+    v_date := make_date(v_year, p_month, least(p_day, v_last_day));
+    if v_date < p_from then
+      v_year := v_year + 1;
+      v_last_day := extract(day from (make_date(v_year, p_month, 1) + interval '1 month - 1 day'))::integer;
+      v_date := make_date(v_year, p_month, least(p_day, v_last_day));
+    end if;
+    return v_date;
+  end if;
+  raise exception 'Unsupported recurring frequency' using errcode = '22023';
+end;
+$$;
+revoke all on function private.recurring_next_date(text, integer, integer, date) from public, anon, authenticated;
+
+-- The server establishes start dates so device clocks/timezones cannot start a
+-- daily rule early. Existing monthly start dates and their catch-up are retained.
+create or replace function private.prepare_recurring_schedule()
+returns trigger language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v_today date := (now() at time zone 'Asia/Shanghai')::date;
+begin
+  if tg_op = 'INSERT' then
+    if new.frequency in ('daily', 'yearly') then
+      new.start_date := v_today + 1;
+    end if;
+    new.next_due_date := private.recurring_next_date(new.frequency, new.day_of_month, new.month_of_year, new.start_date);
+  elsif new.frequency is distinct from old.frequency
+     or new.day_of_month is distinct from old.day_of_month
+     or new.month_of_year is distinct from old.month_of_year
+     or new.start_date is distinct from old.start_date then
+    if new.frequency = 'daily' and old.frequency is distinct from 'daily' then
+      new.start_date := v_today + 1;
+    elsif new.frequency = 'yearly' and (old.frequency is distinct from 'yearly'
+       or new.day_of_month is distinct from old.day_of_month
+       or new.month_of_year is distinct from old.month_of_year) then
+      new.start_date := v_today + 1;
+    end if;
+    new.next_due_date := private.recurring_next_date(new.frequency, new.day_of_month, new.month_of_year, new.start_date);
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.prepare_recurring_schedule() from public, anon, authenticated;
+
+update public.recurring_transactions
+set next_due_date = private.recurring_next_date(frequency, day_of_month, month_of_year, start_date);
+alter table public.recurring_transactions alter column next_due_date set not null;
+create trigger prepare_recurring_schedule
+  before insert or update on public.recurring_transactions
+  for each row execute function private.prepare_recurring_schedule();
+create index recurring_transactions_due_idx
+  on public.recurring_transactions (next_due_date) where enabled;
+
+-- In addition to legacy month keys, a date key prevents duplicates if a rule's
+-- frequency changes after an entry has already been generated on that date.
+alter table public.recurring_runs add column scheduled_date date;
+update public.recurring_runs r
+set scheduled_date = (t.occurred_at at time zone coalesce(f.timezone, 'Asia/Shanghai'))::date
+from public.transactions t, public.recurring_transactions rule
+join public.families f on f.id = rule.family_id
+where r.transaction_id = t.id and r.rule_id = rule.id;
+create unique index recurring_runs_rule_date_idx
+  on public.recurring_runs (rule_id, scheduled_date) where scheduled_date is not null;
+
+-- p_family_id is supplied only by the authenticated wrapper, or null by the
+-- private cron job. p_now is injectable for deterministic database tests.
+create or replace function private.generate_due_recurring_transactions(
+  p_family_id uuid, p_now timestamptz
+) returns integer
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v_cutoff date := ((p_now at time zone 'Asia/Shanghai') - interval '6 hours')::date;
+  v_rule public.recurring_transactions;
+  v_due date;
+  v_period text;
+  v_run_id uuid;
+  v_txn_id uuid;
+  v_count integer := 0;
+  v_processed integer := 0;
+  v_count_before integer;
+  v_processed_before integer;
+begin
+  for v_rule in
+    select * from public.recurring_transactions
+    where enabled and next_due_date <= v_cutoff
+      and (end_date is null or next_due_date <= end_date)
+      and (p_family_id is null or family_id = p_family_id)
+    order by next_due_date, id
+    limit 1000
+    for update skip locked
+  loop
+    v_count_before := v_count;
+    v_processed_before := v_processed;
+    begin
+      v_due := v_rule.next_due_date;
+      while v_due <= v_cutoff and (v_rule.end_date is null or v_due <= v_rule.end_date)
+        and v_processed < 1000 loop
+        v_period := case v_rule.frequency
+          when 'daily' then 'day:' || to_char(v_due, 'YYYY-MM-DD')
+          when 'yearly' then 'year:' || to_char(v_due, 'YYYY')
+          else to_char(v_due, 'YYYY-MM')
+        end;
+        v_run_id := null;
+        insert into public.recurring_runs (rule_id, period_key, scheduled_date)
+        values (v_rule.id, v_period, v_due)
+        on conflict do nothing
+        returning id into v_run_id;
+        if v_run_id is not null then
+          insert into public.transactions
+            (family_id, type, amount, category_id, note, occurred_at, recorder_user_id, source)
+          values (v_rule.family_id, v_rule.type, v_rule.amount, v_rule.category_id, v_rule.note,
+            (v_due::timestamp + interval '6 hours') at time zone 'Asia/Shanghai',
+            v_rule.recorder_user_id, 'normal')
+          returning id into v_txn_id;
+          update public.recurring_runs set transaction_id = v_txn_id where id = v_run_id;
+          v_count := v_count + 1;
+        end if;
+        v_processed := v_processed + 1;
+        v_due := private.recurring_next_date(v_rule.frequency, v_rule.day_of_month, v_rule.month_of_year, v_due + 1);
+      end loop;
+      update public.recurring_transactions set next_due_date = v_due where id = v_rule.id;
+    exception when others then
+      -- Roll back this rule only; another rule must not prevent other entries.
+      v_count := v_count_before;
+      v_processed := v_processed_before;
+      raise warning 'Recurring rule % failed (SQLSTATE %)', v_rule.id, SQLSTATE;
+    end;
+    exit when v_processed >= 1000;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke all on function private.generate_due_recurring_transactions(uuid, timestamptz) from public, anon, authenticated;
+
+-- Retain the public RPC for installed clients and the current-family catch-up.
+create or replace function public.generate_due_recurring_transactions()
+returns integer language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_family_id uuid;
+begin
+  if v_uid is null then
+    raise exception '未认证' using errcode = '28000';
+  end if;
+  select current_family_id into v_family_id from public.profiles where id = v_uid;
+  if v_family_id is null then return 0; end if;
+  if not private.is_family_member(v_family_id) then
+    raise exception '无权访问该家庭' using errcode = '42501';
+  end if;
+  return private.generate_due_recurring_transactions(v_family_id, now());
+end;
+$$;
+revoke execute on function public.generate_due_recurring_transactions() from public, anon;
+grant execute on function public.generate_due_recurring_transactions() to authenticated;
+
+-- One bounded batch per minute; the cutoff prevents today's entry before 06:00.
+-- Repeated runs also catch up after an outage without relying on an open app.
+select cron.schedule('homebook-recurring-generate', '* * * * *',
+  'select private.generate_due_recurring_transactions(null, now())');
+
+-- ============================================================
+-- >>> migrations/20261101120441_hierarchical_categories.sql
+-- ============================================================
+-- Family-specific category hierarchy. Existing category IDs remain valid for
+-- old transactions, recurring rules and older clients.
+-- Defer existing category references so family deletion can remove categories,
+-- transactions, budgets, recurring rules and savings in any cascade order,
+-- while still rejecting deletes that would leave dangling records at commit.
+alter table public.transactions alter constraint transactions_category_id_fkey deferrable initially deferred;
+alter table public.transactions alter constraint transactions_savings_goal_id_fkey deferrable initially deferred;
+alter table public.budget_categories alter constraint budget_categories_category_id_fkey deferrable initially deferred;
+alter table public.recurring_transactions alter constraint recurring_transactions_category_id_fkey deferrable initially deferred;
+alter table public.recurring_runs alter constraint recurring_runs_transaction_id_fkey deferrable initially deferred;
+alter table public.savings_entries alter constraint savings_entries_transaction_id_fkey deferrable initially deferred;
+
+create table public.family_category_layout (
+  family_id uuid not null references public.families(id) on delete cascade,
+  category_id uuid not null references public.categories(id) on delete cascade,
+  parent_category_id uuid,
+  is_group boolean not null default false,
+  legacy_entry boolean not null default false,
+  created_at timestamptz not null default now(),
+  primary key (family_id, category_id),
+  foreign key (family_id, parent_category_id)
+    references public.family_category_layout (family_id, category_id) on delete cascade,
+  check ((is_group and parent_category_id is null) or (not is_group and parent_category_id is not null)),
+  check (not legacy_entry or is_group),
+  check (category_id is distinct from parent_category_id)
+);
+
+create index family_category_layout_parent_idx
+  on public.family_category_layout (family_id, parent_category_id)
+  where parent_category_id is not null;
+
+alter table public.family_category_layout enable row level security;
+grant select, insert, update, delete on public.family_category_layout to authenticated;
+create policy family_category_layout_select on public.family_category_layout
+  for select to authenticated using (private.is_family_member(family_id));
+create policy family_category_layout_insert on public.family_category_layout
+  for insert to authenticated with check (private.is_family_member(family_id));
+create policy family_category_layout_update on public.family_category_layout
+  for update to authenticated using (private.is_family_member(family_id))
+  with check (private.is_family_member(family_id));
+create policy family_category_layout_delete on public.family_category_layout
+  for delete to authenticated using (private.is_family_member(family_id));
+
+-- Serialize changes within a family before enforcing sibling name uniqueness.
+drop index public.categories_uniq_name_per_family;
+
+create or replace function private.lock_category_family()
+returns trigger language plpgsql set search_path = '' as $$
+declare v_family uuid;
+begin
+  if tg_op = 'DELETE' then v_family := old.family_id; else v_family := new.family_id; end if;
+  if v_family is not null then
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_family::text, 831726));
+  end if;
+  return coalesce(new, old);
+end;
+$$;
+
+create trigger categories_lock_family before insert or update on public.categories
+  for each row execute function private.lock_category_family();
+create trigger family_category_layout_lock_family before insert or update or delete on public.family_category_layout
+  for each row execute function private.lock_category_family();
+
+create or replace function private.check_category_sibling_names()
+returns trigger language plpgsql set search_path = '' as $$
+declare
+  v_family uuid;
+  v_category uuid;
+begin
+  if tg_op = 'DELETE' then v_family := old.family_id; else v_family := new.family_id; end if;
+  if v_family is null then return null; end if;
+  if tg_table_name = 'categories' then
+    if tg_op = 'UPDATE' and (new.name, new.status) is not distinct from (old.name, old.status) then
+      return null;
+    end if;
+    v_category := new.id;
+  else
+    if tg_op = 'UPDATE' and new.parent_category_id is not distinct from old.parent_category_id then
+      return null;
+    end if;
+    -- Promoting an existing root to a group does not change its sibling set.
+    if tg_op = 'INSERT' and new.is_group then return null; end if;
+    if tg_op = 'DELETE' then v_category := old.category_id; else v_category := new.category_id; end if;
+  end if;
+  if exists (
+    select 1
+    from public.categories a
+    join public.categories b on a.id < b.id and a.name = b.name and a.type = b.type
+    left join public.family_category_layout la on la.family_id = v_family and la.category_id = a.id
+    left join public.family_category_layout lb on lb.family_id = v_family and lb.category_id = b.id
+    where (a.id = v_category or b.id = v_category)
+      and (a.family_id is null or a.family_id = v_family)
+      and (b.family_id is null or b.family_id = v_family)
+      and a.status = 'active' and b.status = 'active'
+      and la.parent_category_id is not distinct from lb.parent_category_id
+  ) then
+    raise exception '同一层级已有同名分类' using errcode = '23505';
+  end if;
+  return null;
+end;
+$$;
+
+create constraint trigger category_sibling_names
+  after insert or update on public.categories deferrable initially deferred
+  for each row execute function private.check_category_sibling_names();
+create constraint trigger category_layout_sibling_names
+  after insert or update or delete on public.family_category_layout deferrable initially deferred
+  for each row execute function private.check_category_sibling_names();
+
+create or replace function private.validate_category_layout()
+returns trigger language plpgsql set search_path = '' as $$
+declare
+  v_category public.categories;
+  v_parent public.categories;
+  v_old_parent uuid;
+  v_has_history boolean;
+begin
+  if tg_op = 'DELETE' then
+    -- Family deletion cascades through this table; never block that cleanup.
+    if not exists (select 1 from public.families where id = old.family_id) then return old; end if;
+    if old.is_group then raise exception '一级分类不能直接移除，请停用或隐藏'; end if;
+    v_old_parent := old.parent_category_id;
+    if exists (select 1 from public.budget_categories bc join public.budgets b on b.id = bc.budget_id
+               where b.family_id = old.family_id and bc.category_id = v_old_parent)
+       and not private.is_family_owner(old.family_id) then
+      raise exception '涉及分类预算，请由户主调整分类';
+    end if;
+    return old;
+  end if;
+
+  if tg_op = 'UPDATE' and (new.family_id, new.category_id, new.is_group, new.legacy_entry)
+     is distinct from (old.family_id, old.category_id, old.is_group, old.legacy_entry) then
+    raise exception '分类层级标识不可修改';
+  end if;
+
+  select * into v_category from public.categories where id = new.category_id;
+  if not found or (v_category.family_id is not null and v_category.family_id <> new.family_id)
+     or v_category.status <> 'active' or v_category.name like '储蓄·%' then
+    raise exception '分类不属于当前家庭或不可用';
+  end if;
+
+  if new.is_group then
+    if not new.legacy_entry and (exists (select 1 from public.transactions t where t.family_id = new.family_id and t.category_id = new.category_id)
+       or exists (select 1 from public.budget_categories bc join public.budgets b on b.id = bc.budget_id
+                  where b.family_id = new.family_id and bc.category_id = new.category_id)) then
+      raise exception '已有流水或预算的分类必须保留未细分入口';
+    end if;
+    if exists (select 1 from public.budget_categories bc join public.budgets b on b.id = bc.budget_id
+               where b.family_id = new.family_id and bc.category_id = new.category_id)
+       and not private.is_family_owner(new.family_id) then
+      raise exception '已有分类预算，请由户主确认细分';
+    end if;
+    return new;
+  end if;
+
+  select c.* into v_parent
+  from public.categories c join public.family_category_layout l
+    on l.family_id = new.family_id and l.category_id = c.id and l.is_group
+  where c.id = new.parent_category_id and c.status = 'active';
+  if not found or v_parent.type <> v_category.type then
+    raise exception '上级分类不可用或收支类型不一致';
+  end if;
+  if exists (select 1 from public.budget_categories bc join public.budgets b on b.id = bc.budget_id
+             join public.families f on f.id = b.family_id
+             where b.family_id = new.family_id and bc.category_id = new.category_id
+               and b.period >= to_char(now() at time zone f.timezone, 'YYYY-MM')) then
+    raise exception '该分类已有预算，请户主先调整预算后再归组';
+  end if;
+
+  if tg_op = 'UPDATE' then v_old_parent := old.parent_category_id; end if;
+  select exists (select 1 from public.transactions t
+                 where t.family_id = new.family_id and t.category_id = new.category_id and not t.is_deleted)
+    into v_has_history;
+  if v_has_history and not private.is_family_owner(new.family_id)
+     and exists (select 1 from public.budget_categories bc join public.budgets b on b.id = bc.budget_id
+                 where b.family_id = new.family_id
+                   and bc.category_id in (new.parent_category_id, v_old_parent)) then
+    raise exception '归组将影响预算，请由户主确认';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger validate_category_layout before insert or update or delete on public.family_category_layout
+  for each row execute function private.validate_category_layout();
+
+-- Family-scoped triggers can fire while the family itself is being deleted.
+-- Do not recreate its revision row after the parent row has disappeared.
+create or replace function private.touch_family_revision(p_family_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if p_family_id is null or not exists (select 1 from public.families where id = p_family_id) then return; end if;
+  insert into public.family_data_revisions (family_id, revision, updated_at)
+    values (p_family_id, 1, now())
+    on conflict (family_id) do update
+      set revision = public.family_data_revisions.revision + 1, updated_at = now();
+end;
+$$;
+revoke all on function private.touch_family_revision(uuid) from public, anon, authenticated;
+
+create trigger family_data_revisions_on_category_layout
+  after insert or update or delete on public.family_category_layout
+  for each row execute function private.tg_touch_family_revision_from_family_id();
+
+-- Enforce the existing owner-only archive/hide contract at the database boundary.
+create or replace function private.guard_category_owner_actions()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' then
+    if new.family_id is null or new.is_system then raise exception '不能创建系统分类'; end if;
+  else
+    if (new.id, new.family_id, new.is_system, new.type) is distinct from (old.id, old.family_id, old.is_system, old.type) then
+      raise exception '分类归属和类型不可修改';
+    end if;
+    if new.status is distinct from old.status and not private.is_family_owner(old.family_id) then
+      raise exception '仅户主可停用分类' using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+create trigger categories_guard_owner before insert or update on public.categories
+  for each row when (current_user = 'authenticated') execute function private.guard_category_owner_actions();
+
+drop policy fhc_insert_member on public.family_hidden_categories;
+drop policy fhc_delete_member on public.family_hidden_categories;
+create policy fhc_insert_owner on public.family_hidden_categories for insert to authenticated
+  with check (private.is_family_owner(family_id));
+create policy fhc_delete_owner on public.family_hidden_categories for delete to authenticated
+  using (private.is_family_owner(family_id));
+create or replace function private.protect_fallback_categories()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if exists (select 1 from public.categories where id = new.category_id and name in ('其他支出', '其他收入')) then
+    raise exception '兜底分类不可隐藏';
+  end if;
+  return new;
+end;
+$$;
+create trigger protect_fallback_categories before insert on public.family_hidden_categories
+  for each row execute function private.protect_fallback_categories();
+
+drop policy budgets_insert_member on public.budgets;
+drop policy budgets_update_member on public.budgets;
+drop policy budgets_delete_member on public.budgets;
+create policy budgets_insert_owner on public.budgets for insert to authenticated
+  with check (private.is_family_owner(family_id));
+create policy budgets_update_owner on public.budgets for update to authenticated
+  using (private.is_family_owner(family_id)) with check (private.is_family_owner(family_id));
+create policy budgets_delete_owner on public.budgets for delete to authenticated
+  using (private.is_family_owner(family_id));
+drop policy budget_categories_insert_member on public.budget_categories;
+drop policy budget_categories_update_member on public.budget_categories;
+drop policy budget_categories_delete_member on public.budget_categories;
+create policy budget_categories_insert_owner on public.budget_categories for insert to authenticated
+  with check (exists (select 1 from public.budgets b where b.id = budget_id and private.is_family_owner(b.family_id)));
+create policy budget_categories_update_owner on public.budget_categories for update to authenticated
+  using (exists (select 1 from public.budgets b where b.id = budget_id and private.is_family_owner(b.family_id)))
+  with check (exists (select 1 from public.budgets b where b.id = budget_id and private.is_family_owner(b.family_id)));
+create policy budget_categories_delete_owner on public.budget_categories for delete to authenticated
+  using (exists (select 1 from public.budgets b where b.id = budget_id and private.is_family_owner(b.family_id)));
+
+-- Group and child creation are atomic, so duplicate sibling names are checked
+-- after the new child has acquired its parent rather than against root items.
+create or replace function public.create_hierarchical_category(
+  p_family_id uuid, p_name text, p_icon text, p_type text, p_color_key text,
+  p_parent_category_id uuid default null, p_is_group boolean default false
+) returns public.categories language plpgsql security invoker set search_path = '' as $$
+declare v_category public.categories;
+begin
+  if not private.is_family_member(p_family_id) then raise exception '无家庭权限' using errcode = '42501'; end if;
+  if p_is_group and p_parent_category_id is not null then raise exception '最多支持两级分类'; end if;
+  if btrim(p_name) = '' or char_length(btrim(p_name)) > 6 or p_type not in ('expense', 'income') then
+    raise exception '分类名称或类型无效';
+  end if;
+  insert into public.categories (family_id, name, icon, type, color_key, is_system, status)
+    values (p_family_id, btrim(p_name), p_icon, p_type, p_color_key, false, 'active')
+    returning * into v_category;
+  if p_is_group or p_parent_category_id is not null then
+    insert into public.family_category_layout (family_id, category_id, parent_category_id, is_group, legacy_entry)
+      values (p_family_id, v_category.id, p_parent_category_id, p_is_group, false);
+  end if;
+  return v_category;
+end;
+$$;
+revoke all on function public.create_hierarchical_category(uuid, text, text, text, text, uuid, boolean) from public, anon;
+grant execute on function public.create_hierarchical_category(uuid, text, text, text, text, uuid, boolean) to authenticated;
+
+-- Existing category budget writes used several HTTP requests. The new RPC is
+-- atomic, and legacy clients are stopped before they can partially replace a
+-- family budget once that family uses the hierarchy.
+create or replace function private.guard_hierarchical_budget_write()
+returns trigger language plpgsql set search_path = '' as $$
+declare v_family uuid;
+begin
+  if tg_table_name = 'budgets' then
+    if tg_op = 'DELETE' then v_family := old.family_id; else v_family := new.family_id; end if;
+  else
+    select b.family_id into v_family from public.budgets b where b.id = coalesce(new.budget_id, old.budget_id);
+  end if;
+  if current_user = 'authenticated' and exists (
+    select 1 from public.family_category_layout l where l.family_id = v_family
+  ) then
+    raise exception '此家庭已启用分类层级，请升级后再修改预算';
+  end if;
+  return coalesce(new, old);
+end;
+$$;
+create trigger guard_hierarchical_budgets before insert or update or delete on public.budgets
+  for each row execute function private.guard_hierarchical_budget_write();
+create trigger guard_hierarchical_budget_categories before insert or update or delete on public.budget_categories
+  for each row execute function private.guard_hierarchical_budget_write();
+
+create or replace function public.save_family_budget(
+  p_family_id uuid, p_period text, p_total_amount bigint, p_alert_enabled boolean, p_categories jsonb
+) returns void language plpgsql security definer set search_path = '' as $$
+declare v_budget_id uuid;
+begin
+  if (select auth.uid()) is null or not private.is_family_owner(p_family_id) then
+    raise exception '仅户主可设置预算' using errcode = '42501';
+  end if;
+  if p_period !~ '^\d{4}-(0[1-9]|1[0-2])$' or p_total_amount <= 0
+     or jsonb_typeof(p_categories) <> 'array' then raise exception '预算参数无效'; end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_family_id::text, 831726));
+  perform 1 from public.families where id = p_family_id for update;
+  if exists (
+    select 1 from jsonb_to_recordset(p_categories) as item(category_id uuid, amount bigint)
+    left join public.categories c on c.id = item.category_id
+    left join public.family_category_layout l on l.family_id = p_family_id and l.category_id = c.id
+    where c.id is null or (c.family_id is not null and c.family_id <> p_family_id)
+      or c.type <> 'expense' or c.status <> 'active' or c.name like '储蓄·%'
+      or item.amount is null or item.amount <= 0 or l.parent_category_id is not null
+  ) then raise exception '预算只能设置给有效的一级支出分类'; end if;
+  insert into public.budgets (family_id, period, total_amount, alert_enabled)
+    values (p_family_id, p_period, p_total_amount, p_alert_enabled)
+    on conflict (family_id, period) do update
+      set total_amount = excluded.total_amount, alert_enabled = excluded.alert_enabled
+    returning id into v_budget_id;
+  delete from public.budget_categories where budget_id = v_budget_id;
+  insert into public.budget_categories (budget_id, category_id, amount)
+    select v_budget_id, category_id, amount
+    from jsonb_to_recordset(p_categories) as item(category_id uuid, amount bigint);
+end;
+$$;
+revoke all on function public.save_family_budget(uuid, text, bigint, boolean, jsonb) from public, anon;
+grant execute on function public.save_family_budget(uuid, text, bigint, boolean, jsonb) to authenticated;
+
+create or replace function public.get_category_move_impact(
+  p_family_id uuid, p_category_id uuid, p_parent_id uuid, p_period text
+) returns jsonb language plpgsql security invoker stable set search_path = '' as $$
+declare
+  v_family public.families;
+  v_source uuid;
+  v_target uuid := coalesce(p_parent_id, p_category_id);
+  v_start timestamptz;
+  v_end timestamptz;
+  v_category_used bigint;
+  v_source_used bigint;
+  v_target_used bigint;
+  v_source_budget bigint;
+  v_target_budget bigint;
+  v_has_own_budget boolean;
+  v_has_affected_budget boolean;
+begin
+  if not private.is_family_member(p_family_id) then raise exception '无家庭权限' using errcode = '42501'; end if;
+  if p_period !~ '^\d{4}-(0[1-9]|1[0-2])$' then raise exception '账期格式无效'; end if;
+  select * into v_family from public.families where id = p_family_id;
+  if not exists (select 1 from public.categories where id = p_category_id and (family_id is null or family_id = p_family_id)) then
+    raise exception '分类不属于当前家庭';
+  end if;
+  if p_parent_id is not null and not exists (
+    select 1 from public.family_category_layout where family_id = p_family_id and category_id = p_parent_id and is_group
+  ) then raise exception '一级分类不存在'; end if;
+  select coalesce((select parent_category_id from public.family_category_layout
+                   where family_id = p_family_id and category_id = p_category_id), p_category_id) into v_source;
+  v_start := (p_period || '-01 00:00:00')::timestamp at time zone v_family.timezone;
+  v_end := ((p_period || '-01')::date + interval '1 month')::timestamp at time zone v_family.timezone;
+  select coalesce(sum(t.amount) filter (where t.category_id = p_category_id), 0),
+         coalesce(sum(t.amount) filter (where coalesce(l.parent_category_id, t.category_id) = v_source), 0),
+         coalesce(sum(t.amount) filter (where coalesce(l.parent_category_id, t.category_id) = v_target), 0)
+    into v_category_used, v_source_used, v_target_used
+  from public.transactions t
+  left join public.family_category_layout l on l.family_id = t.family_id and l.category_id = t.category_id
+  where t.family_id = p_family_id and not t.is_deleted and t.type = 'expense' and t.source = 'normal'
+    and t.occurred_at >= v_start and t.occurred_at < v_end;
+  select max(bc.amount) filter (where bc.category_id = v_source),
+         max(bc.amount) filter (where bc.category_id = v_target)
+    into v_source_budget, v_target_budget
+  from public.budgets b join public.budget_categories bc on bc.budget_id = b.id
+  where b.family_id = p_family_id and b.period = p_period;
+  select exists (select 1 from public.budget_categories bc join public.budgets b on b.id = bc.budget_id
+                 join public.families f on f.id = b.family_id
+                 where b.family_id = p_family_id and bc.category_id = p_category_id
+                   and b.period >= to_char(now() at time zone f.timezone, 'YYYY-MM'))
+    into v_has_own_budget;
+  select exists (select 1 from public.budget_categories bc join public.budgets b on b.id = bc.budget_id
+                 where b.family_id = p_family_id and bc.category_id in (v_source, v_target))
+    into v_has_affected_budget;
+  return jsonb_build_object('sourceId', v_source, 'targetId', v_target, 'categoryUsed', v_category_used,
+    'sourceUsed', v_source_used, 'targetUsed', v_target_used, 'sourceBudget', v_source_budget,
+    'targetBudget', v_target_budget, 'hasOwnBudget', v_has_own_budget, 'hasAffectedBudget', v_has_affected_budget);
+end;
+$$;
+revoke all on function public.get_category_move_impact(uuid, uuid, uuid, text) from public, anon;
+grant execute on function public.get_category_move_impact(uuid, uuid, uuid, text) to authenticated;
+
+-- Recalculate complete family-period aggregates using the current hierarchy.
+create or replace function public.get_monthly_summary(p_period text)
+returns table (
+  earliest_period text,
+  transaction_count bigint,
+  income_amount bigint,
+  expense_amount bigint,
+  consumption_expense_amount bigint,
+  previous_income_amount bigint,
+  previous_expense_amount bigint,
+  max_expense_id uuid,
+  max_expense_amount bigint,
+  max_expense_category_id uuid,
+  max_expense_occurred_at timestamptz,
+  top_category_id uuid,
+  top_category_amount bigint,
+  top_recorder_user_id uuid,
+  top_recorder_count bigint
+)
+language plpgsql
+security invoker
+stable
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_family public.families;
+  v_start timestamptz;
+  v_end timestamptz;
+  v_prev_start timestamptz;
+  v_prev_end timestamptz;
+  v_previous_compare_end timestamptz;
+  v_day_cap integer;
+begin
+  if v_uid is null then
+    raise exception '未认证' using errcode = '28000';
+  end if;
+  if p_period !~ '^\d{4}-(0[1-9]|1[0-2])$' then
+    raise exception '账期格式必须为 YYYY-MM' using errcode = '22007';
+  end if;
+
+  select f.* into v_family
+  from public.families f
+  join public.memberships m on m.family_id = f.id
+  where m.user_id = v_uid and m.status = 'active'
+  limit 1;
+  if not found then return; end if;
+
+  v_start := (p_period || '-01 00:00:00')::timestamp at time zone v_family.timezone;
+  v_end := ((p_period || '-01')::date + interval '1 month')::timestamp at time zone v_family.timezone;
+  v_prev_start := ((p_period || '-01')::date - interval '1 month')::timestamp at time zone v_family.timezone;
+  v_prev_end := v_start;
+  v_day_cap := extract(day from (now() at time zone v_family.timezone))::integer;
+  v_previous_compare_end := case
+    when p_period = to_char(now() at time zone v_family.timezone, 'YYYY-MM')
+      then least(v_prev_end, v_prev_start + v_day_cap * interval '1 day')
+    else v_prev_end
+  end;
+
+  return query
+  with scoped as materialized (
+    select t.*
+    from public.transactions t
+    where t.family_id = v_family.id
+      and t.is_deleted = false
+      and t.occurred_at >= v_prev_start
+      and t.occurred_at < v_end
+  ),
+  current_period as materialized (
+    select * from scoped where occurred_at >= v_start
+  ),
+  previous_period as materialized (
+    select * from scoped where occurred_at < v_previous_compare_end
+  ),
+  earliest as (
+    select to_char(min(t.occurred_at at time zone v_family.timezone), 'YYYY-MM') as period
+    from public.transactions t
+    where t.family_id = v_family.id and t.is_deleted = false
+  ),
+  totals as (
+    select
+      count(*)::bigint as transaction_count,
+      coalesce(sum(amount) filter (where type = 'income'), 0)::bigint as income_amount,
+      coalesce(sum(amount) filter (where type = 'expense'), 0)::bigint as expense_amount,
+      coalesce(sum(amount) filter (where type = 'expense' and source = 'normal'), 0)::bigint as consumption_expense_amount
+    from current_period
+  ),
+  previous_totals as (
+    select
+      coalesce(sum(amount) filter (where type = 'income'), 0)::bigint as income_amount,
+      coalesce(sum(amount) filter (where type = 'expense'), 0)::bigint as expense_amount
+    from previous_period
+  ),
+  max_expense as (
+    select id, amount, category_id, occurred_at
+    from current_period
+    where type = 'expense' and source = 'normal'
+    order by amount desc, occurred_at desc, id desc
+    limit 1
+  ),
+  top_category as (
+    select coalesce(l.parent_category_id, c.category_id) as category_id, sum(c.amount)::bigint as amount
+    from current_period c
+    left join public.family_category_layout l on l.family_id = v_family.id and l.category_id = c.category_id
+    where c.type = 'expense' and c.source = 'normal'
+    group by coalesce(l.parent_category_id, c.category_id)
+    order by sum(c.amount) desc, category_id
+    limit 1
+  ),
+  top_recorder as (
+    select recorder_user_id, count(*)::bigint as count
+    from current_period
+    group by recorder_user_id
+    order by count(*) desc, recorder_user_id
+    limit 1
+  )
+  select
+    earliest.period,
+    totals.transaction_count,
+    totals.income_amount,
+    totals.expense_amount,
+    totals.consumption_expense_amount,
+    previous_totals.income_amount,
+    previous_totals.expense_amount,
+    max_expense.id,
+    max_expense.amount,
+    max_expense.category_id,
+    max_expense.occurred_at,
+    top_category.category_id,
+    top_category.amount,
+    top_recorder.recorder_user_id,
+    top_recorder.count
+  from totals
+  cross join previous_totals
+  cross join earliest
+  left join max_expense on true
+  left join top_category on true
+  left join top_recorder on true;
+end;
+$$;
+
+
+create or replace function public.get_budget_progress(p_period text)
+returns table (used_amount bigint, category_usage jsonb)
+language plpgsql
+security invoker
+stable
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_family public.families;
+  v_start timestamptz;
+  v_end timestamptz;
+begin
+  if v_uid is null then raise exception '未认证' using errcode = '28000'; end if;
+  if p_period !~ '^\d{4}-(0[1-9]|1[0-2])$' then
+    raise exception '账期格式必须为 YYYY-MM' using errcode = '22007';
+  end if;
+
+  select f.* into v_family
+  from public.families f join public.memberships m on m.family_id = f.id
+  where m.user_id = v_uid and m.status = 'active'
+  limit 1;
+  if not found then return; end if;
+
+  v_start := (p_period || '-01 00:00:00')::timestamp at time zone v_family.timezone;
+  v_end := ((p_period || '-01')::date + interval '1 month')::timestamp at time zone v_family.timezone;
+
+  return query
+  with expenses as (
+    select coalesce(l.parent_category_id, t.category_id) as category_id, t.amount
+    from public.transactions t
+    left join public.family_category_layout l on l.family_id = t.family_id and l.category_id = t.category_id
+    where t.family_id = v_family.id
+      and not t.is_deleted
+      and t.type = 'expense'
+      and t.source = 'normal'
+      and t.occurred_at >= v_start
+      and t.occurred_at < v_end
+  ),
+  grouped as (
+    select category_id, sum(amount)::bigint as amount
+    from expenses
+    group by category_id
+  )
+  select
+    coalesce((select sum(amount) from expenses), 0)::bigint,
+    coalesce(jsonb_object_agg(category_id, amount), '{}'::jsonb)
+  from grouped;
+end;
+$$;
+
+
+create or replace function public.get_report_analytics(
+  p_start date,
+  p_end date,
+  p_previous_start date,
+  p_history_start date,
+  p_member_ids uuid[] default '{}'::uuid[],
+  p_category_ids uuid[] default '{}'::uuid[])
+returns jsonb
+language plpgsql
+security invoker
+stable
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_family public.families;
+  v_start timestamptz;
+  v_end timestamptz;
+  v_previous_start timestamptz;
+  v_history_start timestamptz;
+begin
+  if v_uid is null then raise exception '未认证' using errcode = '28000'; end if;
+  if p_start >= p_end or p_previous_start >= p_start or p_history_start > p_start then
+    raise exception '报表日期范围无效' using errcode = '22007';
+  end if;
+  select f.* into v_family
+  from public.families f join public.memberships m on m.family_id = f.id
+  where m.user_id = v_uid and m.status = 'active'
+  limit 1;
+  if not found then return '{}'::jsonb; end if;
+
+  v_start := p_start::timestamp at time zone v_family.timezone;
+  v_end := p_end::timestamp at time zone v_family.timezone;
+  v_previous_start := p_previous_start::timestamp at time zone v_family.timezone;
+  v_history_start := p_history_start::timestamp at time zone v_family.timezone;
+
+  return (
+    with scoped as materialized (
+      select t.*, coalesce(l.parent_category_id, t.category_id) as group_category_id
+      from public.transactions t
+      left join public.family_category_layout l on l.family_id = t.family_id and l.category_id = t.category_id
+      where t.family_id = v_family.id and t.is_deleted = false
+        and t.occurred_at >= v_history_start and t.occurred_at < v_end
+        and (cardinality(p_member_ids) = 0 or t.recorder_user_id = any(p_member_ids))
+        and (cardinality(p_category_ids) = 0 or t.category_id = any(p_category_ids))
+    ),
+    current_rows as materialized (
+      select * from scoped where occurred_at >= v_start
+    ),
+    previous_rows as materialized (
+      select * from scoped where occurred_at >= v_previous_start and occurred_at < v_start
+    ),
+    summary as (
+      select jsonb_build_object(
+        'transactionCount', count(*),
+        'incomeAmount', coalesce(sum(amount) filter (where type = 'income'), 0),
+        'expenseAmount', coalesce(sum(amount) filter (where type = 'expense'), 0),
+        'expenseNormalAmount', coalesce(sum(amount) filter (where type = 'expense' and source = 'normal'), 0)
+      ) as value from current_rows
+    ),
+    expense_categories as (
+      select jsonb_agg(jsonb_build_object('categoryId', category_id, 'currentAmount', current_amount, 'previousAmount', previous_amount)
+                       order by current_amount desc, previous_amount desc, category_id)
+      from (
+        select group_category_id as category_id,
+          coalesce(sum(amount) filter (where occurred_at >= v_start), 0)::bigint as current_amount,
+          coalesce(sum(amount) filter (where occurred_at < v_start), 0)::bigint as previous_amount
+        from (select * from current_rows union all select * from previous_rows) x
+        where type = 'expense' and source = 'normal'
+        group by group_category_id
+      ) grouped
+    ),
+    income_categories as (
+      select jsonb_agg(jsonb_build_object('categoryId', category_id, 'amount', amount) order by amount desc, category_id)
+      from (
+        select group_category_id as category_id, sum(amount)::bigint as amount
+        from current_rows where type = 'income' and source = 'normal'
+        group by group_category_id
+      ) grouped
+    ),
+    expense_children as (
+      select jsonb_agg(jsonb_build_object('parentId', group_category_id, 'categoryId', category_id,
+                         'currentAmount', current_amount, 'previousAmount', previous_amount)
+                       order by current_amount desc, category_id)
+      from (
+        select group_category_id, category_id,
+          coalesce(sum(amount) filter (where occurred_at >= v_start), 0)::bigint as current_amount,
+          coalesce(sum(amount) filter (where occurred_at < v_start), 0)::bigint as previous_amount
+        from (select * from current_rows union all select * from previous_rows) x
+        where type = 'expense' and source = 'normal'
+        group by group_category_id, category_id
+      ) grouped
+    ),
+    income_children as (
+      select jsonb_agg(jsonb_build_object('parentId', group_category_id, 'categoryId', category_id, 'amount', amount)
+                       order by amount desc, category_id)
+      from (
+        select group_category_id, category_id, sum(amount)::bigint as amount
+        from current_rows where type = 'income' and source = 'normal'
+        group by group_category_id, category_id
+      ) grouped
+    ),
+    members as (
+      select jsonb_agg(jsonb_build_object(
+        'userId', recorder_user_id, 'count', transaction_count,
+        'incomeAmount', income_amount, 'expenseAmount', expense_amount,
+        'expenseNormalAmount', expense_normal_amount
+      ) order by expense_normal_amount desc, recorder_user_id)
+      from (
+        select recorder_user_id, count(*)::bigint as transaction_count,
+          coalesce(sum(amount) filter (where type = 'income'), 0)::bigint as income_amount,
+          coalesce(sum(amount) filter (where type = 'expense'), 0)::bigint as expense_amount,
+          coalesce(sum(amount) filter (where type = 'expense' and source = 'normal'), 0)::bigint as expense_normal_amount
+        from current_rows group by recorder_user_id
+      ) grouped
+    ),
+    member_categories as (
+      select jsonb_agg(jsonb_build_object('userId', recorder_user_id, 'categoryId', category_id, 'amount', amount)
+                       order by recorder_user_id, amount desc, category_id)
+      from (
+        select recorder_user_id, group_category_id as category_id, sum(amount)::bigint as amount
+        from current_rows where type = 'expense' and source = 'normal'
+        group by recorder_user_id, group_category_id
+      ) grouped
+    ),
+    top_expenses as (
+      select jsonb_agg(jsonb_build_object('id', id, 'categoryId', category_id, 'note', note, 'amount', amount,
+                                           'occurredAt', occurred_at) order by amount desc, occurred_at desc, id desc)
+      from (
+        select id, category_id, note, amount, occurred_at
+        from current_rows where type = 'expense' and source = 'normal'
+        order by amount desc, occurred_at desc, id desc limit 5
+      ) ranked
+    ),
+    days as (
+      select jsonb_agg(jsonb_build_object(
+        'date', day, 'incomeAmount', income_amount, 'expenseAmount', expense_amount,
+        'incomeNormalAmount', income_normal_amount, 'expenseNormalAmount', expense_normal_amount
+      ) order by day)
+      from (
+        select (occurred_at at time zone v_family.timezone)::date::text as day,
+          coalesce(sum(amount) filter (where type = 'income'), 0)::bigint as income_amount,
+          coalesce(sum(amount) filter (where type = 'expense'), 0)::bigint as expense_amount,
+          coalesce(sum(amount) filter (where type = 'income' and source = 'normal'), 0)::bigint as income_normal_amount,
+          coalesce(sum(amount) filter (where type = 'expense' and source = 'normal'), 0)::bigint as expense_normal_amount
+        from scoped group by (occurred_at at time zone v_family.timezone)::date
+      ) grouped
+    )
+    select jsonb_build_object(
+      'summary', (select value from summary),
+      'expenseCategories', coalesce((select * from expense_categories), '[]'::jsonb),
+      'incomeCategories', coalesce((select * from income_categories), '[]'::jsonb),
+      'expenseCategoryChildren', coalesce((select * from expense_children), '[]'::jsonb),
+      'incomeCategoryChildren', coalesce((select * from income_children), '[]'::jsonb),
+      'members', coalesce((select * from members), '[]'::jsonb),
+      'memberCategories', coalesce((select * from member_categories), '[]'::jsonb),
+      'topExpenses', coalesce((select * from top_expenses), '[]'::jsonb),
+      'days', coalesce((select * from days), '[]'::jsonb)
+    )
+  );
+end;
+$$;
+
+
+create or replace function public.get_report_category_detail_v2(
+  p_start date,
+  p_end date,
+  p_history_start date,
+  p_category_ids uuid[],
+  p_member_ids uuid[],
+  p_type text,
+  p_cursor_occurred_at timestamptz default null,
+  p_cursor_id uuid default null,
+  p_page_size integer default 50)
+returns jsonb
+language plpgsql
+security invoker
+stable
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_family public.families;
+  v_start timestamptz;
+  v_end timestamptz;
+  v_history_start timestamptz;
+  v_page_size integer := least(greatest(p_page_size, 1), 100);
+  v_result jsonb;
+begin
+  if v_uid is null then raise exception '未认证' using errcode = '28000'; end if;
+  if p_start >= p_end or p_history_start > p_start or cardinality(p_category_ids) = 0
+     or p_type not in ('expense', 'income') then
+    raise exception '分类明细参数无效' using errcode = '22007';
+  end if;
+  select f.* into v_family from public.families f join public.memberships m on m.family_id = f.id
+  where m.user_id = v_uid and m.status = 'active' limit 1;
+  if not found then return '{}'::jsonb; end if;
+  v_start := p_start::timestamp at time zone v_family.timezone;
+  v_end := p_end::timestamp at time zone v_family.timezone;
+  v_history_start := p_history_start::timestamp at time zone v_family.timezone;
+
+  with current_rows as materialized (
+      select * from public.transactions t
+      where t.family_id = v_family.id and t.is_deleted = false and t.type = p_type and t.source = 'normal'
+        and (cardinality(p_member_ids) = 0 or t.recorder_user_id = any(p_member_ids))
+        and t.category_id = any(p_category_ids) and t.occurred_at >= v_start and t.occurred_at < v_end
+    ),
+    history_rows as materialized (
+      select * from public.transactions t
+      where t.family_id = v_family.id and t.is_deleted = false and t.type = p_type and t.source = 'normal'
+        and (cardinality(p_member_ids) = 0 or t.recorder_user_id = any(p_member_ids))
+        and t.category_id = any(p_category_ids) and t.occurred_at >= v_history_start and t.occurred_at < v_end
+    ),
+    page as (
+      select id, note, amount, occurred_at from current_rows
+      where p_cursor_occurred_at is null or (occurred_at, id) < (p_cursor_occurred_at, p_cursor_id)
+      order by occurred_at desc, id desc limit v_page_size
+    ),
+    note_groups as (
+      select jsonb_agg(jsonb_build_object('name', name, 'amount', amount, 'count', count) order by amount desc, count desc, name)
+      from (
+        select left(coalesce(nullif(btrim(note), ''), '未填写'), 12) as name, sum(amount)::bigint as amount, count(*)::bigint as count
+        from current_rows group by left(coalesce(nullif(btrim(note), ''), '未填写'), 12)
+        order by sum(amount) desc, count(*) desc, left(coalesce(nullif(btrim(note), ''), '未填写'), 12) limit 5
+      ) grouped
+    ),
+    daily as (
+      select jsonb_agg(jsonb_build_object('date', day, 'amount', amount) order by day)
+      from (
+        select (occurred_at at time zone v_family.timezone)::date::text as day, sum(amount)::bigint as amount
+        from history_rows group by (occurred_at at time zone v_family.timezone)::date
+      ) grouped
+    )
+  select jsonb_build_object(
+      'count', (select count(*) from current_rows),
+      'amount', (select coalesce(sum(amount), 0) from current_rows),
+      'notes', coalesce((select * from note_groups), '[]'::jsonb),
+      'days', coalesce((select * from daily), '[]'::jsonb),
+      'rows', coalesce(
+        (
+          select jsonb_agg(row_value order by occurred_at desc, id desc)
+          from (
+            select
+              jsonb_build_object('id', id, 'note', note, 'amount', amount, 'occurredAt', occurred_at) as row_value,
+              occurred_at,
+              id
+            from page
+          ) page_rows
+        ),
+        '[]'::jsonb
+      )
+    )
+  into v_result;
+  return v_result;
+end;
+$$;
+
+
+revoke all on function public.get_report_category_detail_v2(date, date, date, uuid[], uuid[], text, timestamptz, uuid, integer) from public, anon;
+grant execute on function public.get_report_category_detail_v2(date, date, date, uuid[], uuid[], text, timestamptz, uuid, integer) to authenticated;
+
+-- ============================================================
+-- >>> migrations/20261103050132_recurring_custom_time.sql
+-- ============================================================
+-- Preserve existing schedules at 06:00 Beijing and allow minute precision.
+alter table public.recurring_transactions
+  add column scheduled_minute integer not null default 360
+    check (scheduled_minute between 0 and 1439),
+  drop constraint recurring_schedule_check;
+alter table public.recurring_transactions
+  add constraint recurring_schedule_check check (
+    (frequency = 'daily' and day_of_month = 1 and month_of_year is null)
+    or (frequency = 'monthly' and day_of_month between 1 and 31 and month_of_year is null)
+    or (frequency = 'yearly' and month_of_year is not null and month_of_year between 1 and 12 and day_of_month between 1 and
+      extract(day from (make_date(2000, month_of_year, 1) + interval '1 month - 1 day'))::integer)
+  );
+
+create or replace function private.recurring_next_date(
+  p_frequency text, p_day integer, p_month integer, p_from date
+) returns date
+language plpgsql immutable
+set search_path = ''
+as $$
+declare
+  v_year integer := extract(year from p_from)::integer;
+  v_month integer := extract(month from p_from)::integer;
+  v_date date;
+  v_last_day integer;
+begin
+  if p_frequency = 'daily' then
+    return p_from;
+  elsif p_frequency = 'monthly' then
+    v_last_day := extract(day from (make_date(v_year, v_month, 1) + interval '1 month - 1 day'))::integer;
+    v_date := make_date(v_year, v_month, least(p_day, v_last_day));
+    if v_date < p_from then
+      v_date := (date_trunc('month', p_from) + interval '1 month')::date;
+      v_last_day := extract(day from (v_date + interval '1 month - 1 day'))::integer;
+      v_date := v_date + (least(p_day, v_last_day) - 1);
+    end if;
+    return v_date;
+  elsif p_frequency = 'yearly' then
+    v_last_day := extract(day from (make_date(v_year, p_month, 1) + interval '1 month - 1 day'))::integer;
+    v_date := make_date(v_year, p_month, least(p_day, v_last_day));
+    if v_date < p_from then
+      v_year := v_year + 1;
+      v_last_day := extract(day from (make_date(v_year, p_month, 1) + interval '1 month - 1 day'))::integer;
+      v_date := make_date(v_year, p_month, least(p_day, v_last_day));
+    end if;
+    return v_date;
+  end if;
+  raise exception 'Unsupported recurring frequency' using errcode = '22023';
+end;
+$$;
+revoke all on function private.recurring_next_date(text, integer, integer, date) from public, anon, authenticated;
+
+create or replace function private.generate_due_recurring_transactions(
+  p_family_id uuid, p_now timestamptz
+) returns integer
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v_local_now timestamp := p_now at time zone 'Asia/Shanghai';
+  v_today date := v_local_now::date;
+  v_minute integer := extract(hour from v_local_now)::integer * 60 + extract(minute from v_local_now)::integer;
+  v_rule public.recurring_transactions;
+  v_due date;
+  v_period text;
+  v_run_id uuid;
+  v_txn_id uuid;
+  v_count integer := 0;
+  v_processed integer := 0;
+  v_count_before integer;
+  v_processed_before integer;
+begin
+  for v_rule in
+    select * from public.recurring_transactions
+    where enabled and (next_due_date < v_today
+      or (next_due_date = v_today and scheduled_minute <= v_minute))
+      and (end_date is null or next_due_date <= end_date)
+      and (p_family_id is null or family_id = p_family_id)
+    order by next_due_date, scheduled_minute, id
+    limit 1000
+    for update skip locked
+  loop
+    v_count_before := v_count;
+    v_processed_before := v_processed;
+    begin
+      v_due := v_rule.next_due_date;
+      while (v_due < v_today or (v_due = v_today and v_rule.scheduled_minute <= v_minute))
+        and (v_rule.end_date is null or v_due <= v_rule.end_date)
+        and v_processed < 1000 loop
+        v_period := case v_rule.frequency
+          when 'daily' then 'day:' || to_char(v_due, 'YYYY-MM-DD')
+          when 'yearly' then 'year:' || to_char(v_due, 'YYYY')
+          else to_char(v_due, 'YYYY-MM')
+        end;
+        v_run_id := null;
+        insert into public.recurring_runs (rule_id, period_key, scheduled_date)
+        values (v_rule.id, v_period, v_due)
+        on conflict do nothing
+        returning id into v_run_id;
+        if v_run_id is not null then
+          insert into public.transactions
+            (family_id, type, amount, category_id, note, occurred_at, recorder_user_id, source)
+          values (v_rule.family_id, v_rule.type, v_rule.amount, v_rule.category_id, v_rule.note,
+            (v_due::timestamp + v_rule.scheduled_minute * interval '1 minute') at time zone 'Asia/Shanghai',
+            v_rule.recorder_user_id, 'normal')
+          returning id into v_txn_id;
+          update public.recurring_runs set transaction_id = v_txn_id where id = v_run_id;
+          v_count := v_count + 1;
+        end if;
+        v_processed := v_processed + 1;
+        v_due := private.recurring_next_date(v_rule.frequency, v_rule.day_of_month, v_rule.month_of_year, v_due + 1);
+      end loop;
+      update public.recurring_transactions set next_due_date = v_due where id = v_rule.id;
+    exception when others then
+      -- Roll back this rule only; another rule must not prevent other entries.
+      v_count := v_count_before;
+      v_processed := v_processed_before;
+      raise warning 'Recurring rule % failed (SQLSTATE %)', v_rule.id, SQLSTATE;
+    end;
+    exit when v_processed >= 1000;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke all on function private.generate_due_recurring_transactions(uuid, timestamptz) from public, anon, authenticated;
+
+-- ============================================================
+-- >>> migrations/20261109132927_remove_category_name_length_limit.sql
+-- ============================================================
+-- Remove the category name length limit while retaining existing authorization.
+create or replace function public.create_hierarchical_category(
+  p_family_id uuid, p_name text, p_icon text, p_type text, p_color_key text,
+  p_parent_category_id uuid default null, p_is_group boolean default false
+) returns public.categories language plpgsql security invoker set search_path = '' as $$
+declare v_category public.categories;
+begin
+  if not private.is_family_member(p_family_id) then raise exception '无家庭权限' using errcode = '42501'; end if;
+  if p_is_group and p_parent_category_id is not null then raise exception '最多支持两级分类'; end if;
+  if btrim(p_name) = '' or p_type not in ('expense', 'income') then
+    raise exception '分类名称或类型无效';
+  end if;
+  insert into public.categories (family_id, name, icon, type, color_key, is_system, status)
+    values (p_family_id, btrim(p_name), p_icon, p_type, p_color_key, false, 'active')
+    returning * into v_category;
+  if p_is_group or p_parent_category_id is not null then
+    insert into public.family_category_layout (family_id, category_id, parent_category_id, is_group, legacy_entry)
+      values (p_family_id, v_category.id, p_parent_category_id, p_is_group, false);
+  end if;
+  return v_category;
+end;
+$$;
+
+-- ============================================================
+-- >>> migrations/20261111123444_preserve_recurring_origin.sql
+-- ============================================================
+-- Keep the origin on the transaction even when its recurring rule is deleted.
+alter table public.transactions add column is_recurring boolean not null default false;
+
+-- Recording provenance is not a user edit and must not replace edit metadata.
+create function private.preserve_transaction_edit_metadata() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.is_recurring is distinct from old.is_recurring
+    and (to_jsonb(new) - array['is_recurring', 'updated_at', 'last_editor_user_id'])
+      = (to_jsonb(old) - array['is_recurring', 'updated_at', 'last_editor_user_id']) then
+    new.updated_at := old.updated_at;
+    new.last_editor_user_id := old.last_editor_user_id;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.preserve_transaction_edit_metadata() from public, anon, authenticated;
+create trigger zzz_preserve_transaction_edit_metadata before update on public.transactions
+for each row execute function private.preserve_transaction_edit_metadata();
+
+update public.transactions t set is_recurring = true
+where exists (select 1 from public.recurring_runs r where r.transaction_id = t.id);
+
+create function private.mark_recurring_transaction() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.transaction_id is not null then
+    update public.transactions set is_recurring = true where id = new.transaction_id;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.mark_recurring_transaction() from public, anon, authenticated;
+
+create trigger mark_recurring_transaction
+after insert or update of transaction_id on public.recurring_runs
+for each row execute function private.mark_recurring_transaction();
+
+-- ============================================================
+-- >>> migrations/20261114102112_monthly_summary_story.sql
+-- ============================================================
+-- Additive endpoint: the existing monthly summary remains available to older clients.
+create or replace function public.get_monthly_summary_story(p_period text)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_family public.families;
+  v_start timestamptz;
+  v_end timestamptz;
+  v_prev_start timestamptz;
+  v_prev_end timestamptz;
+  v_previous_compare_end timestamptz;
+  v_day_cap integer;
+begin
+  if (select auth.uid()) is null then
+    raise exception '未认证' using errcode = '28000';
+  end if;
+  if p_period is null or p_period !~ '^\d{4}-(0[1-9]|1[0-2])$' then
+    raise exception '账期格式必须为 YYYY-MM' using errcode = '22007';
+  end if;
+  select f.* into v_family
+  from public.families f
+  join public.memberships m on m.family_id = f.id
+  where m.user_id = (select auth.uid()) and m.status = 'active'
+  limit 1;
+  if not found then return null; end if;
+
+  v_start := (p_period || '-01 00:00:00')::timestamp at time zone v_family.timezone;
+  v_end := ((p_period || '-01')::date + interval '1 month')::timestamp at time zone v_family.timezone;
+  v_prev_start := ((p_period || '-01')::date - interval '1 month')::timestamp at time zone v_family.timezone;
+  v_prev_end := v_start;
+  v_day_cap := extract(day from (now() at time zone v_family.timezone))::integer;
+  v_previous_compare_end := case
+    when p_period = to_char(now() at time zone v_family.timezone, 'YYYY-MM')
+      then least(v_prev_end, (((p_period || '-01')::date - interval '1 month' + v_day_cap * interval '1 day')::timestamp at time zone v_family.timezone))
+    else v_prev_end
+  end;
+
+  return (
+    with scoped as materialized (
+      select t.id, t.amount, t.type, t.source, t.category_id, t.recorder_user_id, t.occurred_at,
+             coalesce(l.parent_category_id, t.category_id) as group_category_id
+      from public.transactions t
+      left join public.family_category_layout l on l.family_id = t.family_id and l.category_id = t.category_id
+      where t.family_id = v_family.id and not t.is_deleted
+        and t.occurred_at >= v_prev_start and t.occurred_at < v_end
+    ),
+    current_rows as materialized (select * from scoped where occurred_at >= v_start),
+    previous_rows as materialized (select * from scoped where occurred_at < v_previous_compare_end),
+    categories as (
+      select group_category_id as category_id,
+        sum(amount) filter (where occurred_at >= v_start)::bigint as current_amount,
+        sum(amount) filter (where occurred_at < v_start)::bigint as previous_amount
+      from (select * from current_rows union all select * from previous_rows) r
+      where type = 'expense' and source = 'normal'
+      group by group_category_id
+    ),
+    ranked_categories as (
+      select * from categories where coalesce(current_amount, 0) > 0
+      order by current_amount desc, category_id limit 3
+    ),
+    growth as (
+      select * from categories where coalesce(current_amount, 0) > coalesce(previous_amount, 0)
+      order by coalesce(current_amount, 0) - coalesce(previous_amount, 0) desc, category_id limit 1
+    ),
+    expenses as (
+      select * from current_rows where type = 'expense' and source = 'normal'
+      order by amount desc, occurred_at desc, id desc limit 3
+    )
+    select jsonb_build_object(
+      'previousCount', (select count(*) from previous_rows),
+      'participantCount', (select count(distinct recorder_user_id) from current_rows),
+      'categories', coalesce((select jsonb_agg(jsonb_build_object(
+        'categoryId', category_id, 'amount', current_amount, 'previousAmount', coalesce(previous_amount, 0)
+      ) order by current_amount desc, category_id) from ranked_categories), '[]'::jsonb),
+      'growth', (select jsonb_build_object('categoryId', category_id, 'amount', current_amount,
+        'previousAmount', coalesce(previous_amount, 0)) from growth),
+      'expenses', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'categoryId', category_id,
+        'amount', amount, 'occurredAt', occurred_at) order by amount desc, occurred_at desc, id desc)
+        from expenses), '[]'::jsonb)
+    )
+  );
+end;
+$$;
+
+revoke all on function public.get_monthly_summary_story(text) from public, anon;
+grant execute on function public.get_monthly_summary_story(text) to authenticated;
+
+-- ============================================================
+-- >>> migrations/20261118123637_report_expense_ranking_summary.sql
+-- ============================================================
+create or replace function public.get_report_expense_ranking_summary(
+  p_family_id uuid,
+  p_start date,
+  p_end date,
+  p_member_ids uuid[] default '{}'::uuid[],
+  p_category_ids uuid[] default '{}'::uuid[]
+) returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  with scoped as materialized (
+    select t.id, t.category_id, t.note, t.amount, t.occurred_at
+    from public.families f
+    join public.transactions t on t.family_id = f.id
+    where f.id = p_family_id
+      and p_start < p_end
+      and t.is_deleted = false
+      and t.type = 'expense'
+      and t.source = 'normal'
+      and t.occurred_at >= (p_start::timestamp at time zone f.timezone)
+      and t.occurred_at < (p_end::timestamp at time zone f.timezone)
+      and (cardinality(p_member_ids) = 0 or t.recorder_user_id = any(p_member_ids))
+      and (cardinality(p_category_ids) = 0 or t.category_id = any(p_category_ids))
+  ), top_expenses as materialized (
+    select * from scoped
+    order by amount desc, occurred_at desc, id desc
+    limit 10
+  ), remaining_groups as (
+    select s.category_id, count(*) as count, sum(s.amount) as amount
+    from scoped s
+    where not exists (select 1 from top_expenses e where e.id = s.id)
+    group by s.category_id
+    having count(*) >= 2
+    order by amount desc, s.category_id
+    limit 3
+  )
+  select jsonb_build_object(
+    'totalCount', (select count(*) from scoped),
+    'totalAmount', (select coalesce(sum(amount), 0) from scoped),
+    'top', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', id, 'categoryId', category_id, 'note', note, 'amount', amount, 'occurredAt', occurred_at
+      ) order by amount desc, occurred_at desc, id desc)
+      from top_expenses
+    ), '[]'::jsonb),
+    'groups', coalesce((
+      select jsonb_agg(jsonb_build_object('categoryId', category_id, 'count', count, 'amount', amount)
+        order by amount desc, category_id)
+      from remaining_groups
+    ), '[]'::jsonb)
+  );
+$$;
+
+revoke all on function public.get_report_expense_ranking_summary(uuid, date, date, uuid[], uuid[])
+  from public, anon;
+grant execute on function public.get_report_expense_ranking_summary(uuid, date, date, uuid[], uuid[])
+  to authenticated;
+
+-- ============================================================
+-- >>> migrations/20261119070249_family_currency.sql
+-- ============================================================
+-- One shared currency per household. Existing households keep the previous CNY display.
+alter table public.families
+  add column currency_code text not null default 'CNY'
+  check (currency_code in ('CNY', 'USD', 'GBP', 'EUR', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD', 'TWD', 'MYR'));
+
+-- Keep the old two-argument RPC for installed clients. The new RPC sets the
+-- creator's device currency in the same transaction as family creation.
+create function public.create_family_with_currency(p_name text, p_timezone text, p_currency_code text)
+returns public.families
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_family public.families;
+begin
+  v_family := public.create_family(p_name, p_timezone);
+  update public.families set currency_code = p_currency_code
+    where id = v_family.id returning * into v_family;
+  if not found then
+    raise exception 'Unable to set household currency' using errcode = '42501';
+  end if;
+  return v_family;
+end;
+$$;
+revoke all on function public.create_family_with_currency(text, text, text) from public, anon;
+grant execute on function public.create_family_with_currency(text, text, text) to authenticated;
+
+-- A monetary draft carries the currency that the user saw. Locking the family
+-- row makes the comparison atomic with a concurrent currency update. Requests
+-- without a header remain compatible only with legacy CNY households.
+create function private.guard_family_currency()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_family_id uuid;
+  v_current text;
+  v_expected text;
+begin
+  -- Background jobs and administrative migrations have no user session.
+  if (select auth.uid()) is null then return new; end if;
+
+  if tg_table_name = 'budget_categories' then
+    select family_id into v_family_id from public.budgets where id = new.budget_id;
+  elsif tg_table_name = 'savings_entries' then
+    select family_id into v_family_id from public.savings_goals where id = new.goal_id;
+  else
+    v_family_id := new.family_id;
+  end if;
+
+  select currency_code into v_current from public.families
+    where id = v_family_id for share;
+  if v_current is null then
+    raise exception 'Household currency is unavailable' using errcode = '23503';
+  end if;
+  v_expected := coalesce(nullif(current_setting('request.headers', true), ''), '{}')::jsonb
+    ->> 'x-homebook-currency';
+  if v_expected is distinct from v_current and not (v_expected is null and v_current = 'CNY') then
+    raise exception 'HOUSEHOLD_CURRENCY_CHANGED' using errcode = '40001';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.guard_family_currency() from public, anon, authenticated;
+
+create trigger guard_currency_transactions
+  before insert or update of amount on public.transactions
+  for each row execute function private.guard_family_currency();
+create trigger guard_currency_budgets
+  before insert or update of total_amount on public.budgets
+  for each row execute function private.guard_family_currency();
+create trigger guard_currency_budget_categories
+  before insert or update of amount on public.budget_categories
+  for each row execute function private.guard_family_currency();
+create trigger guard_currency_savings_goals
+  before insert or update of target_amount, saved_amount on public.savings_goals
+  for each row execute function private.guard_family_currency();
+create trigger guard_currency_savings_entries
+  before insert or update of amount on public.savings_entries
+  for each row execute function private.guard_family_currency();
+create trigger guard_currency_recurring
+  before insert or update of amount on public.recurring_transactions
+  for each row execute function private.guard_family_currency();
+
+-- ============================================================
+-- >>> migrations/20261120120000_family_recurring_timezone.sql
+-- ============================================================
+-- EUR is not supported in the first release. Existing EUR test households must
+-- be reviewed and changed by their owner before applying this constraint.
+alter table public.families
+  drop constraint families_currency_code_check,
+  add constraint families_currency_code_check
+    check (currency_code in ('CNY', 'USD', 'GBP', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD', 'TWD', 'MYR'));
+
+-- Existing household time zones and schedules are retained.
+create or replace function private.prepare_recurring_schedule()
+returns trigger language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v_today date;
+  v_timezone text;
+begin
+  select timezone into strict v_timezone from public.families where id = new.family_id;
+  v_today := (now() at time zone v_timezone)::date;
+  if tg_op = 'INSERT' then
+    if new.frequency in ('daily', 'yearly') then
+      new.start_date := v_today + 1;
+    end if;
+    new.next_due_date := private.recurring_next_date(new.frequency, new.day_of_month, new.month_of_year, new.start_date);
+  elsif new.frequency is distinct from old.frequency
+     or new.day_of_month is distinct from old.day_of_month
+     or new.month_of_year is distinct from old.month_of_year
+     or new.start_date is distinct from old.start_date then
+    if new.frequency = 'daily' and old.frequency is distinct from 'daily' then
+      new.start_date := v_today + 1;
+    elsif new.frequency = 'yearly' and (old.frequency is distinct from 'yearly'
+       or new.day_of_month is distinct from old.day_of_month
+       or new.month_of_year is distinct from old.month_of_year) then
+      new.start_date := v_today + 1;
+    end if;
+    new.next_due_date := private.recurring_next_date(new.frequency, new.day_of_month, new.month_of_year, new.start_date);
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.prepare_recurring_schedule() from public, anon, authenticated;
+
+create or replace function private.generate_due_recurring_transactions(
+  p_family_id uuid, p_now timestamptz
+) returns integer
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v_rule record;
+  v_due date;
+  v_period text;
+  v_run_id uuid;
+  v_txn_id uuid;
+  v_count integer := 0;
+  v_processed integer := 0;
+  v_count_before integer;
+  v_processed_before integer;
+begin
+  for v_rule in
+    select r.*, f.timezone as family_timezone
+    from public.recurring_transactions r
+    join public.families f on f.id = r.family_id
+    where r.enabled and r.next_due_date <= (p_now at time zone 'UTC')::date + 2
+      and (r.end_date is null or r.next_due_date <= r.end_date)
+      and (p_family_id is null or r.family_id = p_family_id)
+      and (r.next_due_date::timestamp + r.scheduled_minute * interval '1 minute') at time zone f.timezone <= p_now
+    order by r.next_due_date, r.scheduled_minute, r.id
+    limit 1000
+    for update of r skip locked
+  loop
+    v_count_before := v_count;
+    v_processed_before := v_processed;
+    begin
+      v_due := v_rule.next_due_date;
+      while (v_due::timestamp + v_rule.scheduled_minute * interval '1 minute') at time zone v_rule.family_timezone <= p_now
+        and (v_rule.end_date is null or v_due <= v_rule.end_date)
+        and v_processed < 1000 loop
+        v_period := case v_rule.frequency
+          when 'daily' then 'day:' || to_char(v_due, 'YYYY-MM-DD')
+          when 'yearly' then 'year:' || to_char(v_due, 'YYYY')
+          else to_char(v_due, 'YYYY-MM')
+        end;
+        v_run_id := null;
+        insert into public.recurring_runs (rule_id, period_key, scheduled_date)
+        values (v_rule.id, v_period, v_due)
+        on conflict do nothing
+        returning id into v_run_id;
+        if v_run_id is not null then
+          insert into public.transactions
+            (family_id, type, amount, category_id, note, occurred_at, recorder_user_id, source)
+          values (v_rule.family_id, v_rule.type, v_rule.amount, v_rule.category_id, v_rule.note,
+            (v_due::timestamp + v_rule.scheduled_minute * interval '1 minute') at time zone v_rule.family_timezone,
+            v_rule.recorder_user_id, 'normal')
+          returning id into v_txn_id;
+          update public.recurring_runs set transaction_id = v_txn_id where id = v_run_id;
+          v_count := v_count + 1;
+        end if;
+        v_processed := v_processed + 1;
+        v_due := private.recurring_next_date(v_rule.frequency, v_rule.day_of_month, v_rule.month_of_year, v_due + 1);
+      end loop;
+      update public.recurring_transactions set next_due_date = v_due where id = v_rule.id;
+    exception when others then
+      -- Roll back this rule only; another rule must not prevent other entries.
+      v_count := v_count_before;
+      v_processed := v_processed_before;
+      raise warning 'Recurring rule % failed (SQLSTATE %)', v_rule.id, SQLSTATE;
+    end;
+    exit when v_processed >= 1000;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke all on function private.generate_due_recurring_transactions(uuid, timestamptz) from public, anon, authenticated;
 
 commit;

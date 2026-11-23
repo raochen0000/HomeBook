@@ -35,7 +35,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   useColorScheme,
   useWindowDimensions,
   View,
@@ -46,17 +45,8 @@ import { SwiftUIPrimaryButton } from '@/components/swift-ui-primary-button';
 import { PasswordVisibilityButton, SwiftUITextField } from '@/components/swift-ui-text-field';
 import { toast } from '@/components/toast';
 import { Radius, Space, usePalette } from '@/constants/design';
-import { singleLineTextInputStyle } from '@/constants/text-input';
 import { t, useLocalePreference } from '@/i18n';
-import {
-  isAppleAuthAvailable,
-  normalizeCnPhone,
-  resendSignUpConfirmation,
-  sendPhoneOtp,
-  signInWithApple,
-  signInWithEmail,
-  verifyPhoneOtp,
-} from '@/lib/auth';
+import { isAppleAuthAvailable, resendSignUpConfirmation, signInWithApple, signInWithEmail } from '@/lib/auth';
 
 import { LegalSheet, type LegalKind } from '@/features/settings/legal-sheet';
 
@@ -64,8 +54,6 @@ import { ForgotPasswordSheet } from './forgot-password-sheet';
 
 /** 底部内容区的最小高度。 */
 const LOGIN_PANEL_MIN_HEIGHT = 382;
-/** 历史手机号表单的验证码长度；首版不渲染该表单。 */
-const LEGACY_PHONE_OTP_LENGTH = 6;
 
 /**
  * 插画区高度的回退值：仅用于卡片高度测出来之前的首帧（见 artHeight）。
@@ -97,47 +85,7 @@ const ART_FADE_HEIGHT = 95;
 const ART_OPACITY_LIGHT = 0.72;
 const ART_OPACITY_DARK = 0.3;
 
-/**
- * 海外首版不提供手机号 OTP；保留显式开关以避免恢复该能力时误将它带入生产。
- */
-const PHONE_OTP_ENABLED = false;
-
-/**
- * 把手机号 OTP 收/验的错误映射成友好文案：
- * - 验证码错误 / 过期 → 明确提示重新获取；
- * - 504 / 超时 / 网络不可达（短信通道异常）→ 引导改用邮箱 / Apple；
- * - 其余 → 原始 message 兜底（含已被 normalizeCnPhone 拦下的号码格式错误）。
- */
-function otpErrorText(err: unknown): string {
-  const e = err as { status?: number; message?: string; name?: string; code?: string };
-  const status = e?.status;
-  const msg = (e?.message ?? '').toLowerCase();
-
-  if (status === 429 || msg.includes('daily sms verification code limit')) {
-    return t('auth.smsDailyLimit');
-  }
-  if (e?.code === 'otp_expired' || msg.includes('invalid') || msg.includes('expired')) {
-    return t('auth.codeInvalid');
-  }
-  const timedOut =
-    status === 504 ||
-    status === 408 ||
-    msg.includes('timed out') ||
-    msg.includes('timeout') ||
-    msg.includes('deadline');
-  const networkDown =
-    status === 0 ||
-    e?.name === 'AuthRetryableFetchError' ||
-    msg.includes('network request failed') ||
-    msg.includes('failed to fetch');
-  if (timedOut || networkDown) {
-    return t('auth.smsUnavailable');
-  }
-  return e?.message ?? String(err);
-}
-
-type Mode = 'phone' | 'email';
-type RememberedLogin = { rememberMe: boolean; mode?: Mode; phone?: string; email?: string };
+type RememberedLogin = { rememberMe: boolean; email?: string };
 
 const REMEMBER_LOGIN_KEY = '@homebook/auth/remember-login-v1';
 
@@ -147,8 +95,6 @@ function parseRememberedLogin(raw: string | null): RememberedLogin | null {
     const data = JSON.parse(raw) as Partial<RememberedLogin>;
     return {
       rememberMe: data.rememberMe !== false,
-      mode: data.mode === 'phone' || data.mode === 'email' ? data.mode : undefined,
-      phone: typeof data.phone === 'string' ? data.phone : undefined,
       email: typeof data.email === 'string' ? data.email : undefined,
     };
   } catch {
@@ -163,11 +109,9 @@ export function LoginScreen() {
   const { height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [panelHeight, setPanelHeight] = useState<number | null>(null);
-  const [mode, setMode] = useState<Mode>(PHONE_OTP_ENABLED ? 'phone' : 'email');
   const [busy, setBusy] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
-  const [phoneInput, setPhoneInput] = useState('');
   const [emailInput, setEmailInput] = useState('');
   const [appleAvailable, setAppleAvailable] = useState(false);
   const [appleSheetOpen, setAppleSheetOpen] = useState(false);
@@ -186,11 +130,7 @@ export function LoginScreen() {
       if (!remembered) return;
       setRememberMe(remembered.rememberMe);
       if (!remembered.rememberMe) return;
-      if (remembered.phone) setPhoneInput(remembered.phone);
       if (remembered.email) setEmailInput(remembered.email);
-      if (remembered.mode === 'email' || (remembered.mode === 'phone' && PHONE_OTP_ENABLED)) {
-        setMode(remembered.mode);
-      }
     });
     return () => {
       alive = false;
@@ -200,11 +140,7 @@ export function LoginScreen() {
   const persistRememberChoice = useCallback(
     async (nextRememberMe: boolean, payload?: Omit<RememberedLogin, 'rememberMe'>) => {
       const next: RememberedLogin = { rememberMe: nextRememberMe };
-      if (nextRememberMe && payload?.mode) {
-        next.mode = payload.mode;
-        if (payload.mode === 'phone' && payload.phone) next.phone = payload.phone.replace(/\D/g, '').slice(0, 11);
-        if (payload.mode === 'email' && payload.email) next.email = payload.email.trim().toLowerCase();
-      }
+      if (nextRememberMe && payload?.email) next.email = payload.email.trim().toLowerCase();
       await AsyncStorage.setItem(REMEMBER_LOGIN_KEY, JSON.stringify(next)).catch(() => {});
     },
     [],
@@ -289,32 +225,18 @@ export function LoginScreen() {
               ]}
             >
               <View style={styles.formArea}>
-                {mode === 'phone' ? (
-                  <PhoneForm
-                    palette={palette}
-                    busy={busy}
-                    rememberMe={rememberMe}
-                    setRememberMe={handleRememberChange}
-                    phone={phoneInput}
-                    setPhone={setPhoneInput}
-                    setBusy={setBusy}
-                    ensureAgreed={ensureAgreed}
-                    onRememberLogin={(payload) => void persistRememberChoice(rememberMe, payload)}
-                  />
-                ) : (
-                  <EmailForm
-                    palette={palette}
-                    busy={busy}
-                    rememberMe={rememberMe}
-                    setRememberMe={handleRememberChange}
-                    email={emailInput}
-                    setEmail={setEmailInput}
-                    setBusy={setBusy}
-                    ensureAgreed={ensureAgreed}
-                    onRememberLogin={(payload) => void persistRememberChoice(rememberMe, payload)}
-                    onForgot={() => setForgotOpen(true)}
-                  />
-                )}
+                <EmailForm
+                  palette={palette}
+                  busy={busy}
+                  rememberMe={rememberMe}
+                  setRememberMe={handleRememberChange}
+                  email={emailInput}
+                  setEmail={setEmailInput}
+                  setBusy={setBusy}
+                  ensureAgreed={ensureAgreed}
+                  onRememberLogin={(payload) => void persistRememberChoice(rememberMe, payload)}
+                  onForgot={() => setForgotOpen(true)}
+                />
               </View>
 
               {/* 其它方式登录 */}
@@ -324,26 +246,6 @@ export function LoginScreen() {
                   <Text style={[styles.dividerText, { color: palette.textTertiary }]}>{t('auth.otherWays')}</Text>
                   <View style={[styles.dividerLine, { backgroundColor: palette.separator }]} />
                 </View>
-
-                {/* 手机号入口受 PHONE_OTP_ENABLED 控制；关闭时只在邮箱态、不显示「手机号登录」 */}
-                {PHONE_OTP_ENABLED && mode === 'phone' ? (
-                  <SecondaryButton
-                    palette={palette}
-                    icon="envelope"
-                    label={t('auth.emailLogin')}
-                    disabled={busy}
-                    onPress={() => setMode('email')}
-                  />
-                ) : null}
-                {PHONE_OTP_ENABLED && mode === 'email' ? (
-                  <SecondaryButton
-                    palette={palette}
-                    icon="iphone"
-                    label={t('auth.phoneLogin')}
-                    disabled={busy}
-                    onPress={() => setMode('phone')}
-                  />
-                ) : null}
 
                 {appleAvailable ? (
                   <SecondaryButton
@@ -360,7 +262,7 @@ export function LoginScreen() {
                 ) : null}
               </View>
 
-              {/* 协议：未勾选时拦截全部登录入口（含获取验证码），点击时 toast 提示 */}
+              {/* 协议：未勾选时拦截全部登录入口，点击时 toast 提示 */}
               <View style={styles.agreeRow}>
                 <Pressable hitSlop={6} onPress={() => setAgreed((v) => !v)}>
                   <SymbolView
@@ -411,123 +313,6 @@ type FormProps = {
   onRememberLogin: (payload: Omit<RememberedLogin, 'rememberMe'>) => void;
 };
 
-// ── 手机号 OTP 表单 ───────────────────────────────────────────────────────────
-function PhoneForm({
-  palette,
-  busy,
-  rememberMe,
-  setRememberMe,
-  setBusy,
-  ensureAgreed,
-  onRememberLogin,
-  phone,
-  setPhone,
-}: FormProps & { phone: string; setPhone: (value: string) => void }) {
-  useLocalePreference();
-  const [code, setCode] = useState('');
-  const [cooldown, setCooldown] = useState(0);
-
-  const e164 = normalizeCnPhone(phone);
-  const canSend = !!e164 && cooldown === 0 && !busy;
-  const canLogin = !!e164 && code.length === LEGACY_PHONE_OTP_LENGTH && !busy;
-
-  // 倒计时：每秒自减，到 0 停。
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
-    return () => clearTimeout(t);
-  }, [cooldown]);
-
-  const onSend = async () => {
-    if (!ensureAgreed()) return;
-    if (!canSend) {
-      if (!e164) toast.error(t('auth.invalidCnPhone'));
-      return;
-    }
-    setBusy(true);
-    try {
-      await sendPhoneOtp(phone);
-      setCooldown(60);
-      toast.success(t('auth.codeSent'));
-    } catch (err) {
-      toast.error(otpErrorText(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const onLogin = async () => {
-    if (!ensureAgreed()) return;
-    if (!canLogin) return;
-    setBusy(true);
-    try {
-      await verifyPhoneOtp(phone, code);
-      onRememberLogin({ mode: 'phone', phone });
-      // 成功后 session 变化会卸载本页。
-    } catch (err) {
-      toast.error(otpErrorText(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <>
-      <View style={[styles.field, { backgroundColor: palette.base }]}>
-        <Text style={[styles.cc, { color: palette.textPrimary }]}>+86</Text>
-        <SymbolView name="chevron.down" tintColor={palette.textTertiary} size={11} />
-        <View style={[styles.ccDivider, { backgroundColor: palette.separator }]} />
-        <TextInput
-          style={[styles.input, { color: palette.textPrimary }]}
-          placeholder={t('auth.phonePlaceholder')}
-          placeholderTextColor={palette.textTertiary}
-          value={phone}
-          onChangeText={(t) => setPhone(t.replace(/\D/g, '').slice(0, 11))}
-          keyboardType="number-pad"
-          maxLength={11}
-          editable={!busy}
-        />
-      </View>
-
-      <View style={[styles.field, { backgroundColor: palette.base }]}>
-        <TextInput
-          style={[styles.input, { color: palette.textPrimary }]}
-          placeholder={t('auth.codePlaceholder')}
-          placeholderTextColor={palette.textTertiary}
-          value={code}
-          onChangeText={(t) => setCode(t.replace(/\D/g, ''))}
-          keyboardType="number-pad"
-          maxLength={LEGACY_PHONE_OTP_LENGTH}
-          editable={!busy}
-        />
-        <View style={[styles.ccDivider, { backgroundColor: palette.separator }]} />
-        <Pressable hitSlop={6} onPress={onSend} disabled={!canSend}>
-          <Text style={[styles.sendText, { color: canSend ? palette.textPrimary : palette.textTertiary }]}>
-            {cooldown > 0 ? t('auth.resendIn', { seconds: cooldown }) : t('auth.getCode')}
-          </Text>
-        </Pressable>
-      </View>
-
-      <LoginOptionsRow palette={palette} rememberMe={rememberMe} setRememberMe={setRememberMe} />
-
-      <SwiftUIPrimaryButton
-        height={52}
-        cornerRadius={Radius.full}
-        style={styles.primary}
-        busy={busy}
-        disabled={!canLogin}
-        label={t('auth.login')}
-        onPress={onLogin}
-      />
-
-      <View style={styles.hintRow}>
-        <SymbolView name="checkmark.shield" tintColor={palette.textTertiary} size={13} />
-        <Text style={[styles.hint, { color: palette.textTertiary }]}>{t('auth.phoneAutoCreate')}</Text>
-      </View>
-    </>
-  );
-}
-
 // ── 邮箱密码表单 ──────────────────────────────────────────────────────────────
 function EmailForm({
   palette,
@@ -573,7 +358,7 @@ function EmailForm({
         );
         return;
       }
-      onRememberLogin({ mode: 'email', email });
+      onRememberLogin({ email });
       // 成功后 session 变化会卸载本页。
     } catch (err) {
       toast.error((err as Error).message ?? String(err));
@@ -938,10 +723,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space[4],
   },
   fieldGap: { width: Space[2] },
-  cc: { fontSize: 16, fontWeight: '600' },
-  ccDivider: { width: StyleSheet.hairlineWidth, height: 22, marginHorizontal: Space[3] },
-  input: singleLineTextInputStyle,
-  sendText: { fontSize: 15, fontWeight: '600' },
 
   primary: { marginTop: Space[3] },
 

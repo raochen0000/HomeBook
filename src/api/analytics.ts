@@ -8,7 +8,6 @@ import { parseMonthlySummaryStory, type MonthlySummaryStory } from '@/lib/monthl
 import { queryKeys } from './keys';
 
 export type MonthlySummaryAnalytics = Database['public']['Functions']['get_monthly_summary']['Returns'][number];
-export type BudgetProgressAnalytics = Database['public']['Functions']['get_budget_progress']['Returns'][number];
 export type FamilyActivityAnalytics = Database['public']['Functions']['get_family_activity']['Returns'][number];
 
 type ReportSummary = {

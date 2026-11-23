@@ -5,7 +5,7 @@
 
 **为什么不用 SMTP？** 自托管 GoTrue(auth)容器**无公网出口**，直连 `smtpdm.aliyun.com` 的 465/587/80
 全部 `context deadline exceeded` 超时。改走 FC：auth 容器 → FC **内网地址**可达，FC → 阿里云公网可达。
-与短信 Hook（[`../sms-hook-fc`](../sms-hook-fc)）**完全同构**，链路与取舍见 [`index.js`](index.js) 顶部注释。
+链路与取舍见 [`index.js`](index.js) 顶部注释。
 
 一句话：**GoTrue 自己生成/校验 OTP、自己签发 session，本函数只负责把那串 token 拼进邮件发出去**——
 登录/找回密码/换绑全是 GoTrue 原生行为，客户端只多调 `resetPasswordForEmail` / `verifyOtp`。
@@ -70,7 +70,7 @@ node test-send.mjs 你的邮箱@example.com recovery
 
 ```bash
 GOTRUE_HOOK_SEND_EMAIL_ENABLED=true
-# ⚠️ 用 FC 的【内网/VPC 地址】(带 -vpc)！auth 容器无公网出口，填公网地址会 hook_timeout（见短信 README §5）
+# ⚠️ 用 FC 的【内网/VPC 地址】(带 -vpc)！auth 容器无公网出口，填公网地址会 hook_timeout
 GOTRUE_HOOK_SEND_EMAIL_URI=https://<FC 内网地址，形如 xxx-vpc.cn-hangzhou.fcapp.run>
 GOTRUE_HOOK_SEND_EMAIL_SECRETS=v1,whsec_<与 FC 完全相同>
 ```

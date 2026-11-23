@@ -1,18 +1,18 @@
 import { useFamilyCurrency } from '@/features/family/currency-context';
 import { useCurrencyDraft } from '@/features/family/use-currency-draft';
 /**
- * 定时收支编辑面板（PRD §18 自定义能力）。复用记账面板（record-sheet）的视觉语言：
+ * 定时收支编辑面板（PRD 流程 17）。复用记账面板（record-sheet）的视觉语言：
  * 原生 pageSheet 壳 + 支出/收入分段 + 大号金额 + 自定义键盘 + 分类网格 + 记账人（户主可选）。
  * 支持每天、每月和每年；每日新规则的起始日期由服务端按家庭时区确定。
  */
 import {
   BottomSheet,
-  Button as UIButton,
   Group,
   Host,
   HStack,
   Picker,
   RNHostView,
+  Button as UIButton,
   ScrollView as UIScrollView,
   Text as UIText,
 } from '@expo/ui/swift-ui';
@@ -21,18 +21,18 @@ import {
   background,
   fixedSize,
   frame,
-  padding,
-  shapes,
-  tint,
   ignoreSafeArea,
   labelsHidden,
+  padding,
   pickerStyle,
   presentationBackground,
   presentationDetents,
+  shapes,
   tag,
+  tint,
 } from '@expo/ui/swift-ui/modifiers';
-import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { onlineManager } from '@tanstack/react-query';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -41,13 +41,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  View,
   useWindowDimensions,
+  View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SwiftUIPrimaryButton } from '@/components/swift-ui-primary-button';
-import { SwiftUITextField } from '@/components/swift-ui-text-field';
 import {
   useAllCategories,
   useCategoryLayout,
@@ -62,13 +60,15 @@ import {
   type RecurringRule,
 } from '@/api';
 import { PageSheet } from '@/components/page-sheet';
-import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
+import { SwiftUIPrimaryButton } from '@/components/swift-ui-primary-button';
+import { SwiftUITextField } from '@/components/swift-ui-text-field';
 import { Radius, Space, useCategoryColors, useSheetPalette } from '@/constants/design';
+import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
-import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { buildCategoryHierarchy, categoryPath, selectableRecordCategories } from '@/lib/category-hierarchy';
-import { isNetworkAvailable } from '@/lib/query-network';
+import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { currentPeriodInTimeZone } from '@/lib/format';
+import { isNetworkAvailable } from '@/lib/query-network';
 
 import { MemberPopover } from './member-popover';
 import { isLikelyNetworkError, isSaveAttemptTimeout, SAVE_NETWORK_TIMEOUT_MS, withDeadline } from './save-attempt';

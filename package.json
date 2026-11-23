@@ -6,7 +6,6 @@
   "scripts": {
     "start": "expo start",
     "dev": "expo start --dev-client",
-    "reset-project": "node ./scripts/reset-project.js",
     "ios": "expo run:ios",
     "ios:prebuild:dev": "APP_VARIANT=development expo prebuild -p ios",
     "ios:sim": "(open -a DeviceHub 2>/dev/null || open -a Simulator); xcodebuild -workspace ios/HomeBook.xcworkspace -scheme HomeBook -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build && xcrun simctl install booted ios/build/Build/Products/Debug-iphonesimulator/HomeBook.app && xcrun simctl launch --terminate-running-process booted com.raochen.homebook-app",

@@ -31,7 +31,7 @@ alwaysApply: true
 - Expo UI 已进入 Expo Go，简单预览可直接用 Expo Go。
 - 但只要用到自定义原生模块 / 本地 Expo module，仍需原生重建：`npx expo run:ios`。
 - 生成代码若涉及新增原生依赖，必须提醒用户重新构建，否则代码看着对但跑不起来。
-- iOS 部署目标为 16.4，不要生成依赖更低部署目标的配置。
+- iOS 部署目标为 26.0（以 `app.json` 的 `ios.deploymentTarget` 为准），不要生成依赖更低部署目标的配置。
 
 ## 3. 核心结构规则
 

@@ -2,7 +2,7 @@
 
 > 文档版本：v0.2.5（补当前在线协作同步：`family_data_revisions` Realtime 门铃 + 回前台重拉）
 > 最后更新：2026-09-05
-> 关联文档：PRD.md（§23；流程 3/4、§3.5）、DESIGN.md（§5.6）、IA.md、MVP.md、DATAMODEL.md（§3.2、§5.1）、AGENTS.md（AI 编码业务铁律，根目录）
+> 关联文档：PRD.md（§20；流程 3/4、§3.5、流程 17）、DESIGN.md（§5.6）、IA.md、DATAMODEL.md（§3.2、§5.1）、AGENTS.md（AI 编码业务铁律，根目录）
 > 负责人：产品组 / 研发
 > 用途：作为「HomeBook」客户端与后端技术实现的单一事实来源（Single Source of Truth），记录技术选型、后端架构、开发环境、调试流程、里程碑排期与上架盈利路径。后续可基于本文档持续补充。
 
@@ -24,22 +24,22 @@
 
 ## 2. 技术选型总览
 
-| 层              | 选型                                                           | 说明                                                                                                                                                                                                              |
-| --------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 框架            | **Expo（React Native）+ TypeScript**                           | 对 React + TS 背景最友好，工具链成熟                                                                                                                                                                              |
+| 层              | 选型                                                           | 说明                                                                                                                                                                                                                                      |
+| --------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 框架            | **Expo（React Native）+ TypeScript**                           | 对 React + TS 背景最友好，工具链成熟                                                                                                                                                                                                      |
 | 路由 / 导航     | **expo-router** + **NativeTabs**（`unstable-native-tabs`）     | 文件式路由；原生 Tab Bar，对齐 IA §2 / DESIGN §5.2：iOS 26 标准四 Tab（首页 / 报表 / 家庭 / 我的）+「➕ 记一笔」悬浮圆钮（首页 Tab Bar 上方，默认靠右，可拖至左侧并在本机记忆）+ 顶栏右上搜索图标（系统 chrome 顺应 iOS 26 Liquid Glass） |
-| 状态管理        | **Zustand**（本地 UI 态）+ **TanStack Query**（服务端态/缓存） | 轻量，契合中小型应用                                                                                                                                                                                              |
-| 本地存储 / 离线 | **WatermelonDB**（本地 DB + 自建同步）                         | 离线优先：本地 DB + 同步队列，经 Supabase RPC 同步（见 §6）                                                                                                                                                       |
-| 网络            | **fetch + TanStack Query** + **Supabase JS SDK**               | 客户端用 publishable key 直连 Supabase Cloud，API 暴露与行级权限分别由 Data API grants 和 RLS 控制                                                                                                                |
-| 二维码          | 扫码 **expo-camera**；生成 **react-native-qrcode-svg**         | 流程 3 / 4                                                                                                                                                                                                        |
-| 动画 / 手势     | **react-native-reanimated** + **react-native-gesture-handler** | 滑动确认控件、庆祝动效                                                                                                                                                                                            |
-| 图表            | **react-native-svg 自绘**（见 §3）                             | 报表环形 / 条形 / 折线 / 双柱 / 瀑布 / 热力图，全部手绘覆盖                                                                                                                                                       |
-| 安全存储        | **expo-secure-store**                                          | Token / 登录态                                                                                                                                                                                                    |
-| 推送            | **Expo Push → APNs**                                           | 第一版仅保障 iOS；迁移期可短暂保留 FC，目标为 Edge Function + Cron（见 §7.5）                                                                                                                                     |
-| 界面语言        | **expo-localization + i18next + react-i18next**                | 简体中文 / English；本机偏好对齐深色模式；缺 key 回落中文。`expo-localization` plugin 需新二进制                                                                                                                  |
-| OTA 热更新      | **EAS Update（expo-updates）**                                 | JS 层 bug 免审核直推                                                                                                                                                                                              |
-| 后端基座        | **Supabase Cloud Free**                                        | Postgres + Auth + Data API + Realtime + Storage + Edge Functions + Cron；达到容量、备份、日志或可用性门槛后升级 Pro/Team（见 §7）                                                                                 |
-| 外部服务        | **自定义 SMTP + Expo Push/APNs**                               | 认证邮件费用由 SMTP 服务商承担；首版不接短信；现有 FC 仅作迁移过渡                                                                                                                                                |
+| 状态管理        | **Zustand**（本地 UI 态）+ **TanStack Query**（服务端态/缓存） | 轻量，契合中小型应用                                                                                                                                                                                                                      |
+| 本地存储 / 离线 | **WatermelonDB**（本地 DB + 自建同步）                         | 离线优先：本地 DB + 同步队列，经 Supabase RPC 同步（见 §6）                                                                                                                                                                               |
+| 网络            | **fetch + TanStack Query** + **Supabase JS SDK**               | 客户端用 publishable key 直连 Supabase Cloud，API 暴露与行级权限分别由 Data API grants 和 RLS 控制                                                                                                                                        |
+| 二维码          | 扫码 **expo-camera**；生成 **react-native-qrcode-svg**         | 流程 3 / 4                                                                                                                                                                                                                                |
+| 动画 / 手势     | **react-native-reanimated** + **react-native-gesture-handler** | 滑动确认控件、庆祝动效                                                                                                                                                                                                                    |
+| 图表            | **react-native-svg 自绘**（见 §3）                             | 报表环形 / 条形 / 折线 / 双柱 / 瀑布 / 热力图，全部手绘覆盖                                                                                                                                                                               |
+| 安全存储        | **expo-secure-store**                                          | Token / 登录态                                                                                                                                                                                                                            |
+| 推送            | **Expo Push → APNs**                                           | 第一版仅保障 iOS；迁移期可短暂保留 FC，目标为 Edge Function + Cron（见 §7.5）                                                                                                                                                             |
+| 界面语言        | **expo-localization + i18next + react-i18next**                | 简体中文 / English；本机偏好对齐深色模式；缺 key 回落中文。`expo-localization` plugin 需新二进制                                                                                                                                          |
+| OTA 热更新      | **EAS Update（expo-updates）**                                 | JS 层 bug 免审核直推                                                                                                                                                                                                                      |
+| 后端基座        | **Supabase Cloud Free**                                        | Postgres + Auth + Data API + Realtime + Storage + Edge Functions + Cron；达到容量、备份、日志或可用性门槛后升级 Pro/Team（见 §7）                                                                                                         |
+| 外部服务        | **自定义 SMTP + Expo Push/APNs**                               | 认证邮件费用由 SMTP 服务商承担；首版不接短信；现有 FC 仅作迁移过渡                                                                                                                                                                        |
 
 > 备注：内容层不主动施加 `glassEffect`（保持实心，保金额清晰）；系统 chrome（导航 / Tab / 原生 Sheet）顺应 iOS 26 系统材质（含 Liquid Glass），由 NativeTabs / 原生件自动获得（见 DESIGN.md §3）。NativeTabs 为 alpha/unstable API，上线前需 spike 验证（见 DESIGN §5.2）。
 
@@ -49,7 +49,7 @@
 
 报表需求见 PRD §11.5、DESIGN §5.7 / 附录 A.5：环形、横向条形、折线、面积、双柱（双轴）、结余瀑布、记账热力图，且当前未结束周期须有「进行中」斜纹语义。设计稿远超标准单序列图表，需要逐像素可控的自绘能力。
 
-**决策（2026-07-20 定稿）**：报表图表统一用 **`react-native-svg` 手绘**，不引入任何新原生图表库。`react-native-svg` 已因二维码（`react-native-qrcode-svg`）在依赖里，**零新增原生模块、零额外 Dev Build 触发**，且能 100% 还原设计稿的所有样式与交互。
+**决策**：报表图表统一用 **`react-native-svg` 手绘**，不引入任何新原生图表库。`react-native-svg` 已因二维码（`react-native-qrcode-svg`）在依赖里，**零新增原生模块、零额外 Dev Build 触发**，且能 100% 还原设计稿的所有样式与交互。
 
 被评估但放弃的方案：
 
@@ -58,15 +58,15 @@
 | **react-native-svg 自绘（选用）**  | SVG         | 已装（qrcode 依赖）、零新原生模块、逐像素可控，双轴 / 堆叠 / 瀑布 / 热力 / 斜纹预计柱全能画          |
 | Victory Native (XL, v40+)          | Skia（GPU） | 需引入 Skia 原生模块 → 又一次 Dev Build 重编（本项目刻意规避）；瀑布 / 热力仍要自拼，收益不抵成本    |
 | react-native-gifted-charts         | SVG         | 覆盖标准柱 / 线 / 饼，但瀑布 / 热力 / 双轴 / 斜纹 / 自定义标注仍得落回 svg，多养一个依赖只换部分覆盖 |
-| `@expo/ui` `Chart`（Swift Charts） | 原生        | SDK 56 起已内置，但仅单序列、无分组 / 堆叠 / 双轴 / 瀑布 / 热力 / 扇区回调，表达不了报表设计           |
+| `@expo/ui` `Chart`（Swift Charts） | 原生        | SDK 56 起已内置，但仅单序列、无分组 / 堆叠 / 双轴 / 瀑布 / 热力 / 扇区回调，表达不了报表设计         |
 
 **落地现状**：环形图（`donut.tsx`：`Circle`+`strokeDasharray`、点按扇区取值）、收支双柱 + 结余折线、结余瀑布、斜纹「进行中」预计柱（`Defs`+`Pattern`）、记账热力图、储蓄率面积趋势均已用 `react-native-svg` 落地（见 `src/features/report/`、`src/app/(tabs)/report.tsx`）。手势 / 动效复用已装的 `react-native-reanimated` + `react-native-gesture-handler`，不新增依赖。原「待解分歧」（TECH §3 Victory/Skia ↔ DESIGN 自绘）**至此对齐关闭**。
 
 > 口径提醒：储蓄类流水（`source != normal`）计入收支/结余，但**不进**分类占比与消费趋势图（见 PRD §11.6、DATAMODEL §3.4）。
 
-**统计数据访问（2026-09-05）**：报表、月度总结、预算和家庭活跃度不从客户端最近流水缓存累计。服务端 RPC 依据当前认证用户的家庭、家庭时区及完整目标范围完成聚合，仅返回数值、分桶、分组与展示需要的 Top N；流水详情、分类下钻、搜索结果使用 `(occurred_at, id)` 复合游标分页。这样统计全集不受页面大小影响，同时避免把大批原始流水传输、保存在 JS 内存或在渲染期反复遍历。索引按真实查询的 `EXPLAIN ANALYZE` 与 Query Performance / Index Advisor 证据演进；不为猜测的筛选条件预先堆叠索引，避免增加记账写入成本。
+**统计数据访问**：报表、月度总结、预算和家庭活跃度不从客户端最近流水缓存累计。服务端 RPC 依据当前认证用户的家庭、家庭时区及完整目标范围完成聚合，仅返回数值、分桶、分组与展示需要的 Top N；流水详情、分类下钻、搜索结果使用 `(occurred_at, id)` 复合游标分页。这样统计全集不受页面大小影响，同时避免把大批原始流水传输、保存在 JS 内存或在渲染期反复遍历。索引按真实查询的 `EXPLAIN ANALYZE` 与 Query Performance / Index Advisor 证据演进；不为猜测的筛选条件预先堆叠索引，避免增加记账写入成本。
 
-月度总结补充（2026-11-15）：故事 RPC 在客户端边界校验字段、金额安全整数、标识符、日期和 Top 3 上限，非法载荷进入错误状态而非默认转换为零。总额与故事查询消费 React Query 的取消信号；查询键继续归属 analytics 前缀以复用现有家庭缓存失效。身份与家庭缓存隔离沿用 QueryCacheProvider；不以移除页面无用订阅为由取消身份校验。代码审查与未验证边界见 `docs/testing/monthly-summary-code-review.md`。
+**月度总结**：故事 RPC 在客户端边界校验字段、金额安全整数、标识符、日期和 Top 3 上限，非法载荷进入错误状态而非默认转换为零。总额与故事查询消费 React Query 的取消信号；查询键继续归属 analytics 前缀以复用现有家庭缓存失效。身份与家庭缓存隔离沿用 QueryCacheProvider；不以移除页面无用订阅为由取消身份校验。
 
 ---
 
@@ -216,7 +216,7 @@ git --version
 - **用户模型**：`auth.users` 托管邮箱、Apple identity、密码与 session；`public.profiles` 只存业务资料，不冗余登录凭据。新用户由 `handle_new_user()` 创建 profile。
 - **邮箱密码**：登录页保持“登录即注册、无独立注册页”，但 Cloud 生产项目必须完成邮箱确认；找回密码、换绑和确认邮件均走自定义 SMTP。
 - **Apple**：iOS 原生 `identityToken` → `signInWithIdToken`；账号绑定使用 manual linking。Apple provider、Bundle ID 与密钥轮换必须在 Cloud 测试项目真机验证。
-- **手机号**：首版关闭 Cloud phone provider，并在客户端移除手机号登录/管理入口。`services/sms-hook-fc` 与现有手机号代码在迁移完成前保留历史参考，但不得进入 production 路径。
+- **手机号**：首版关闭 Cloud phone provider；客户端不含手机号登录或管理代码，原阿里云短信 Hook（`services/sms-hook-fc`）已移除。
 - **密码防爆破**：`…0036_password_login_lockout.sql` 的函数/表可暂时保留为未启用兼容代码。Free/Pro 无法启用 Password Verification Attempt Hook，因此首版只使用 Cloud 基础限流与风控，不声称精确“五次锁定 24 小时”已生效；恢复该规则前先升级 Team 并回归。
 - **敏感操作**：换绑邮箱、解绑 Apple、改密、注销前要求近期重新认证；邮箱密码账号使用当前密码，仅 Apple 账号重新完成 Apple 授权。Cloud Auth 负责凭据校验和新会话签发；`delete_account` 在服务端限制当前 session 创建时间不超过 10 分钟。更换邮箱在重新认证后只向新邮箱发送 6 位验证码，客户端以 `verifyOtp(type=email_change)` 完成更换；Cloud 关闭 Secure email change。更换成功后启用 Email address changed 通知，发给旧邮箱，不含验证码或链接。改密仍依赖 Cloud Secure password change。
 - **风控**：认证邮件遵守 Cloud rate limit 与 SMTP 供应商额度；邀请码仍为 6 位大写字母数字、24h 有效，`preview_family_by_code` 必须限频防枚举。
@@ -313,31 +313,21 @@ src/
   theme/                  # 设计令牌（Light / Night 两套映射，对齐 DESIGN §4 色彩 / §14 Light·Night）
   data/                   # 本地 DB 模型（WatermelonDB）+ Repository + SyncEngine
   api/                    # RemoteAPI（Supabase 客户端封装 + Mock 实现）
-  adapters/               # 区域适配层：PushAdapter / SmsAdapter / StorageAdapter（见 §7.7）
+  adapters/               # 区域适配层：PushAdapter / StorageAdapter（见 §7.7）
   store/                  # Zustand stores
   lib/                    # 工具（金额换算、时区归月…）
 
 supabase/                 # 后端工程（与客户端同仓或独立仓）
   migrations/             # 版本化 SQL 迁移（建表 + 约束 + RLS policy）
-  functions/              # Edge Functions（Deno/TS）：短信、推送、月度总结、继任判定
+  functions/              # Edge Functions（Deno/TS）：推送、月度总结、继任判定
   tests/                  # pgTAP（RLS / RPC 测试）
 ```
 
 ---
 
-## 9. 里程碑排期（对齐 MVP.md M0–M4）
+## 9. 里程碑排期
 
-> 与 MVP.md §4 的 M0–M4 批次一一对应。
-
-| 批次               | 内容                                                                            | 客户端关键交付                                                                                                                                                                                                                                          | 后端关键交付                                                                                                                                                                             |
-| ------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **M0 地基**        | 脚手架 + 设计令牌主题 + 本地 DB + API 层骨架                                    | TS 主题（Light/Night）、NativeTabs 四 Tab（首页 / 报表 / 家庭 / 我的）+ 记一笔悬浮钮 + 顶栏右上搜索图标、搜索占位页、`<Money/>`、空状态                                                                                                                 | Supabase Cloud 路径 A 重建、迁移骨架 + 核心表 + grants/RLS、CI 跑 pgTAP                                                                                                                  |
-| **M1 账号 + 记账** | 流程 1 登录（邮箱密码 + Apple）、流程 2 记一笔、流程 10 编辑 / 删除             | 登录页移除手机号入口；记账 Sheet、流水列表（按日分组 + 左滑）、离线同步队列                                                                                                                                                                             | Supabase Auth（邮箱确认 + Apple + 自定义 SMTP）、流水 RPC、WatermelonDB 同步函数（pull/push）                                                                                            |
-| **M2 家庭协作**    | 流程 3 邀请二维码、流程 4 扫码加入、流程 5 转让 / 退出 / 解散、流程 13 关键通知 | expo-camera 扫码、qrcode-svg 生成、滑动确认控件、被移除全屏兜底                                                                                                                                                                                         | 家庭/成员流转 RPC（在线）、邀请码校验、NOTIFICATION + Realtime                                                                                                                           |
-| **M3 基础报表**    | 流程 9 基础版（本月收支结余 + 分类占比环形图）                                  | react-native-svg 环形图 + 概览环比角标 + 结余率（值）+ 分类明细下钻                                                                                                                                                                                     | 报表聚合视图 / RPC（排除储蓄类流水口径；输出本期 + 上期对比值供环比）                                                                                                                    |
-| **M4 增值（P1）**  | 分类管理 → 预算 → 储蓄目标 → 完整报表 / 月度总结 → 移除成员 → 通知体系          | 进度条 / 目标卡 / 庆祝动效、Banner；报表完整版：成员参与度（原生横向条）/ 发生额折线 / 累计同期双线 / 收支双柱 / 分类环比 / 大额 Top N 列表 / 结余率仪表 / 月度总结卡（**报表图表实现为 react-native-svg 自绘，非 Victory**；月度总结为客户端实时计算） | 储蓄存取 RPC、pg_cron（预算重置/继任判定）、报表聚合扩展（分类环比 / 同期累计 / Top N 聚合）；**iOS 系统推送（Expo Push → APNs）上线验收、月度总结服务端快照 移至发布前（见 MVP §2.4）** |
-
-每批结束应可独立验收（与 MVP §4 一致）。
+M0–M4 开发批次已全部交付。后续范围以 PRD §19 为准，发布流程见 `docs/release/`。
 
 ---
 

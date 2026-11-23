@@ -238,20 +238,6 @@ async function compressCroppedCoverToBase64(image: PickedFamilyCover, crop: Fami
   );
 }
 
-/**
- * 选图并上传为「家庭背景封面」（宽幅大图，家庭页 hero 背景 / 加入预览卡），返回公开 URL；取消返回 null。
- * 路径 {familyId}.{version}.jpg：split_part(name,'.',1) 是家庭 id，复用家庭背景桶的户主写策略。
- */
-export async function pickAndUploadFamilyCover(familyId: string): Promise<string | null> {
-  const image = await pickFamilyCoverImage();
-  if (!image) return null;
-  try {
-    return await uploadCroppedFamilyCover(familyId, image, defaultFamilyCoverCrop(image));
-  } finally {
-    removeTemporaryImage(image.uri);
-  }
-}
-
 /** 选择家庭封面原图；由设置页的 3:1 裁切界面决定最终取景。 */
 export async function pickFamilyCoverImage(): Promise<PickedFamilyCover | null> {
   try {

@@ -58,11 +58,6 @@ export const toast = {
   warning: (text: string, opts?: ToastOptions) => emit('warning', text, opts),
 };
 
-/** 便捷 hook：返回同一个单例（供偏好 hook 形态的调用点）。 */
-export function useToast() {
-  return toast;
-}
-
 // ── 各态外观 ─────────────────────────────────────────────────────────────────
 const KIND: Record<ToastKind, { symbol: SymbolViewProps['name']; tint: (p: ReturnType<typeof usePalette>) => string }> =
   {

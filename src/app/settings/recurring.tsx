@@ -1,6 +1,6 @@
 import { useFamilyCurrency } from '@/features/family/currency-context';
 /**
- * G10.2 定时收支（PRD §18 自定义能力）。原生 SwiftUI List 实现。
+ * 定时收支列表（PRD 流程 17 / IA F15）。原生 SwiftUI List 实现。
  *
  * 家庭共享规则列表：显示周期、金额和启用开关；左滑删除。服务端定时生成流水。
  */
@@ -21,10 +21,10 @@ import {
   useUpdateRecurringRule,
   type RecurringRule,
 } from '@/api';
-import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { Space, useCategoryColors, usePalette } from '@/constants/design';
 import { RecurringSheet } from '@/features/record/recurring-sheet';
 import { Caption, SettingsList } from '@/features/settings/native-list';
+import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 
 type IconName = ComponentProps<typeof Image>['systemName'];

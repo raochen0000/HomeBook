@@ -8,7 +8,7 @@ HomeBook 的「我的 → 语言」已有简体中文 / English 交互壳，但�
 - 「我的 → 语言」真正切换并持久化；首次无存档时：设备语言为中文（`zh*`）用简体中文，其余用 English。
 - 系统分类库内中文名不变；英文 UI 显示 Dining / Salary 等翻译名；搜索同时命中存库名与显示名。
 - `device_tokens` 增加 `locale`；注册/切语言时上报；`push-fc` 按设备语言发中文或英文系统推送。
-- `app.json` 声明 `zh-Hans` / `en` 的显示名与权限说明；开发方案单独放在 `src/i18n/开发方案.md`。
+- `app.json` 声明 `zh-Hans` / `en` 的显示名与权限说明；架构决策见本 change 的 `design.md`，实现后已归档。
 - 同步更新 PRD / DESIGN / IA / TECH / DATAMODEL，去掉「语言仅占位」口径。
 
 ## Capabilities

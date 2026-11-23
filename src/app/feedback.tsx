@@ -2,7 +2,7 @@ import { Host, Toggle } from '@expo/ui/swift-ui';
 import { accessibilityLabel, disabled, labelsHidden, tint } from '@expo/ui/swift-ui/modifiers';
 /**
  * G16 意见反馈（PRD §18.3.7）。RN 表单子页，视觉沿用账号子页（灰底白卡 + accent 主按钮，
- * 见 account/phone.tsx）——多行文本 + 图片网格在 @expo/ui SwiftUI 里受限，故不用原生 List。
+ * 见 account/email.tsx）——多行文本 + 图片网格在 @expo/ui SwiftUI 里受限，故不用原生 List。
  * 结构：反馈类型分段标签（功能/Bug/建议/其它）+ 问题描述（5–200 字必填、字数计数）
  * + 截图（≤5 张，缩略图可删）+「可否被账号联系」开关（默认开）+ 提交。
  * 提交经 useSubmitFeedback：内部先把截图传 storage 拿路径，再调 submit_feedback RPC

@@ -1,15 +1,13 @@
 import { useFamilyCurrency } from '@/features/family/currency-context';
 /**
- * P1 高级报表卡（PRD §11.5.1）：结余率仪表 / 累计同期对比 / 收支对比双柱 / 分类环比
- * / 大额支出 Top 5 / 收入结构。
+ * P1 高级报表卡（PRD §11.5.1）：收支对比双柱 / 分类环比 / 大额支出 Top 5。
  * 全部沿用已安装的 react-native-svg 自绘（与 donut.tsx / 趋势折线一致），不引入 Skia/Victory。
- * 口径：结余率 = 结余÷收入、收支对比（对账，含储蓄）；累计同期/分类环比为日常消费（排除储蓄类）；
- * 收入结构仅算 source=normal 收入（排除储蓄取出）。
+ * 口径：收支对比（对账，含储蓄）；分类环比为日常消费（排除储蓄类）。
  */
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Defs, G, Line, Path, Pattern, Polyline, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Defs, G, Line, Pattern, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Space, usePalette } from '@/constants/design';
@@ -17,7 +15,7 @@ import { ReportCardHeader, ReportInfoButton, ReportPreviewCard } from '@/feature
 import { i18n, t } from '@/i18n';
 import { fromI18nLanguage } from '@/i18n/locale';
 import { maskAmount, signForNet } from '@/lib/format';
-import { incomeExpenseChartScale, type CumulativeSeries, type PeriodFlow } from '@/lib/report';
+import { incomeExpenseChartScale, type PeriodFlow } from '@/lib/report';
 
 type Palette = ReturnType<typeof usePalette>;
 type Sym = SymbolViewProps['name'];
@@ -32,24 +30,6 @@ export type TopItem = {
   amount: number;
   date: string;
 };
-
-// ── 极坐标 / 弧线 helper（仪表用）──────────────────────────────────────────────
-function polar(cx: number, cy: number, r: number, deg: number): readonly [number, number] {
-  const a = (deg * Math.PI) / 180;
-  return [cx + r * Math.cos(a), cy - r * Math.sin(a)];
-}
-function arcPath(cx: number, cy: number, r: number, startDeg: number, endDeg: number): string {
-  const [x0, y0] = polar(cx, cy, r, startDeg);
-  const [x1, y1] = polar(cx, cy, r, endDeg);
-  const large = Math.abs(endDeg - startDeg) > 180 ? 1 : 0;
-  const sweep = endDeg < startDeg ? 1 : 0; // 角度递减 = 屏幕顺时针（沿上半圆）
-  return `M ${x0} ${y0} A ${r} ${r} 0 ${large} ${sweep} ${x1} ${y1}`;
-}
-
-function chartTicks(max: number, count = 3): number[] {
-  const top = Math.max(1, max);
-  return Array.from({ length: count }, (_, index) => Math.round((top * (count - 1 - index)) / (count - 1)));
-}
 
 function axisAmountLabel(value: number): string {
   const sign = value < 0 ? '−' : '';
@@ -93,173 +73,6 @@ function SvgYAxis({
         );
       })}
     </>
-  );
-}
-
-// ── 结余率仪表 ────────────────────────────────────────────────────────────────
-export function BalanceGaugeCard({ rate, palette }: { rate: number | null; palette: Palette }) {
-  const W = 280;
-  const H = 160;
-  const cx = W / 2;
-  const cy = 140;
-  const r = 108;
-  const sw = 18;
-  const over = rate != null && rate < 0;
-  const frac = rate == null ? 0 : Math.max(0, Math.min(1, rate));
-  const pct = rate == null ? '—' : `${Math.round(Math.abs(rate) * 100)}%`;
-  const fillColor = over ? palette.danger : palette.info;
-
-  return (
-    <View style={[styles.card, { backgroundColor: palette.card }]}>
-      <ThemedText style={[styles.title, { color: palette.textPrimary }]}>{t('report.savingsRateShort')}</ThemedText>
-      <View style={styles.gaugeWrap}>
-        <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`}>
-          <Path
-            d={arcPath(cx, cy, r, 180, 0)}
-            stroke={palette.base}
-            strokeWidth={sw}
-            fill="none"
-            strokeLinecap="round"
-          />
-          {rate != null && frac > 0 ? (
-            <Path
-              d={arcPath(cx, cy, r, 180, 180 - frac * 180)}
-              stroke={fillColor}
-              strokeWidth={sw}
-              fill="none"
-              strokeLinecap="round"
-            />
-          ) : null}
-        </Svg>
-        <View style={styles.gaugeCenter} pointerEvents="none">
-          {rate == null ? (
-            <ThemedText style={[styles.gaugeHint, { color: palette.textTertiary }]}>{t('report.noIncome')}</ThemedText>
-          ) : (
-            <>
-              <ThemedText
-                style={[styles.gaugePct, { color: over ? palette.danger : palette.textPrimary }]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.72}
-              >
-                {over ? t('report.overShort', { pct }) : pct}
-              </ThemedText>
-              <ThemedText style={[styles.gaugeSub, { color: palette.textSecondary }]}>
-                {t('report.savingsRateFormula')}
-              </ThemedText>
-            </>
-          )}
-        </View>
-      </View>
-    </View>
-  );
-}
-
-// ── 累计同期对比（双线）────────────────────────────────────────────────────────
-export function CumulativeCard({
-  series,
-  palette,
-  hidden,
-}: {
-  series: CumulativeSeries;
-  palette: Palette;
-  hidden?: boolean;
-}) {
-  const { formatAmount } = useFamilyCurrency();
-  const W = 320;
-  const H = 132;
-  const axisW = 34;
-  const chartRight = W - 2;
-  const padY = 14;
-  const n = series.labels.length;
-  const currVals = series.curr.filter((v): v is number => v != null);
-  const max = Math.max(1, ...currVals, ...series.prev);
-  const hasData = currVals.some((v) => v > 0) || series.prev.some((v) => v > 0);
-  const stepX = n > 1 ? (chartRight - axisW) / (n - 1) : 0;
-  const xOf = (i: number) => axisW + i * stepX;
-  const yOf = (v: number) => padY + (H - padY * 2) * (1 - v / max);
-  const ticks = chartTicks(max);
-
-  const currPts = series.curr
-    .map((v, i) => (v == null ? null : `${xOf(i)},${yOf(v)}`))
-    .filter((p): p is string => p != null)
-    .join(' ');
-  const prevPts = series.prev.map((v, i) => `${xOf(i)},${yOf(v)}`).join(' ');
-  const labelEvery = Math.max(1, Math.ceil(n / 6));
-
-  const delta =
-    series.prevToDate > 0 ? Math.round(((series.currToDate - series.prevToDate) / series.prevToDate) * 100) : null;
-  const deltaText =
-    delta == null
-      ? t('report.vsPrevNone')
-      : delta === 0
-        ? t('report.vsPrevFlat')
-        : delta > 0
-          ? t('report.vsPrevUp', { pct: Math.abs(delta) })
-          : t('report.vsPrevDown', { pct: Math.abs(delta) });
-  const deltaColor = delta == null ? palette.textTertiary : delta > 0 ? palette.danger : palette.success;
-
-  return (
-    <View style={[styles.card, { backgroundColor: palette.card }]}>
-      <View style={styles.legendRow}>
-        <ThemedText style={[styles.title, { color: palette.textPrimary }]}>{t('report.cumulativeCompare')}</ThemedText>
-        <View style={styles.flex} />
-        <LegendDot color={palette.expense} label={t('report.thisPeriod')} palette={palette} />
-        <LegendDot color={palette.textTertiary} label={t('report.prevPeriod')} palette={palette} dashed />
-      </View>
-      {!hasData ? (
-        <View style={styles.empty}>
-          <SymbolView name="chart.line.uptrend.xyaxis" tintColor={palette.textTertiary} size={36} />
-          <ThemedText style={{ color: palette.textSecondary }}>{t('report.emptyPeriodConsum')}</ThemedText>
-        </View>
-      ) : (
-        <>
-          <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`}>
-            <SvgYAxis
-              ticks={ticks}
-              width={axisW - 8}
-              yOf={yOf}
-              chartRight={chartRight}
-              color={palette.textTertiary}
-              gridColor={palette.separator}
-              hidden={hidden}
-            />
-            {prevPts ? (
-              <Polyline
-                points={prevPts}
-                fill="none"
-                stroke={palette.textTertiary}
-                strokeWidth={1.5}
-                strokeDasharray="4 4"
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />
-            ) : null}
-            {currPts ? (
-              <Polyline
-                points={currPts}
-                fill="none"
-                stroke={palette.expense}
-                strokeWidth={2}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />
-            ) : null}
-          </Svg>
-          <View style={[styles.trendLabels, { paddingLeft: axisW }]}>
-            {series.labels.map((l, i) => (
-              <Text key={i} style={[styles.trendLabel, { color: palette.textTertiary }]}>
-                {i % labelEvery === 0 ? l : ''}
-              </Text>
-            ))}
-          </View>
-          <ThemedText style={[styles.cumCaption, { color: palette.textSecondary }]}>
-            {t('report.periodToDate', { amount: maskAmount(formatAmount(series.currToDate, ''), !!hidden) })}
-            <Text style={{ color: deltaColor }}>{deltaText}</Text>
-          </ThemedText>
-        </>
-      )}
-    </View>
   );
 }
 
@@ -673,35 +486,17 @@ export function TopExpensesCard({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   card: { borderRadius: Radius.lg, padding: Space[4] },
-  title: { fontSize: 17, fontWeight: '600', marginBottom: Space[3] },
   empty: { alignItems: 'center', justifyContent: 'center', gap: Space[2], paddingVertical: Space[6] },
   list: { marginTop: Space[1] },
   divider: { height: StyleSheet.hairlineWidth, marginLeft: 40 },
   dot: { width: 28, height: 28, borderRadius: Radius.full, alignItems: 'center', justifyContent: 'center' },
   itemName: { fontSize: 16, fontWeight: '500' },
   itemAmount: { fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  pct: { fontSize: 13, fontVariant: ['tabular-nums'], marginLeft: Space[2] },
-  // 仪表
-  gaugeWrap: { alignItems: 'center', justifyContent: 'center', minHeight: 160 },
-  gaugeCenter: { position: 'absolute', left: Space[2], right: Space[2], top: 74, alignItems: 'center' },
-  gaugePct: {
-    alignSelf: 'stretch',
-    textAlign: 'center',
-    fontSize: 34,
-    fontWeight: '700',
-    lineHeight: 40,
-    fontVariant: ['tabular-nums'],
-  },
-  gaugeSub: { fontSize: 14, marginTop: 2 },
-  gaugeHint: { fontSize: 17, fontWeight: '600' },
-  // 累计同期
-  legendRow: { flexDirection: 'row', alignItems: 'center', marginBottom: Space[3] },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: Space[1], marginLeft: Space[3] },
   legendLine: { width: 14, height: 3, borderRadius: Radius.full },
   legendText: { fontSize: 12 },
   trendLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: Space[1] },
   trendLabel: { fontSize: 10, flex: 1, textAlign: 'center' },
-  cumCaption: { fontSize: 13, marginTop: Space[3], textAlign: 'center' },
   flowHeader: {
     flexDirection: 'row',
     flexWrap: 'wrap',

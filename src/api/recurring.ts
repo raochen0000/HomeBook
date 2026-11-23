@@ -1,5 +1,5 @@
 /**
- * 定时收支规则（PRD §18 自定义能力 / DATAMODEL §5.9）。金额单位：分。
+ * 定时收支规则（PRD 流程 17 / DATAMODEL §5.9）。金额单位：分。
  * 家庭共享：list 由 RLS 隔离到当前家庭（同 transactions）。规则本身可增删改；生成的流水
  * 由服务端定时生成；保留 generate_due_recurring_transactions() RPC 用于家庭补记。
  */

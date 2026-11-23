@@ -268,10 +268,3 @@ export function useAvatarTints(): readonly string[] {
   const scheme = useColorScheme();
   return scheme === 'dark' ? AvatarTints.dark : AvatarTints.light;
 }
-
-/** 按 id 稳定映射到一个头像回退色。`tints` 传 `useAvatarTints()` 的结果（保证随主题走）。 */
-export function avatarTintFor(id: string, tints: readonly string[]): string {
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
-  return tints[h % tints.length];
-}

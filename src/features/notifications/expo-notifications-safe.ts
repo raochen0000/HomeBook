@@ -22,8 +22,3 @@ export function getNotifications(): NotificationsModule | null {
   }
   return cached;
 }
-
-/** 原生通知模块是否可用。 */
-export function hasNativeNotifications(): boolean {
-  return getNotifications() != null;
-}

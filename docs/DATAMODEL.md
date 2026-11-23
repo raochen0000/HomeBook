@@ -95,7 +95,7 @@ erDiagram
 | `cover_url`                 | string    | null     | Supabase Storage 家庭封面 URL；无封面时前端用暖色默认底 / 插画占位（加入预览卡、家庭页头用，PRD §3.5 / 流程 4） |
 | `owner_user_id`             | UUID      | FK→USER  | 户主，**每家唯一**                                                                                              |
 | `timezone`                  | string    | not null | 账期时区（创建时落定，见 PRD §2.5）                                                                             |
-| `currency_code`             | text      | not null | 家庭统一货币代码，旧家庭默认 CNY；仅户主可修改（PRD §2.6）                                                     |
+| `currency_code`             | text      | not null | 家庭统一货币代码，旧家庭默认 CNY；仅户主可修改（PRD §2.6）                                                      |
 | `member_count`              | int       | ≤ 5      | 冗余计数，便于上限校验                                                                                          |
 | `status`                    | enum      |          | `active` / `dissolved`                                                                                          |
 | `created_at` / `updated_at` | timestamp |          |                                                                                                                 |
@@ -129,7 +129,7 @@ erDiagram
 | `occurred_at`               | timestamp |                            | 记账时间（按家庭时区归月）                        |
 | `recorder_user_id`          | UUID      | FK→USER                    | 记账人                                            |
 | `source`                    | enum      |                            | `normal` / `savings_deposit` / `savings_withdraw` |
-| `is_recurring`              | boolean   | 默认 false                 | 是否可确认由定时收支生成；删除规则后保留 |
+| `is_recurring`              | boolean   | 默认 false                 | 是否可确认由定时收支生成；删除规则后保留          |
 | `savings_goal_id`           | UUID      | FK，null                   | 储蓄类流水关联目标                                |
 | `sync_status`               | enum      |                            | `synced` / `pending`（离线队列）                  |
 | `is_deleted`                | bool      | default false              | 软删除标记                                        |
@@ -153,7 +153,7 @@ erDiagram
 
 > 删除走软删除（`archived`），历史流水仍显示原分类名（PRD 流程 11）。预设「储蓄·目标存入 / 取出」「其他」作为系统分类内置。
 
-### 3.5.1 FAMILY_HIDDEN_CATEGORY（家庭隐藏的系统分类 · PRD 流程 11 / MVP §2.4）
+### 3.5.1 FAMILY_HIDDEN_CATEGORY（家庭隐藏的系统分类 · PRD 流程 11）
 
 系统预设分类是全局单行（`CATEGORY.family_id = null`），无法用 `CATEGORY.status='hidden'` 做「按家庭隐藏」——置全局行 `hidden` 会对所有家庭生效。故用本覆盖表：一行 = 「该家庭在记账/预算选择器中隐藏了该系统分类」，全局分类行保持 `active`，**历史流水仍能解析其名称/图标（显示零回归）**。
 
@@ -365,7 +365,7 @@ erDiagram
 
 **RLS**：`select` / `insert` / `update` 三条本人策略（`user_id = auth.uid()`）；无 delete（随账号级联）。卡片显隐 / 排序的合并语义（按页前缀、未知卡兜底、锁定卡置顶、新卡补在该页末尾）由客户端 `@/lib/report-cards` 的 `resolveScopeCardLayout` 负责。无前缀的历史测试值直接忽略，不迁移。
 
-### 5.9 RECURRING_TRANSACTION / RECURRING_RUN（定时收支 · PRD §18 自定义能力）
+### 5.9 RECURRING_TRANSACTION / RECURRING_RUN（定时收支 · PRD 流程 17）
 
 > **家庭共享**的日、月、年自动记账规则，RLS 复用 `private.is_family_member`。生成的流水记入家庭账本，记账人使用规则的 `recorder_user_id`。服务端每分钟处理到期规则，按家庭时区的所选时间判断到期；客户端保留当前家庭补记 RPC。周期和到期日唯一约束防止并发和频率切换造成重复。
 

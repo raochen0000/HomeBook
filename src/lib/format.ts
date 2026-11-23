@@ -116,17 +116,6 @@ export function previousPeriod(period: string): string {
   return currentPeriod(d);
 }
 
-/** 环比：当前 vs 上期。上期为 0（无可比基数）时返回 null（UI 显示「—」）。 */
-export function percentDelta(curr: number, prev: number): { pct: number; up: boolean } | null {
-  if (prev <= 0) return null;
-  return { pct: Math.round(((curr - prev) / prev) * 1000) / 10, up: curr >= prev };
-}
-
-/** 带符号的百分比文案，如 +8.3% / -12.5% / 0%。 */
-export function formatPercent(pct: number): string {
-  return `${pct > 0 ? '+' : ''}${pct}%`;
-}
-
 /** 问候语切换的整点：凌晨、早晨、中午、下午、晚上。 */
 const GREETING_BOUNDARY_HOURS = [0, 6, 12, 14, 18] as const;
 

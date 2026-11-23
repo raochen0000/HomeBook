@@ -1,25 +1,4 @@
-/**
- * 预算「已用」口径（PRD §10.6 / §11）：仅统计当期日常支出，排除储蓄类流水
- * （type=expense AND source=normal）。供预算页与首页预警条幅共用。
- */
-import { currentPeriod } from './format';
-
-type UsageTxn = { type: string; amount: number; source: string; occurred_at: string; category_id: string };
-
-export function expenseUsedInPeriod(
-  txns: UsageTxn[],
-  period: string,
-): { total: number; byCategory: Map<string, number> } {
-  let total = 0;
-  const byCategory = new Map<string, number>();
-  for (const t of txns) {
-    if (t.type !== 'expense' || t.source !== 'normal') continue;
-    if (currentPeriod(new Date(t.occurred_at)) !== period) continue;
-    total += t.amount;
-    byCategory.set(t.category_id, (byCategory.get(t.category_id) ?? 0) + t.amount);
-  }
-  return { total, byCategory };
-}
+/** 预算进度与月末天数的展示辅助（PRD §10.6）；已用金额由服务端预算 RPC 统计。 */
 
 /** 当月距月底剩余天数（含今天为 0）。 */
 export function daysToMonthEnd(date = new Date()): number {

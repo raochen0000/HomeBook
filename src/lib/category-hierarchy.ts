@@ -30,10 +30,6 @@ export function categoryDescendantIds(id: string, hierarchy: CategoryHierarchy):
   return [id, ...(hierarchy.childrenByParent.get(id) ?? [])];
 }
 
-export function expandCategoryIds(ids: string[], hierarchy: CategoryHierarchy): string[] {
-  return [...new Set(ids.flatMap((id) => categoryDescendantIds(id, hierarchy)))];
-}
-
 export function matchingCategoryIds(
   keyword: string,
   hierarchy: CategoryHierarchy,

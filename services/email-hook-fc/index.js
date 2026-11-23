@@ -1,8 +1,7 @@
 /**
  * 家账 HomeBook · 认证邮件下发（阿里云函数计算 FC 3.0 · Web 函数）
  *
- * 它是 Supabase Auth(GoTrue)的 **Send Email Hook** 的落地实现，与短信 Hook（services/sms-hook-fc）
- * 完全同构。存在的原因：自托管 GoTrue(auth)容器**无公网出口**，直连阿里云邮件推送 SMTP（465/587/80）
+ * 它是 Supabase Auth(GoTrue)的 **Send Email Hook** 的落地实现。存在的原因：自托管 GoTrue(auth)容器**无公网出口**，直连阿里云邮件推送 SMTP（465/587/80）
  * 全部 `context deadline exceeded` 超时；而它到 FC 的**内网地址**可达、FC 到阿里云公网可达，故绕道 FC 走
  * 邮件推送的 **HTTP API `SingleSendMail`**（443 HTTPS，不受 SMTP 端口封锁影响）。
  *
@@ -250,7 +249,7 @@ function httpsPostForm(host, body) {
   });
 }
 
-// ── Standard Webhooks 验签（与短信 Hook 完全一致）────────────────────────────────
+// ── Standard Webhooks 验签 ──────────────────────────────────────────────────────
 /**
  * 校验 GoTrue 的 Webhook 签名。头：webhook-id / webhook-timestamp / webhook-signature。
  * 签名 = base64( HMAC_SHA256(key, `${id}.${ts}.${body}`) )，key = 密钥 whsec_ 之后的 base64 解码。

@@ -5,7 +5,6 @@ import { getCalendars, getLocales } from 'expo-localization';
 import {
   pickAndUploadAvatar,
   pickAndUploadFamilyAvatar,
-  pickAndUploadFamilyCover,
   uploadCroppedFamilyCover,
   type FamilyCoverCrop,
   type PickedFamilyCover,
@@ -290,71 +289,6 @@ export async function updateMyAvatarUrl(url: string): Promise<void> {
   if (error) throw error;
 }
 
-/** 把家庭封面（hero 背景大图）公开 URL 写回家庭（RLS：仅户主可改）。 */
-export async function updateFamilyCoverUrl(familyId: string, url: string): Promise<void> {
-  const { error } = await supabase.from('families').update({ cover_url: url }).eq('id', familyId);
-  if (error) throw error;
-}
-
-/** 把家庭头像（方块小图）公开 URL 写回家庭（RLS：仅户主可改）。 */
-export async function updateFamilyAvatarUrl(familyId: string, url: string): Promise<void> {
-  const { error } = await supabase.from('families').update({ avatar_url: url }).eq('id', familyId);
-  if (error) throw error;
-}
-
-/** 修改家庭名（RLS：families_update_owner 仅户主可改）。调用方需先 trim。 */
-export async function updateFamilyName(familyId: string, name: string): Promise<void> {
-  const { error } = await supabase.from('families').update({ name }).eq('id', familyId);
-  if (error) throw error;
-}
-
-/** 家庭资料显式保存：名称、口号与两张家庭图片在一次数据库更新中生效（仅户主）。 */
-export type FamilySettingsInput = {
-  name: string;
-  slogan: string;
-  avatarUrl: string | null;
-  coverUrl: string | null;
-  currencyCode: CurrencyCode;
-  expectedCurrencyCode: CurrencyCode;
-};
-
-export async function updateFamilySettings(familyId: string, input: FamilySettingsInput): Promise<void> {
-  const { data, error } = await supabase
-    .from('families')
-    .update({
-      name: input.name,
-      slogan: input.slogan,
-      avatar_url: input.avatarUrl,
-      cover_url: input.coverUrl,
-      currency_code: input.currencyCode,
-    })
-    .eq('id', familyId)
-    .eq('currency_code', input.expectedCurrencyCode)
-    .select('id')
-    .maybeSingle();
-  if (error) throw error;
-  if (!data) throw new Error('HOUSEHOLD_SETTINGS_CHANGED');
-}
-
-/** 改家庭名（仅户主）。成功后刷新 family 缓存。 */
-export function useUpdateFamilyName() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ familyId, name }: { familyId: string; name: string }) => updateFamilyName(familyId, name),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.family }),
-  });
-}
-
-/** 保存完整家庭资料后刷新家庭信息缓存。 */
-export function useUpdateFamilySettings() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ familyId, input }: { familyId: string; input: FamilySettingsInput }) =>
-      updateFamilySettings(familyId, input),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.family }),
-  });
-}
-
 export type FamilySettingsChange =
   | { field: 'name' | 'slogan'; value: string }
   | { field: 'avatar_url' | 'cover_url'; value: string }
@@ -402,40 +336,6 @@ export function useUpdateMyAvatar() {
       qc.invalidateQueries({ queryKey: queryKeys.profile });
       qc.invalidateQueries({ queryKey: queryKeys.familyMembers });
       qc.invalidateQueries({ queryKey: queryKeys.memberships });
-    },
-  });
-}
-
-/** 家庭封面旧入口：选图后默认居中裁为 3:1 → 压缩 → 上传 → 写回 family.cover_url。 */
-export function useUpdateFamilyCover() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (familyId: string) => {
-      const url = await pickAndUploadFamilyCover(familyId);
-      if (url === null) return null;
-      await updateFamilyCoverUrl(familyId, url);
-      return url;
-    },
-    onSuccess: (url) => {
-      if (url === null) return;
-      qc.invalidateQueries({ queryKey: queryKeys.family });
-    },
-  });
-}
-
-/** 家庭头像：选图（方形裁）→ 压缩 → 上传 → 写回 family.avatar_url（仅户主）。取消时 data 为 null。 */
-export function useUpdateFamilyAvatar() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (familyId: string) => {
-      const url = await pickAndUploadFamilyAvatar(familyId);
-      if (url === null) return null;
-      await updateFamilyAvatarUrl(familyId, url);
-      return url;
-    },
-    onSuccess: (url) => {
-      if (url === null) return;
-      qc.invalidateQueries({ queryKey: queryKeys.family });
     },
   });
 }
