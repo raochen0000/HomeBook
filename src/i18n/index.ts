@@ -7,4 +7,4 @@ export {
 } from './locale-preference';
 export { displayCategoryName, categorySearchNames } from './category-name';
 export type { AppLocale } from './locale';
-export { INTL_LOCALE } from './locale';
+export { INTL_LOCALE, NATIVE_LOCALE } from './locale';

@@ -28,7 +28,7 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View, type ViewInstan
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { Radius, Space, Typography, useSheetPalette } from '@/constants/design';
-import { INTL_LOCALE, t, useLocalePreference } from '@/i18n';
+import { INTL_LOCALE, NATIVE_LOCALE, t, useLocalePreference } from '@/i18n';
 import { supabase } from '@/lib/supabase';
 import { displayedDateRange, validateFilters, type SearchFilters, type TxnType } from '@/lib/search';
 import { compactAmountFilterLabel, customDateFilterLabel, DATE_PRESET_LABELS } from '@/lib/search-labels';
@@ -137,7 +137,7 @@ function DateField({ label, value, onChange }: { label: string; value: Date | nu
                   modifiers={[
                     datePickerStyle('graphical'),
                     labelsHidden(),
-                    environment('locale', INTL_LOCALE[locale]),
+                    environment('locale', NATIVE_LOCALE[locale]),
                     accessibilityLabel(label),
                   ]}
                 />

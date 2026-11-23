@@ -12,6 +12,12 @@ export const INTL_LOCALE: Record<AppLocale, string> = {
   en: 'en-US',
 };
 
+// Expo UI validates against Foundation's locale identifiers.
+export const NATIVE_LOCALE: Record<AppLocale, string> = {
+  zh: 'zh_Hans_CN',
+  en: 'en_US',
+};
+
 export function isAppLocale(value: string | null | undefined): value is AppLocale {
   return value === 'zh' || value === 'en';
 }

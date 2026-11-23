@@ -71,7 +71,7 @@ import { useCategoryLoadTimeout } from '@/components/use-category-load-timeout';
 import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { playToastHaptic, toast, ToastNotice, type ToastItem } from '@/components/toast';
 import { Radius, Space, useCategoryColors, useSheetPalette } from '@/constants/design';
-import { alertOk, displayCategoryName, INTL_LOCALE, t, useLocalePreference } from '@/i18n';
+import { alertOk, displayCategoryName, INTL_LOCALE, NATIVE_LOCALE, t, useLocalePreference } from '@/i18n';
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { buildCategoryHierarchy, categoryPath, selectableRecordCategories } from '@/lib/category-hierarchy';
 import { isNetworkAvailable } from '@/lib/query-network';
@@ -647,7 +647,7 @@ function RecordForm({
                         modifiers={[
                           datePickerStyle('graphical'),
                           labelsHidden(),
-                          environment('locale', INTL_LOCALE[locale]),
+                          environment('locale', NATIVE_LOCALE[locale]),
                           accessibilityLabel(t('dates.date')),
                         ]}
                       />
@@ -685,7 +685,7 @@ function RecordForm({
                         modifiers={[
                           datePickerStyle('wheel'),
                           labelsHidden(),
-                          environment('locale', INTL_LOCALE[locale]),
+                          environment('locale', NATIVE_LOCALE[locale]),
                           accessibilityLabel(t('record.time')),
                         ]}
                       />

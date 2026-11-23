@@ -90,7 +90,7 @@ import { useReportInsights, type FinancialInsight } from '@/features/report/insi
 import { isOfflinePeriodUnavailable } from '@/features/report/period-availability';
 import { TAB_HEADER_ESTIMATED_HEIGHT, useCollapsibleHeader } from '@/features/shared/use-collapsible-header';
 import { hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
-import { displayCategoryName, i18n, INTL_LOCALE, t, useLocalePreference } from '@/i18n';
+import { displayCategoryName, i18n, INTL_LOCALE, NATIVE_LOCALE, t, useLocalePreference } from '@/i18n';
 import { fromI18nLanguage } from '@/i18n/locale';
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { buildCategoryHierarchy, categoryDescendantIds, type CategoryHierarchy } from '@/lib/category-hierarchy';
@@ -3835,7 +3835,7 @@ function CustomRangeSheet({
                           modifiers={[
                             datePickerStyle('graphical'),
                             labelsHidden(),
-                            environment('locale', INTL_LOCALE[locale]),
+                            environment('locale', NATIVE_LOCALE[locale]),
                           ]}
                         />
                       </VStack>
@@ -3872,7 +3872,7 @@ function CustomRangeSheet({
                           modifiers={[
                             datePickerStyle('graphical'),
                             labelsHidden(),
-                            environment('locale', INTL_LOCALE[locale]),
+                            environment('locale', NATIVE_LOCALE[locale]),
                           ]}
                         />
                       </VStack>
