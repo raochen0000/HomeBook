@@ -11,8 +11,8 @@ import { useFamilyCurrency } from '@/features/family/currency-context';
 import { displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { i18n } from '@/i18n/instance';
 import { fromI18nLanguage, INTL_LOCALE } from '@/i18n/locale';
-import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { buildCategoryHierarchy, categoryPath } from '@/lib/category-hierarchy';
+import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { clockTime, maskAmount, signForType } from '@/lib/format';
 import { memberDisplayName } from '@/lib/member-name';
 
@@ -228,9 +228,9 @@ function Body({ transaction: txn, hidden }: { transaction: Transaction; hidden: 
 
 const styles = StyleSheet.create({
   anchor: { position: 'absolute', width: 0, height: 0 },
-  sheet: { paddingHorizontal: Space[5], paddingTop: Space[3] },
+  sheet: { paddingHorizontal: Space[5], paddingTop: Space[4] },
   failure: { alignItems: 'center', gap: Space[2] },
-  content: { paddingTop: Space[2], paddingBottom: Space[4], gap: Space[3] },
+  content: { paddingTop: Space[4], paddingBottom: Space[4], gap: Space[3] },
   head: { flexDirection: 'row', alignItems: 'center', gap: Space[3] },
   headText: { flex: 1, minWidth: 0 },
   catIcon: {
