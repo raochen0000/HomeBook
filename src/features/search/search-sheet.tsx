@@ -757,8 +757,7 @@ function SearchInput({
       <SymbolView name="magnifyingglass" tintColor={palette.textTertiary} size={17} />
       <TextInput
         style={[styles.searchInput, { color: palette.textPrimary }]}
-        placeholder={t('search.placeholder')}
-        placeholderTextColor={palette.textTertiary}
+        accessibilityLabel={t('search.placeholder')}
         value={keyword}
         onChangeText={onChangeKeyword}
         onSubmitEditing={onSubmit}
