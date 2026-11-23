@@ -23,11 +23,12 @@ import {
   useUpdateGoal,
   type SavingsGoal,
 } from '@/api';
+import { AmountField } from '@/components/amount-field';
 import { PageSheet } from '@/components/page-sheet';
 import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
 import { toast } from '@/components/toast';
-import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { Radius, Space, usePalette, useSheetPalette } from '@/constants/design';
+import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { alertOk, t, useLocalePreference } from '@/i18n';
 import { INTL_LOCALE } from '@/i18n/locale';
 
@@ -620,8 +621,9 @@ function TxnForm({
         <Text style={{ color: palette.textSecondary, paddingHorizontal: Space[1] }}>
           {t('currency.inputHint', { code: code ?? '—', symbol })}
         </Text>
-        <TextInput
-          style={[styles.bigAmount, { backgroundColor: palette.card, color: isDep ? palette.expense : palette.income }]}
+        <AmountField
+          containerStyle={[styles.bigAmountBox, { backgroundColor: palette.card }]}
+          style={[styles.bigAmountText, { color: isDep ? palette.expense : palette.income }]}
           placeholder="0.00"
           placeholderTextColor={palette.textTertiary}
           value={raw}
@@ -753,16 +755,8 @@ const styles = StyleSheet.create({
   },
   field: { gap: Space[2] },
   input: { height: 50, borderRadius: Radius.md, paddingHorizontal: Space[4], fontSize: 16 },
-  bigAmount: {
-    minHeight: 72,
-    borderRadius: Radius.md,
-    paddingHorizontal: Space[4],
-    paddingVertical: 0,
-    textAlignVertical: 'center',
-    fontSize: 36,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
+  bigAmountBox: { minHeight: 72, borderRadius: Radius.md, paddingHorizontal: Space[4] },
+  bigAmountText: { fontSize: 36, fontWeight: '700', fontVariant: ['tabular-nums'] },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Space[2] },
   chip: { paddingHorizontal: Space[3], paddingVertical: Space[2], borderRadius: Radius.full },
 });

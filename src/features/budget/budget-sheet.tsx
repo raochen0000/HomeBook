@@ -27,19 +27,20 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   useBudget,
+  useBudgetProgress,
   useCategories,
   useCategoryLayout,
   useHiddenCategoryIds,
   useMyFamily,
   useMyProfile,
-  useBudgetProgress,
   useSaveBudget,
   type Category,
 } from '@/api';
-import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
+import { AmountField } from '@/components/amount-field';
 import { PageSheet } from '@/components/page-sheet';
-import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
+import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
 import { Radius, Space, useCategoryColors, usePalette, useSheetPalette } from '@/constants/design';
+import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { budgetLevel, daysToMonthEnd } from '@/lib/budget';
 import { categoryColorKey } from '@/lib/category-style';
@@ -405,8 +406,9 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
             <Text style={{ color: palette.textSecondary }}>
               {t('currency.inputHint', { code: code ?? '—', symbol })}
             </Text>
-            <TextInput
-              style={[styles.bigAmount, { backgroundColor: palette.card, color: palette.textPrimary }]}
+            <AmountField
+              containerStyle={[styles.bigAmountBox, { backgroundColor: palette.card }]}
+              style={[styles.bigAmountText, { color: palette.textPrimary }]}
               placeholder="0.00"
               placeholderTextColor={palette.textTertiary}
               value={total}
@@ -527,14 +529,8 @@ const styles = StyleSheet.create({
   catRow: { flexDirection: 'row', alignItems: 'center', gap: Space[3], padding: Space[4] },
   catRowTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   catDot: { width: 28, height: 28, borderRadius: Radius.full, alignItems: 'center', justifyContent: 'center' },
-  bigAmount: {
-    height: 64,
-    borderRadius: Radius.md,
-    paddingHorizontal: Space[4],
-    fontSize: 32,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
+  bigAmountBox: { minHeight: 64, borderRadius: Radius.md, paddingHorizontal: Space[4] },
+  bigAmountText: { fontSize: 32, fontWeight: '700', fontVariant: ['tabular-nums'] },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
