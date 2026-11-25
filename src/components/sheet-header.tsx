@@ -116,6 +116,7 @@ export function HeaderIconButton({
 export function SheetHeader({
   title,
   onClose,
+  closeDisabled,
   onBack,
   onConfirm,
   confirmDisabled,
@@ -123,6 +124,8 @@ export function SheetHeader({
   title: string;
   /** 显式保存型的左侧 ✕：放弃修改并关闭 sheet。与 onBack 二选一。 */
   onClose?: () => void;
+  /** 禁用左侧操作，例如提交进行中。 */
+  closeDisabled?: boolean;
   /** 子视图左侧返回（chevron）：退回上一视图（不关闭 sheet）。与 onClose 二选一。 */
   onBack?: () => void;
   /** 显式保存型的右侧 ✓：提交修改。不传则不显示（自动保存 / 纯预览）。 */
@@ -142,6 +145,7 @@ export function SheetHeader({
               icon={onBack ? 'chevron.left' : 'xmark'}
               label={onBack ? t('common.back') : t('common.close')}
               tintColor={onBack ? palette.accent : palette.textHint}
+              disabled={closeDisabled}
               onPress={onLeft}
             />
           ) : null}

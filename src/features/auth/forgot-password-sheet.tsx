@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { SwiftUIPrimaryButton } from '@/components/swift-ui-primary-button';
 import { PasswordVisibilityButton, SwiftUITextField } from '@/components/swift-ui-text-field';
 import { PageSheet } from '@/components/page-sheet';
-import { HeaderIconButton } from '@/components/sheet-header';
+import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
 import { toast } from '@/components/toast';
 import { Radius, Space, useSheetPalette } from '@/constants/design';
 import { t, useLocalePreference } from '@/i18n';
@@ -141,21 +141,6 @@ export function ForgotPasswordSheet({
     >
       <View style={[styles.root, { backgroundColor: palette.base }]}>
         <SafeAreaView edges={['top', 'left', 'right']} style={styles.flex}>
-          {/* 关闭当前面板 */}
-          <View style={styles.header}>
-            <View style={styles.headerBtn}>
-              <HeaderIconButton
-                icon="xmark"
-                label={t('common.close')}
-                tintColor={busy ? palette.iconMuted : palette.textPrimary}
-                onPress={onClose}
-                disabled={busy}
-              />
-            </View>
-            <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>{t('auth.recoverTitle')}</Text>
-            <View style={styles.headerBtn} />
-          </View>
-
           <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <ScrollView
               style={styles.flex}
@@ -249,6 +234,7 @@ export function ForgotPasswordSheet({
               </View>
             </ScrollView>
           </KeyboardAvoidingView>
+          <SheetHeader title={t('auth.recoverTitle')} onClose={onClose} closeDisabled={busy} />
         </SafeAreaView>
       </View>
     </PageSheet>
@@ -259,17 +245,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
 
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    height: 52,
-    paddingHorizontal: Space[4],
-  },
-  headerBtn: { width: 44, justifyContent: 'center' },
-  headerTitle: { fontSize: 17, fontWeight: '600' },
-
-  content: { padding: Space[4], gap: Space[3] },
+  content: { padding: Space[4], paddingTop: SHEET_CONTENT_TOP_PADDING, gap: Space[3] },
   subtitle: { fontSize: 14, lineHeight: 20, marginBottom: Space[1] },
 
   field: {
