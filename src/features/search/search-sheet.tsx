@@ -295,7 +295,7 @@ export function SearchScreen({ onClose }: { onClose: () => void }) {
         iconColor: catColors[categoryColorKey(cat?.name ?? '', ttype, cat?.color_key)],
         amountCents: txn.amount,
         sign: signForType(ttype),
-        amountColor: ttype === 'income' ? palette.income : palette.expense,
+        amountColor: ttype === 'income' ? palette.amountIncome : palette.amountExpense,
         timeLabel: clockTime(editedByOther ? txn.updatedAt : txn.occurredAt),
         recorder: avatarOf(txn.recorderUserId),
         editor: editedByOther ? avatarOf(txn.lastEditorUserId as string) : null,
@@ -441,7 +441,7 @@ export function SearchScreen({ onClose }: { onClose: () => void }) {
                 }),
               ]}
             >
-              <Image systemName="magnifyingglass" size={17} color={palette.textTertiary} />
+              <Image systemName="magnifyingglass" size={17} color={palette.iconMuted} />
               <TextField
                 ref={searchField}
                 text={searchText}
@@ -471,7 +471,7 @@ export function SearchScreen({ onClose }: { onClose: () => void }) {
                   modifiers={[
                     labelStyle('iconOnly'),
                     buttonStyle('plain'),
-                    foregroundColor(palette.textTertiary),
+                    foregroundColor(palette.textHint),
                     font({ size: 17 }),
                   ]}
                 />
@@ -519,7 +519,7 @@ export function SearchScreen({ onClose }: { onClose: () => void }) {
                 void searchQ.refetch();
               }}
             >
-              <Text style={{ color: palette.accent }}>{t('common.retry')}</Text>
+              <Text style={{ color: palette.link }}>{t('common.retry')}</Text>
             </Pressable>
           </View>
         ) : groups.length === 0 ? (
@@ -746,16 +746,16 @@ function SearchResultsSkeleton() {
       <View style={styles.resultsSkeleton} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         {[0, 1, 2].map((group) => (
           <View key={group} style={styles.skeletonGroup}>
-            <View style={[styles.skeletonDate, { backgroundColor: palette.cardPill }]} />
+            <View style={[styles.skeletonDate, { backgroundColor: palette.skeleton }]} />
             <View style={[styles.skeletonCard, { backgroundColor: palette.card }]}>
               {[0, 1, 2].map((row) => (
                 <View key={row} style={styles.skeletonRow}>
-                  <View style={[styles.skeletonIcon, { backgroundColor: palette.cardPill }]} />
+                  <View style={[styles.skeletonIcon, { backgroundColor: palette.skeleton }]} />
                   <View style={styles.skeletonTextStack}>
-                    <View style={[styles.skeletonTitle, { backgroundColor: palette.cardPill }]} />
-                    <View style={[styles.skeletonSubtitle, { backgroundColor: palette.cardPill }]} />
+                    <View style={[styles.skeletonTitle, { backgroundColor: palette.skeleton }]} />
+                    <View style={[styles.skeletonSubtitle, { backgroundColor: palette.skeleton }]} />
                   </View>
-                  <View style={[styles.skeletonAmount, { backgroundColor: palette.cardPill }]} />
+                  <View style={[styles.skeletonAmount, { backgroundColor: palette.skeleton }]} />
                 </View>
               ))}
             </View>
@@ -771,7 +771,7 @@ function InvalidFiltersEmptyState() {
   useLocalePreference();
   return (
     <View style={styles.center}>
-      <SymbolView name="exclamationmark.circle" tintColor={palette.textTertiary} size={44} />
+      <SymbolView name="exclamationmark.circle" tintColor={palette.iconMuted} size={44} />
       <Text style={{ color: palette.textSecondary }}>{t('search.invalidFilters')}</Text>
     </View>
   );
@@ -788,7 +788,7 @@ function NoResultEmpty({ filtersActive, onClearFilters }: { filtersActive: boole
       <Text style={[styles.emptySubtitle, { color: palette.textSecondary }]}>{t('search.noResultsSub')}</Text>
       {filtersActive ? (
         <Pressable onPress={onClearFilters} hitSlop={10} style={{ marginTop: Space[4] }}>
-          <Text style={{ color: palette.accent, fontSize: 15 }}>{t('search.clearFilters')}</Text>
+          <Text style={{ color: palette.link, fontSize: 15 }}>{t('search.clearFilters')}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -818,14 +818,14 @@ function SearchEmptyIllustration() {
       <Line x1={92} y1={92} x2={112} y2={112} stroke={palette.textSecondary} strokeWidth={8} strokeLinecap="round" />
       <Path
         d="M23 76h13M28 70h7M28 82h7M116 78h11M119 72h6M119 84h6"
-        stroke={palette.textTertiary}
+        stroke={palette.textHint}
         strokeWidth={3}
         strokeLinecap="round"
       />
-      <Path d="M23 42l2.5 5L31 49.5L25.5 52L23 57L20.5 52L15 49.5L20.5 47L23 42Z" fill={palette.textTertiary} />
-      <Path d="M116 28l2 4L122 34L118 36L116 40L114 36L110 34L114 32L116 28Z" fill={palette.textTertiary} />
-      <Circle cx={121} cy={59} r={3} fill={palette.textTertiary} />
-      <Circle cx={112} cy={90} r={6} fill="none" stroke={palette.textTertiary} strokeWidth={2} />
+      <Path d="M23 42l2.5 5L31 49.5L25.5 52L23 57L20.5 52L15 49.5L20.5 47L23 42Z" fill={palette.textHint} />
+      <Path d="M116 28l2 4L122 34L118 36L116 40L114 36L110 34L114 32L116 28Z" fill={palette.textHint} />
+      <Circle cx={121} cy={59} r={3} fill={palette.textHint} />
+      <Circle cx={112} cy={90} r={6} fill="none" stroke={palette.textHint} strokeWidth={2} />
     </Svg>
   );
 }
@@ -848,12 +848,10 @@ function HistoryCloud({
             <View style={styles.historyTitleWrap}>
               <SymbolView name="clock" tintColor={palette.textSecondary} size={15} />
               <Text style={[styles.historyTitle, { color: palette.textPrimary }]}>{t('search.recent')}</Text>
-              <Text style={[styles.historyHintInline, { color: palette.textTertiary }]}>
-                {t('search.longPressDelete')}
-              </Text>
+              <Text style={[styles.historyHintInline, { color: palette.textHint }]}>{t('search.longPressDelete')}</Text>
             </View>
             <Pressable hitSlop={8} onPress={history.clear} accessibilityRole="button">
-              <Text style={[styles.historyClear, { color: palette.accent }]}>{t('common.clear')}</Text>
+              <Text style={[styles.historyClear, { color: palette.link }]}>{t('common.clear')}</Text>
             </Pressable>
           </View>
           <View style={styles.cloud}>
@@ -876,7 +874,7 @@ function HistoryCloud({
 
       <View style={styles.defaultEmpty}>
         <View style={[styles.defaultEmptyIconWrap, { backgroundColor: palette.cardPill }]}>
-          <SymbolView name="magnifyingglass" tintColor={palette.textTertiary} size={44} />
+          <SymbolView name="magnifyingglass" tintColor={palette.iconMuted} size={44} />
         </View>
         <Text style={[styles.defaultEmptyText, { color: palette.textSecondary }]}>{t('search.startHint')}</Text>
       </View>

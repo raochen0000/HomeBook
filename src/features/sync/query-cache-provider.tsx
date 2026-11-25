@@ -77,7 +77,7 @@ export function QueryCacheProvider({ children }: { children: ReactNode }) {
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.base, gap: 12 }}>
         <Text style={{ color: palette.textSecondary }}>{t('common.noCachedData')}</Text>
         <Pressable accessibilityRole="button" onPress={retry}>
-          <Text style={{ color: palette.accent }}>{t('common.retry')}</Text>
+          <Text style={{ color: palette.link }}>{t('common.retry')}</Text>
         </Pressable>
       </View>
     );

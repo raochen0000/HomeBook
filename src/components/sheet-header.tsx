@@ -97,7 +97,7 @@ export function HeaderIconButton({
           controlSize('large'),
           frame({ width: SLOT_SIZE, height: SLOT_SIZE }),
           buttonStyle('plain'),
-          foregroundColor(disabled ? palette.textTertiary : confirm ? '#FFFFFF' : tintColor),
+          foregroundColor(disabled ? palette.iconDisabled : confirm ? palette.primaryButton.fg : tintColor),
           glassEffect({
             glass: {
               variant: 'regular',
@@ -141,7 +141,7 @@ export function SheetHeader({
             <HeaderIconButton
               icon={onBack ? 'chevron.left' : 'xmark'}
               label={onBack ? t('common.back') : t('common.close')}
-              tintColor={palette.textPrimary}
+              tintColor={onBack ? palette.accent : palette.textHint}
               onPress={onLeft}
             />
           ) : null}
@@ -154,7 +154,7 @@ export function SheetHeader({
             <HeaderIconButton
               icon="checkmark"
               label={t('common.save')}
-              tintColor={palette.accent}
+              tintColor={palette.primaryButton.bg}
               confirm
               disabled={confirmDisabled}
               onPress={onConfirm}

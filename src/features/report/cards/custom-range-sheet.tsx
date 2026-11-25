@@ -11,7 +11,7 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Radius, Space, useSheetPalette } from '@/constants/design';
+import { FixedColors, Radius, Space, useSheetPalette } from '@/constants/design';
 import { NATIVE_LOCALE, t, useLocalePreference } from '@/i18n';
 import { calendarDayDifference } from '@/lib/report';
 import { fullDateLabel } from '../period-range';
@@ -77,6 +77,7 @@ export function CustomRangeSheet({
                           onDateChange={(date) => onChangeStart(startOfLocalDay(date))}
                           modifiers={[
                             datePickerStyle('graphical'),
+                            tint(palette.accent),
                             labelsHidden(),
                             environment('locale', NATIVE_LOCALE[locale]),
                           ]}
@@ -114,6 +115,7 @@ export function CustomRangeSheet({
                           onDateChange={(date) => onChangeEnd(startOfLocalDay(date))}
                           modifiers={[
                             datePickerStyle('graphical'),
+                            tint(palette.accent),
                             labelsHidden(),
                             environment('locale', NATIVE_LOCALE[locale]),
                           ]}
@@ -130,17 +132,25 @@ export function CustomRangeSheet({
             <View style={styles.customModalActions}>
               <Pressable
                 accessibilityRole="button"
-                style={[styles.customModalAction, { backgroundColor: palette.cardPill }]}
+                style={({ pressed }) => [
+                  styles.customModalAction,
+                  { backgroundColor: pressed ? palette.secondaryButton.pressed : palette.secondaryButton.bg },
+                ]}
                 onPress={onClose}
               >
-                <Text style={[styles.customModalButtonText, { color: palette.textPrimary }]}>{t('common.cancel')}</Text>
+                <Text style={[styles.customModalButtonText, { color: palette.secondaryButton.fg }]}>
+                  {t('common.cancel')}
+                </Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                style={[styles.customModalAction, { backgroundColor: palette.cardPill }]}
+                style={({ pressed }) => [
+                  styles.customModalAction,
+                  { backgroundColor: pressed ? palette.primaryButton.pressed : palette.primaryButton.bg },
+                ]}
                 onPress={onApply}
               >
-                <Text style={[styles.customModalButtonText, { color: palette.accent, fontWeight: '600' }]}>
+                <Text style={[styles.customModalButtonText, { color: palette.primaryButton.fg, fontWeight: '600' }]}>
                   {t('common.done')}
                 </Text>
               </Pressable>
@@ -160,7 +170,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: Space[4],
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    backgroundColor: FixedColors.dialogScrim,
   },
   customModalCard: { width: '100%', maxWidth: 380, maxHeight: '85%', borderRadius: 24, overflow: 'hidden' },
   customModalContent: { padding: Space[4], gap: Space[3] },

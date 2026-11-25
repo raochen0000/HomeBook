@@ -61,8 +61,8 @@ export function MonthlyCategoryCard({
   const pressFeedback = { onPressIn: () => setPressed(true), onPressOut: () => setPressed(false) };
   const rows = useMemo(() => {
     void locale;
-    return buildExpenseCategoryRows(categories, palette.textTertiary);
-  }, [categories, palette.textTertiary, locale]);
+    return buildExpenseCategoryRows(categories, palette.textHint);
+  }, [categories, palette.textHint, locale]);
   const sum = rows.reduce((value, row) => value + row.amount, 0);
   const points = rows.map((row, index) => {
     const preceding = rows.slice(0, index).reduce((value, item) => value + item.amount, 0);
@@ -152,7 +152,7 @@ export function MonthlyCategoryCard({
       </Pressable>
       {categories.length === 0 ? (
         <Pressable {...pressFeedback} onPress={onOpenAnalysis} style={styles.emptyBox} accessibilityRole="button">
-          <SymbolView name="chart.pie" tintColor={palette.textTertiary} size={40} />
+          <SymbolView name="chart.pie" tintColor={palette.iconMuted} size={40} />
           <ThemedText style={{ color: palette.textSecondary }}>{emptyText}</ThemedText>
         </Pressable>
       ) : (
@@ -222,7 +222,7 @@ export function MonthlyCategoryCard({
                       <Polyline
                         points={points}
                         fill="none"
-                        stroke={palette.textTertiary}
+                        stroke={palette.textHint}
                         strokeWidth={1}
                         strokeLinejoin="round"
                       />

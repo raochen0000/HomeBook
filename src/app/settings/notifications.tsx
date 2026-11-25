@@ -70,7 +70,11 @@ export default function NotificationSettingsScreen() {
             spacing={Space[3]}
             modifiers={[contentShape(shapes.rectangle()), onTapGesture(onPressPermission)]}
           >
-            <Image systemName={granted ? 'checkmark.circle.fill' : 'app.badge'} size={19} color={palette.info} />
+            <Image
+              systemName={granted ? 'checkmark.circle.fill' : 'app.badge'}
+              size={19}
+              color={palette.state.info.foreground}
+            />
             <VStack alignment="leading" spacing={Space[1]}>
               <Text modifiers={[font({ size: 16 }), foregroundColor(palette.textPrimary)]}>{t('settings.push')}</Text>
               <Text modifiers={[font({ size: 12 }), foregroundColor(palette.textSecondary)]}>
@@ -79,11 +83,11 @@ export default function NotificationSettingsScreen() {
             </VStack>
             <Spacer />
             {granted ? null : (
-              <Text modifiers={[font({ size: 14, weight: 'semibold' }), foregroundColor(palette.info)]}>
+              <Text modifiers={[font({ size: 14, weight: 'semibold' }), foregroundColor(palette.link)]}>
                 {t('settings.enablePush')}
               </Text>
             )}
-            <Image systemName="chevron.right" size={13} color={palette.textTertiary} />
+            <Image systemName="chevron.right" size={13} color={palette.iconMuted} />
           </HStack>
         </Section>
 

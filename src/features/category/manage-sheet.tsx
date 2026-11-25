@@ -38,7 +38,7 @@ import { useCategoryLoadTimeout } from '@/components/use-category-load-timeout';
 import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
 import { SwiftUITextField } from '@/components/swift-ui-text-field';
 import { PageSheet } from '@/components/page-sheet';
-import { Radius, Space, useCategoryColors, usePalette, useSheetPalette } from '@/constants/design';
+import { FixedColors, Radius, Space, useCategoryColors, usePalette, useSheetPalette } from '@/constants/design';
 import { isLikelyNetworkError } from '@/features/record/save-attempt';
 import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
@@ -530,7 +530,11 @@ function List({ palette, setView }: { palette: ReturnType<typeof usePalette>; se
           onPress={editable ? () => setView({ mode: 'edit', category: c }) : undefined}
         >
           <View style={[styles.iconDot, { backgroundColor: color, opacity: isHidden ? 0.4 : 1 }]}>
-            <SymbolView name={(c.icon ?? 'circle.fill') as SymbolViewProps['name']} tintColor="#FFFFFF" size={17} />
+            <SymbolView
+              name={(c.icon ?? 'circle.fill') as SymbolViewProps['name']}
+              tintColor={FixedColors.onCategory}
+              size={17}
+            />
           </View>
           <Text style={[styles.rowName, { color: palette.textPrimary, opacity: isHidden ? 0.4 : 1, flexShrink: 1 }]}>
             {displayCategoryName(c.name, c.is_system)}
@@ -565,11 +569,11 @@ function List({ palette, setView }: { palette: ReturnType<typeof usePalette>; se
         ) : null}
         {c.is_system ? (
           isProtected ? (
-            <Text style={[styles.sysTag, { color: palette.textTertiary }]}>{t('category.system')}</Text>
+            <Text style={[styles.sysTag, { color: palette.textHint }]}>{t('category.system')}</Text>
           ) : (
             <>
               {isHidden ? (
-                <Text style={[styles.sysTag, { color: palette.textTertiary }]}>{t('category.hidden')}</Text>
+                <Text style={[styles.sysTag, { color: palette.textHint }]}>{t('category.hidden')}</Text>
               ) : null}
               <Pressable hitSlop={10} onPress={() => onToggleHide(c)} style={styles.archiveBtn}>
                 <SymbolView name={isHidden ? 'eye.slash' : 'eye'} tintColor={palette.textSecondary} size={20} />
@@ -578,7 +582,7 @@ function List({ palette, setView }: { palette: ReturnType<typeof usePalette>; se
           )
         ) : (
           <Pressable hitSlop={10} onPress={() => onArchive(c)} style={styles.archiveBtn}>
-            <SymbolView name="minus.circle" tintColor={palette.danger} size={20} />
+            <SymbolView name="minus.circle" tintColor={palette.state.danger.foreground} size={20} />
           </Pressable>
         )}
       </View>
@@ -655,9 +659,9 @@ function List({ palette, setView }: { palette: ReturnType<typeof usePalette>; se
             style={[styles.addRow, { backgroundColor: palette.card }]}
           >
             <View style={[styles.iconDot, { backgroundColor: palette.accent }]}>
-              <SymbolView name="plus" tintColor={palette.onAccent} size={17} weight="semibold" />
+              <SymbolView name="plus" tintColor={palette.primaryButton.fg} size={17} weight="semibold" />
             </View>
-            <Text style={[styles.rowName, { color: palette.accent }]}>{t('category.addGroup')}</Text>
+            <Text style={[styles.rowName, { color: palette.link }]}>{t('category.addGroup')}</Text>
           </Pressable>
 
           {custom.length > 0 ? (
@@ -938,7 +942,7 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
             <View style={[styles.previewDot, { backgroundColor: color }]}>
               <SymbolView
                 name={icon as SymbolViewProps['name']}
-                tintColor="#FFFFFF"
+                tintColor={FixedColors.onCategory}
                 size={34}
                 resizeMode="scaleAspectFit"
                 style={styles.previewSymbol}

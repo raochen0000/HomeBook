@@ -27,7 +27,7 @@ export function CacheInlineNotice({ failed, updatedAt }: { failed: boolean; upda
         }).format(updatedAt)
       : null;
   return (
-    <Text accessibilityLiveRegion="polite" style={{ color: palette.textSecondary, fontSize: 12, paddingVertical: 4 }}>
+    <Text accessibilityLiveRegion="polite" style={{ color: palette.state.info.body, fontSize: 12, paddingVertical: 4 }}>
       {!networkAvailable
         ? t('common.cachedOffline')
         : time

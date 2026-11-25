@@ -166,12 +166,15 @@ export default function FeedbackScreen() {
                   disabled={busy}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
-                  style={[styles.segmentItem, active && { backgroundColor: palette.ink }]}
+                  style={[styles.segmentItem, active && { backgroundColor: palette.primaryButton.bg }]}
                 >
                   <Text
                     style={[
                       styles.segmentText,
-                      { color: active ? palette.onInk : palette.textSecondary, fontWeight: active ? '600' : '400' },
+                      {
+                        color: active ? palette.primaryButton.fg : palette.textSecondary,
+                        fontWeight: active ? '600' : '400',
+                      },
                     ]}
                   >
                     {t(`feedback.types.${item.value}`)}
@@ -184,13 +187,14 @@ export default function FeedbackScreen() {
           {/* 问题描述：多行、必填、字数计数 */}
           <View style={styles.labelRow}>
             <Text style={[styles.label, { color: palette.textPrimary }]}>{t('feedback.content')}</Text>
-            <Text style={[styles.required, { color: palette.danger }]}>*</Text>
+            <Text style={[styles.required, { color: palette.state.danger.foreground }]}>*</Text>
           </View>
-          <View style={[styles.textCard, { backgroundColor: palette.card }]}>
+          <View style={[styles.textCard, { backgroundColor: palette.field }]}>
             <TextInput
               style={[styles.textArea, { color: palette.textPrimary }]}
               placeholder={t('feedback.placeholder', { count: FEEDBACK_CONTENT_MIN })}
-              placeholderTextColor={palette.textTertiary}
+              placeholderTextColor={palette.textHint}
+              selectionColor={palette.accent}
               value={content}
               onChangeText={setContent}
               multiline
@@ -198,7 +202,7 @@ export default function FeedbackScreen() {
               editable={!busy}
               scrollEnabled={false}
             />
-            <Text style={[styles.counter, { color: palette.textTertiary }]}>
+            <Text style={[styles.counter, { color: palette.textHint }]}>
               {content.length}/{FEEDBACK_CONTENT_MAX}
             </Text>
           </View>
@@ -234,8 +238,8 @@ export default function FeedbackScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={t('feedback.addImage')}
               >
-                <SymbolView name="plus" size={20} tintColor={palette.textTertiary} />
-                <Text style={[styles.addTileText, { color: palette.textTertiary }]}>
+                <SymbolView name="plus" size={20} tintColor={palette.iconMuted} />
+                <Text style={[styles.addTileText, { color: palette.textHint }]}>
                   {images.length}/{FEEDBACK_IMAGE_MAX}
                 </Text>
               </Pressable>
@@ -259,7 +263,7 @@ export default function FeedbackScreen() {
                   labelsHidden(),
                   accessibilityLabel(t('feedback.contact')),
                   disabled(busy),
-                  tint(palette.success),
+                  tint(palette.accent),
                 ]}
               />
             </Host>
@@ -268,8 +272,8 @@ export default function FeedbackScreen() {
           {/* 诊断信息：先说明会随反馈附带，再列出实际机型/系统/版本 */}
           <View style={styles.diag}>
             <View style={styles.diagRow}>
-              <SymbolView name="info.circle" size={14} tintColor={palette.textTertiary} />
-              <Text style={[styles.diagNote, { color: palette.textTertiary }]}>{t('feedback.diag')}</Text>
+              <SymbolView name="info.circle" size={14} tintColor={palette.iconMuted} />
+              <Text style={[styles.diagNote, { color: palette.textHint }]}>{t('feedback.diag')}</Text>
             </View>
             <Text style={[styles.diagDevice, { color: palette.textSecondary }]} numberOfLines={1}>
               {deviceSummary}

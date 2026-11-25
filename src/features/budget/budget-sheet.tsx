@@ -1,5 +1,5 @@
 import { Host, Toggle } from '@expo/ui/swift-ui';
-import { accessibilityLabel, labelsHidden } from '@expo/ui/swift-ui/modifiers';
+import { accessibilityLabel, labelsHidden, tint } from '@expo/ui/swift-ui/modifiers';
 import { useFamilyCurrency } from '@/features/family/currency-context';
 import { useCurrencyDraft } from '@/features/family/use-currency-draft';
 /**
@@ -40,7 +40,15 @@ import {
 import { AmountField } from '@/components/amount-field';
 import { PageSheet } from '@/components/page-sheet';
 import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
-import { Radius, Space, useCategoryColors, usePalette, useSheetPalette } from '@/constants/design';
+import {
+  budgetProgressColor,
+  FixedColors,
+  Radius,
+  Space,
+  useCategoryColors,
+  usePalette,
+  useSheetPalette,
+} from '@/constants/design';
 import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { budgetLevel, daysToMonthEnd } from '@/lib/budget';
@@ -61,10 +69,6 @@ function sanitizeAmountInput(raw: string): string {
     .replace(/\./g, '')
     .slice(0, 2);
   return `${intPart}.${fracPart}`;
-}
-
-function levelColor(level: 'normal' | 'warning' | 'danger', palette: ReturnType<typeof usePalette>) {
-  return level === 'danger' ? palette.danger : level === 'warning' ? palette.warning : palette.accent;
 }
 
 export function BudgetScreen() {
@@ -119,14 +123,20 @@ export function BudgetScreen() {
         ) : !budget ? (
           <View style={styles.center}>
             {notice}
-            <SymbolView name="chart.pie" tintColor={palette.textTertiary} size={48} />
+            <SymbolView name="chart.pie" tintColor={palette.iconMuted} size={48} />
             <Text style={{ color: palette.textSecondary }}>{t('budget.empty')}</Text>
             {isOwner ? (
-              <Pressable onPress={() => setEditing(true)} style={[styles.primary, { backgroundColor: palette.ink }]}>
-                <Text style={[styles.primaryText, { color: palette.onInk }]}>{t('budget.title')}</Text>
+              <Pressable
+                onPress={() => setEditing(true)}
+                style={({ pressed }) => [
+                  styles.primary,
+                  { backgroundColor: pressed ? palette.primaryButton.pressed : palette.primaryButton.bg },
+                ]}
+              >
+                <Text style={[styles.primaryText, { color: palette.primaryButton.fg }]}>{t('budget.title')}</Text>
               </Pressable>
             ) : (
-              <Text style={{ color: palette.textTertiary, fontSize: 13 }}>{t('budget.askOwner')}</Text>
+              <Text style={{ color: palette.textHint, fontSize: 13 }}>{t('budget.askOwner')}</Text>
             )}
           </View>
         ) : (
@@ -188,15 +198,18 @@ function BudgetView({
         <Text style={{ color: palette.textSecondary }}>{t('budget.usedOfTotal')}</Text>
         <Text style={[styles.totalAmount, { color: palette.textPrimary }]}>
           {formatAmount(usedTotal, '')}
-          <Text style={{ color: palette.textTertiary, fontSize: 18 }}> / {formatAmount(total, '')}</Text>
+          <Text style={{ color: palette.textHint, fontSize: 18 }}> / {formatAmount(total, '')}</Text>
         </Text>
-        <View style={[styles.track, { backgroundColor: palette.base }]}>
+        <View style={[styles.track, { backgroundColor: palette.controlTrack }]}>
           <View
-            style={[styles.fill, { backgroundColor: levelColor(level, palette), width: `${Math.min(100, pct)}%` }]}
+            style={[
+              styles.fill,
+              { backgroundColor: budgetProgressColor(palette, level), width: `${Math.min(100, pct)}%` },
+            ]}
           />
         </View>
         <View style={styles.totalMeta}>
-          <Text style={{ color: levelColor(level, palette), fontWeight: '600' }}>
+          <Text style={{ color: budgetProgressColor(palette, level), fontWeight: '600' }}>
             {level === 'danger'
               ? t('common.overBy', { amount: formatAmount(-remaining, '') })
               : t('common.leftover', { amount: formatAmount(remaining, '') })}
@@ -231,7 +244,7 @@ function BudgetView({
                     >
                       <SymbolView
                         name={(cat?.icon ?? 'circle.fill') as SymbolViewProps['name']}
-                        tintColor="#FFFFFF"
+                        tintColor={FixedColors.onCategory}
                         size={14}
                       />
                     </View>
@@ -241,16 +254,19 @@ function BudgetView({
                           {displayName}
                         </Text>
                         <Text
-                          style={{ color: clevel === 'danger' ? palette.danger : palette.textSecondary, fontSize: 13 }}
+                          style={{
+                            color: clevel === 'danger' ? palette.state.danger.foreground : palette.textSecondary,
+                            fontSize: 13,
+                          }}
                         >
                           {formatAmount(u, '')} / {formatAmount(bc.amount, '')}
                         </Text>
                       </View>
-                      <View style={[styles.trackSm, { backgroundColor: palette.base }]}>
+                      <View style={[styles.trackSm, { backgroundColor: palette.controlTrack }]}>
                         <View
                           style={[
                             styles.fill,
-                            { backgroundColor: levelColor(clevel, palette), width: `${Math.min(100, cpct)}%` },
+                            { backgroundColor: budgetProgressColor(palette, clevel), width: `${Math.min(100, cpct)}%` },
                           ]}
                         />
                       </View>
@@ -268,7 +284,7 @@ function BudgetView({
           <Text style={{ color: palette.textPrimary, fontSize: 16 }}>{t('budget.adjust')}</Text>
         </Pressable>
       ) : (
-        <Text style={{ color: palette.textTertiary, fontSize: 13, textAlign: 'center', paddingTop: Space[2] }}>
+        <Text style={{ color: palette.textHint, fontSize: 13, textAlign: 'center', paddingTop: Space[2] }}>
           {t('budget.ownerSets')}
         </Text>
       )}
@@ -400,7 +416,7 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
                   void budgetQ.refetch();
                 }}
               >
-                <Text style={{ color: palette.accent }}>{t('common.retry')}</Text>
+                <Text style={{ color: palette.link }}>{t('common.retry')}</Text>
               </Pressable>
             ) : null}
             <Text style={[styles.groupTitle, { color: palette.textSecondary }]}>{t('budget.monthTotal')}</Text>
@@ -411,7 +427,7 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
               containerStyle={[styles.bigAmountBox, { backgroundColor: palette.card }]}
               style={[styles.bigAmountText, { color: palette.textPrimary }]}
               placeholder="0.00"
-              placeholderTextColor={palette.textTertiary}
+              placeholderTextColor={palette.textHint}
               value={total}
               onChangeText={(v) => setTotal(sanitizeAmountInput(v))}
               ref={totalInputRef}
@@ -427,7 +443,7 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
                   label={t('budget.alert80')}
                   isOn={alertEnabled}
                   onIsOnChange={setAlertEnabled}
-                  modifiers={[labelsHidden(), accessibilityLabel(t('budget.alert80'))]}
+                  modifiers={[labelsHidden(), accessibilityLabel(t('budget.alert80')), tint(palette.accent)]}
                 />
               </Host>
             </View>
@@ -437,7 +453,7 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
                 {t('budget.byCategoryOptional')}
               </Text>
               {overAllocated ? (
-                <Text style={{ color: palette.warning, fontSize: 12 }}>{t('budget.overShort')}</Text>
+                <Text style={{ color: palette.state.warning.foreground, fontSize: 12 }}>{t('budget.overShort')}</Text>
               ) : null}
             </View>
             <View style={[styles.card, { backgroundColor: palette.card }]}>
@@ -453,7 +469,7 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
                     >
                       <SymbolView
                         name={(c.icon ?? 'circle.fill') as SymbolViewProps['name']}
-                        tintColor="#FFFFFF"
+                        tintColor={FixedColors.onCategory}
                         size={14}
                       />
                     </View>
@@ -463,7 +479,7 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
                     <TextInput
                       style={[styles.catInput, { color: palette.textPrimary, backgroundColor: palette.base }]}
                       placeholder={t('budget.unlimited')}
-                      placeholderTextColor={palette.textTertiary}
+                      placeholderTextColor={palette.textHint}
                       value={catAmounts[c.id] ?? ''}
                       onChangeText={(v) => setCatAmounts((prev) => ({ ...prev, [c.id]: sanitizeAmountInput(v) }))}
                       ref={(input) => {

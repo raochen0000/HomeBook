@@ -14,7 +14,7 @@ import { SymbolView } from 'expo-symbols';
 import { createInvitation, type Invitation, useMyFamily, useMyProfile } from '@/api';
 import { PageSheet } from '@/components/page-sheet';
 import { SheetHeader } from '@/components/sheet-header';
-import { Radius, Space, useSheetPalette } from '@/constants/design';
+import { FixedColors, Radius, Space, useSheetPalette } from '@/constants/design';
 import { alertOk, t, useLocalePreference } from '@/i18n';
 
 import { InvitationQrCode } from './invitation-qr-code';
@@ -89,6 +89,7 @@ function InviteBody() {
 
   const remainMs = inv ? Math.max(0, new Date(inv.expires_at).getTime() - nowMs) : 0;
   const expired = inv != null && remainMs <= 0;
+  const copyColors = expired ? palette.disabledButton : palette.primaryButton;
 
   // 复制纯 6 位码（不含分段空格）。
   const onCopy = async () => {
@@ -136,7 +137,7 @@ function InviteBody() {
           {loading ? (
             <ActivityIndicator />
           ) : error ? (
-            <Text style={[styles.error, { color: palette.danger }]}>{error}</Text>
+            <Text style={[styles.error, { color: palette.state.danger.foreground }]}>{error}</Text>
           ) : inv ? (
             <>
               {/* 家庭信息 */}
@@ -149,7 +150,7 @@ function InviteBody() {
 
               <Text style={[styles.hint, { color: palette.textSecondary }]}>{t('invite.scanHint')}</Text>
 
-              <View style={[styles.qrCard, { backgroundColor: '#FFFFFF' }]}>
+              <View style={[styles.qrCard, { backgroundColor: FixedColors.qrBackground }]}>
                 <InvitationQrCode
                   value={inv.code}
                   size={176}
@@ -169,7 +170,7 @@ function InviteBody() {
               </Text>
 
               {/* 有效期倒计时 */}
-              <Text style={[styles.expiry, { color: expired ? palette.danger : palette.textTertiary }]}>
+              <Text style={[styles.expiry, { color: expired ? palette.state.danger.foreground : palette.textHint }]}>
                 {expired ? t('invite.expiredRefresh') : t('invite.expiresIn', { time: fmtRemain(remainMs) })}
               </Text>
 
@@ -177,9 +178,14 @@ function InviteBody() {
               <Pressable
                 onPress={onCopy}
                 disabled={expired}
-                style={[styles.copyBtn, { backgroundColor: palette.ink, opacity: expired ? 0.35 : 1 }]}
+                style={({ pressed }) => [
+                  styles.copyBtn,
+                  {
+                    backgroundColor: pressed ? palette.primaryButton.pressed : copyColors.bg,
+                  },
+                ]}
               >
-                <Text style={[styles.copyText, { color: palette.onInk }]}>
+                <Text style={[styles.copyText, { color: copyColors.fg }]}>
                   {copied ? t('invite.copied') : t('invite.copyCode')}
                 </Text>
               </Pressable>

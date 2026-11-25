@@ -138,12 +138,12 @@ export function IncomeExpenseCard({
         <View style={styles.flowLegend}>
           <LegendDot color={palette.income} label={t('record.income')} palette={palette} />
           <LegendDot color={palette.expense} label={t('record.expense')} palette={palette} />
-          <LegendDot color={palette.info} label={t('report.balance')} palette={palette} />
+          <LegendDot color={palette.chart.balance} label={t('report.balance')} palette={palette} />
         </View>
       </View>
       {!hasData ? (
         <View style={styles.empty}>
-          <SymbolView name="chart.bar.xaxis" tintColor={palette.textTertiary} size={36} />
+          <SymbolView name="chart.bar.xaxis" tintColor={palette.iconMuted} size={36} />
           <ThemedText style={{ color: palette.textSecondary, textAlign: 'center' }}>
             {t('report.noTrendRecords')}
           </ThemedText>
@@ -174,7 +174,7 @@ export function IncomeExpenseCard({
                     width={Math.max(0, groupWidth - 8)}
                     height={chartBottom - chartTop}
                     rx={10}
-                    fill={palette.info}
+                    fill={palette.chart.balance}
                     opacity={0.16}
                   />
                   <SvgYAxis
@@ -182,7 +182,7 @@ export function IncomeExpenseCard({
                     width={axisWidth - 8}
                     yOf={yOf}
                     chartRight={chartRight}
-                    color={palette.textTertiary}
+                    color={palette.textHint}
                     gridColor={palette.separator}
                     hidden={hidden}
                   />
@@ -224,7 +224,7 @@ export function IncomeExpenseCard({
                       <Polyline
                         points={balancePoints}
                         fill="none"
-                        stroke={palette.info}
+                        stroke={palette.chart.balance}
                         strokeWidth={2.5}
                         strokeLinejoin="round"
                         strokeLinecap="round"
@@ -235,7 +235,7 @@ export function IncomeExpenseCard({
                           cx={axisWidth + groupWidth * (index + 0.5)}
                           cy={yOf(item.income - item.expense)}
                           r={3}
-                          fill={palette.info}
+                          fill={palette.chart.balance}
                         />
                       ))}
                     </>
@@ -271,7 +271,10 @@ export function IncomeExpenseCard({
                   <Text
                     key={index}
                     numberOfLines={1}
-                    style={[styles.trendLabel, { color: index === focusedIndex ? palette.info : palette.textTertiary }]}
+                    style={[
+                      styles.trendLabel,
+                      { color: index === focusedIndex ? palette.chart.highlight : palette.textHint },
+                    ]}
                   >
                     {item.label}
                   </Text>
@@ -283,19 +286,19 @@ export function IncomeExpenseCard({
             <View style={[styles.flowSummary, { borderTopColor: palette.separator }]}>
               <Text style={[styles.flowSummaryText, { color: palette.textSecondary }]}>
                 {t('record.income')}{' '}
-                <Text style={{ color: palette.income, fontWeight: '600' }}>
+                <Text style={{ color: palette.amountIncome, fontWeight: '600' }}>
                   {maskAmount(formatAmount(focused.income, '+'), !!hidden)}
                 </Text>
               </Text>
               <Text style={[styles.flowSummaryText, { color: palette.textSecondary }]}>
                 {t('record.expense')}{' '}
-                <Text style={{ color: palette.expense, fontWeight: '600' }}>
+                <Text style={{ color: palette.amountExpense, fontWeight: '600' }}>
                   {maskAmount(formatAmount(focused.expense, '-'), !!hidden)}
                 </Text>
               </Text>
               <Text style={[styles.flowSummaryText, { color: palette.textSecondary }]}>
                 {t('report.balance')}{' '}
-                <Text style={{ color: palette.info, fontWeight: '600' }}>
+                <Text style={{ color: palette.chart.highlight, fontWeight: '600' }}>
                   {maskAmount(formatAmount(focusedBalance, signForNet(focusedBalance)), !!hidden)}
                 </Text>
               </Text>
@@ -341,7 +344,7 @@ export function CategoryMomCard({
         <View style={styles.empty}>
           <Text style={{ color: palette.textSecondary }}>{t('common.loadFailed')}</Text>
           <Pressable accessibilityRole="button" onPress={onRetry} hitSlop={8}>
-            <Text style={{ color: palette.accent }}>{t('common.retry')}</Text>
+            <Text style={{ color: palette.link }}>{t('common.retry')}</Text>
           </Pressable>
         </View>
       ) : loading ? (
@@ -358,12 +361,12 @@ export function CategoryMomCard({
             const pct = it.prev > 0 ? Math.round(((it.cur - it.prev) / it.prev) * 100) : 0;
             const up = it.cur >= it.prev;
             const chipColor = isNew
-              ? palette.danger
+              ? palette.state.danger.foreground
               : gone
                 ? palette.textSecondary
                 : up
-                  ? palette.danger
-                  : palette.success;
+                  ? palette.state.danger.foreground
+                  : palette.state.success.foreground;
             const chipText = isNew
               ? t('report.noPreviousMatches')
               : gone
@@ -457,7 +460,7 @@ export function TopExpensesCard({
         {previewItems.map((it, i) => (
           <View key={it.id} style={styles.topItem}>
             <View style={styles.topRow}>
-              <Text style={[styles.rank, { color: palette.textTertiary }]}>{i + 1}</Text>
+              <Text style={[styles.rank, { color: palette.textHint }]}>{i + 1}</Text>
               <View style={[styles.dot, { backgroundColor: it.color }]}>
                 <SymbolView name={it.symbol as Sym} tintColor="#FFFFFF" size={15} />
               </View>

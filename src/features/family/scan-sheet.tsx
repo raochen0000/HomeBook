@@ -22,7 +22,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { type FamilyPreview, type JoinImpact, useJoinFamily, usePreviewFamily } from '@/api';
 import { PageSheet } from '@/components/page-sheet';
 import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
-import { Radius, Space, useAvatarTints, usePalette, useSheetPalette } from '@/constants/design';
+import { FixedColors, Radius, Space, useAvatarTints, useSheetPalette } from '@/constants/design';
 import { MAX_FAMILY_MEMBERS } from '@/constants/family';
 import { t, useLocalePreference } from '@/i18n';
 
@@ -66,6 +66,8 @@ function ScanBody({ onClose }: { onClose: () => void }) {
   const handledRef = useRef(false);
 
   const busy = previewM.isPending || joinM.isPending;
+  const hasCode = code.trim().length > 0;
+  const previewColors = hasCode || previewM.isPending ? palette.primaryButton : palette.disabledButton;
 
   /** 扫码 / 手输 → 拉预览。ok 进预览卡，异常态就地提示。 */
   const runPreview = async (raw: string) => {
@@ -148,7 +150,7 @@ function ScanBody({ onClose }: { onClose: () => void }) {
             <TextInput
               style={[styles.input, { backgroundColor: palette.card, color: palette.textPrimary }]}
               placeholder={t('invite.codePlaceholder')}
-              placeholderTextColor={palette.textTertiary}
+              placeholderTextColor={palette.textHint}
               value={code}
               onChangeText={(txn) => {
                 setCode(txn);
@@ -161,23 +163,25 @@ function ScanBody({ onClose }: { onClose: () => void }) {
               editable={!busy}
               onSubmitEditing={() => void runPreview(code)}
             />
-            {error ? <Text style={[styles.error, { color: palette.danger }]}>{error}</Text> : null}
+            {error ? <Text style={[styles.error, { color: palette.state.danger.foreground }]}>{error}</Text> : null}
             <Pressable
               onPress={() => void runPreview(code)}
-              disabled={code.trim().length === 0 || busy}
-              style={[
+              disabled={!hasCode || busy}
+              style={({ pressed }) => [
                 styles.primary,
-                { backgroundColor: palette.ink, opacity: code.trim().length === 0 || busy ? 0.35 : 1 },
+                {
+                  backgroundColor: pressed ? palette.primaryButton.pressed : previewColors.bg,
+                },
               ]}
             >
               {previewM.isPending ? (
-                <ActivityIndicator color={palette.onInk} />
+                <ActivityIndicator color={previewColors.fg} />
               ) : (
-                <Text style={[styles.primaryText, { color: palette.onInk }]}>{t('invite.next')}</Text>
+                <Text style={[styles.primaryText, { color: previewColors.fg }]}>{t('invite.next')}</Text>
               )}
             </Pressable>
             <Pressable onPress={() => setManual(false)} hitSlop={8} style={styles.switchBtn} disabled={busy}>
-              <Text style={{ color: palette.info, fontSize: 15 }}>{t('invite.useScan')}</Text>
+              <Text style={{ color: palette.link, fontSize: 15 }}>{t('invite.useScan')}</Text>
             </Pressable>
           </View>
         ) : (
@@ -199,14 +203,22 @@ function ScanBody({ onClose }: { onClose: () => void }) {
             ) : (
               <View style={styles.permWrap}>
                 <Text style={[styles.label, { color: palette.textSecondary }]}>{t('invite.cameraPermission')}</Text>
-                <Pressable onPress={requestPermission} style={[styles.primary, { backgroundColor: palette.ink }]}>
-                  <Text style={[styles.primaryText, { color: palette.onInk }]}>{t('invite.enableCamera')}</Text>
+                <Pressable
+                  onPress={requestPermission}
+                  style={({ pressed }) => [
+                    styles.primary,
+                    { backgroundColor: pressed ? palette.primaryButton.pressed : palette.primaryButton.bg },
+                  ]}
+                >
+                  <Text style={[styles.primaryText, { color: palette.primaryButton.fg }]}>
+                    {t('invite.enableCamera')}
+                  </Text>
                 </Pressable>
               </View>
             )}
-            {error ? <Text style={[styles.error, { color: palette.danger }]}>{error}</Text> : null}
+            {error ? <Text style={[styles.error, { color: palette.state.danger.foreground }]}>{error}</Text> : null}
             <Pressable onPress={() => setManual(true)} hitSlop={8} style={styles.switchBtn}>
-              <Text style={{ color: palette.info, fontSize: 15 }}>{t('invite.enterManually')}</Text>
+              <Text style={{ color: palette.link, fontSize: 15 }}>{t('invite.enterManually')}</Text>
             </Pressable>
           </View>
         )}
@@ -247,6 +259,8 @@ function PreviewCard({
   const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
   const banner = impactBanner(preview.impact);
   const blocked = preview.impact === 'blocked_owner';
+  const joinColors = blocked && !joining ? palette.disabledButton : palette.primaryButton;
+  const bannerColors = palette.state[banner?.danger ? 'danger' : 'warning'];
 
   return (
     <ScrollView contentContainerStyle={styles.previewWrap} keyboardShouldPersistTaps="handled">
@@ -274,7 +288,7 @@ function PreviewCard({
           <Image source={family.avatar_url} style={styles.familyAvatar} contentFit="cover" transition={120} />
         ) : (
           <View style={[styles.familyAvatar, styles.avatarFallback, { backgroundColor: palette.accent }]}>
-            <Text style={[styles.familyAvatarText, { color: palette.onAccent }]}>{family.name.slice(0, 1)}</Text>
+            <Text style={[styles.familyAvatarText, { color: FixedColors.onPhoto }]}>{family.name.slice(0, 1)}</Text>
           </View>
         )}
       </View>
@@ -311,28 +325,26 @@ function PreviewCard({
 
       {/* 加入影响 */}
       {banner ? (
-        <View style={[styles.banner, { backgroundColor: palette.card }]}>
-          <Text style={[styles.bannerText, { color: banner.danger ? palette.danger : palette.warning }]}>
-            {banner.text}
-          </Text>
+        <View style={[styles.banner, { backgroundColor: bannerColors.surface }]}>
+          <Text style={[styles.bannerText, { color: bannerColors.body }]}>{banner.text}</Text>
         </View>
       ) : null}
 
-      {error ? <Text style={[styles.error, { color: palette.danger }]}>{error}</Text> : null}
+      {error ? <Text style={[styles.error, { color: palette.state.danger.foreground }]}>{error}</Text> : null}
 
       <Pressable
         onPress={onJoin}
         disabled={blocked || joining}
-        style={[
+        style={({ pressed }) => [
           styles.primary,
           styles.joinBtn,
-          { backgroundColor: palette.ink, opacity: blocked || joining ? 0.35 : 1 },
+          { backgroundColor: pressed ? palette.primaryButton.pressed : joinColors.bg },
         ]}
       >
         {joining ? (
-          <ActivityIndicator color={palette.onInk} />
+          <ActivityIndicator color={joinColors.fg} />
         ) : (
-          <Text style={[styles.primaryText, { color: palette.onInk }]}>
+          <Text style={[styles.primaryText, { color: joinColors.fg }]}>
             {blocked ? t('invite.cannotJoinBtn') : t('invite.joinNamed', { name: family.name })}
           </Text>
         )}
@@ -342,12 +354,13 @@ function PreviewCard({
 }
 
 function Avatar({ url, label, tint, size }: { url: string | null; label: string; tint: string; size: number }) {
-  const palette = usePalette();
   const dim = { width: size, height: size, borderRadius: Radius.full };
   if (url) return <Image source={url} style={dim} contentFit="cover" transition={120} />;
   return (
     <View style={[dim, styles.avatarFallback, { backgroundColor: tint }]}>
-      {label ? <Text style={{ color: palette.onAccent, fontSize: size * 0.4, fontWeight: '600' }}>{label}</Text> : null}
+      {label ? (
+        <Text style={{ color: FixedColors.onPhoto, fontSize: size * 0.4, fontWeight: '600' }}>{label}</Text>
+      ) : null}
     </View>
   );
 }
@@ -405,7 +418,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  coverGradient: { experimental_backgroundImage: 'linear-gradient(145deg, #3C9FFE, #0169D4)' },
+  coverGradient: { experimental_backgroundImage: FixedColors.coverGradient },
   coverHouse: { position: 'absolute', top: -8, right: -10 },
   familyAvatar: {
     position: 'absolute',

@@ -30,7 +30,7 @@ export function MonthlyMemberCard({
       {header ?? <ReportCardHeader title={t('report.memberAnalysis')} />}
       {members.length === 0 ? (
         <View style={styles.emptyBox}>
-          <SymbolView name="person.2" tintColor={palette.textTertiary} size={34} />
+          <SymbolView name="person.2" tintColor={palette.iconMuted} size={34} />
           <ThemedText style={{ color: palette.textSecondary }}>
             {t('report.noMemberRecords', { period: periodText })}
           </ThemedText>

@@ -136,9 +136,9 @@ export function ReportFilterButton({
   const countBadge = showCount ? (
     <View
       pointerEvents="none"
-      style={[styles.filterCount, { backgroundColor: palette.ink, borderColor: palette.base }]}
+      style={[styles.filterCount, { backgroundColor: palette.primaryButton.bg, borderColor: palette.base }]}
     >
-      <Text style={[styles.filterCountText, { color: palette.onInk }]} maxFontSizeMultiplier={1.15}>
+      <Text style={[styles.filterCountText, { color: palette.primaryButton.fg }]} maxFontSizeMultiplier={1.15}>
         {filterCount > 99 ? '99+' : filterCount}
       </Text>
     </View>
@@ -341,7 +341,7 @@ export function ReportEmptyGroup({
             onPress={onAdjust}
             style={({ pressed }) => [styles.adjust, { opacity: pressed ? 0.65 : 1 }]}
           >
-            <Text style={{ color: palette.accent }}>{t('report.adjustFilters')}</Text>
+            <Text style={{ color: palette.link }}>{t('report.adjustFilters')}</Text>
           </Pressable>
         ) : null}
       </View>

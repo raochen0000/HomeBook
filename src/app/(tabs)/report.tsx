@@ -1443,7 +1443,7 @@ export default function ReportScreen() {
                 <Pressable hitSlop={10} onPress={() => shiftPeriod(1)} disabled={isCurrent || switching || loading}>
                   <SymbolView
                     name="chevron.right"
-                    tintColor={isCurrent ? palette.textTertiary : palette.textSecondary}
+                    tintColor={isCurrent ? palette.iconMuted : palette.textSecondary}
                     size={18}
                   />
                 </Pressable>
@@ -1487,7 +1487,7 @@ export default function ReportScreen() {
                     onPress={() => void switchDimension(failedDimension)}
                     style={styles.switchAction}
                   >
-                    <Text style={{ color: palette.accent }}>{t('common.retry')}</Text>
+                    <Text style={{ color: palette.link }}>{t('common.retry')}</Text>
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
@@ -1533,7 +1533,7 @@ export default function ReportScreen() {
                       <ThemedText style={{ color: palette.textSecondary }}>
                         {t('report.refreshFailedCached')}
                       </ThemedText>
-                      <ThemedText style={{ color: palette.accent }}>{t('common.retry')}</ThemedText>
+                      <ThemedText style={{ color: palette.link }}>{t('common.retry')}</ThemedText>
                     </Pressable>
                   ) : null}
 

@@ -6,7 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDi
 
 import { useAllCategories, useCategoryLayout, useFamilyMembers, useMyProfile, type Transaction } from '@/api';
 import { UserAvatar } from '@/components/user-avatar';
-import { Space, useCategoryColors, usePalette } from '@/constants/design';
+import { FixedColors, Space, useCategoryColors, usePalette } from '@/constants/design';
 import { useFamilyCurrency } from '@/features/family/currency-context';
 import { displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { i18n } from '@/i18n/instance';
@@ -43,7 +43,7 @@ function MemberRow({
         <UserAvatar avatarUrl={avatarUrl} nickname={avatarNickname} size={28} />
         <Text style={[styles.fieldValue, { color: palette.textPrimary }]}>
           {nickname}
-          {sub ? <Text style={{ color: palette.textTertiary }}>{`  ${sub}`}</Text> : null}
+          {sub ? <Text style={{ color: palette.textHint }}>{`  ${sub}`}</Text> : null}
         </Text>
       </View>
     </View>
@@ -96,7 +96,7 @@ export function TransactionDetailSheet({
                     <Text style={{ color: palette.textSecondary }}>{failure}</Text>
                     {onRetry ? (
                       <Pressable accessibilityRole="button" onPress={onRetry}>
-                        <Text style={{ color: palette.accent }}>{t('common.retry')}</Text>
+                        <Text style={{ color: palette.link }}>{t('common.retry')}</Text>
                       </Pressable>
                     ) : null}
                   </View>
@@ -154,7 +154,7 @@ function Body({ transaction: txn, hidden }: { transaction: Transaction; hidden: 
     members.find((m) => m.id === id)?.avatar_url ?? (id === myId ? (profileQ.data?.avatar_url ?? null) : null);
 
   const iconColor = catColors[categoryColorKey(cat?.name ?? '', ttype, cat?.color_key)];
-  const amountColor = ttype === 'income' ? palette.income : palette.expense;
+  const amountColor = ttype === 'income' ? palette.amountIncome : palette.amountExpense;
   const editorId = txn.last_editor_user_id !== txn.recorder_user_id ? txn.last_editor_user_id : null;
 
   return (
@@ -164,7 +164,7 @@ function Body({ transaction: txn, hidden }: { transaction: Transaction; hidden: 
         <View style={[styles.catIcon, { backgroundColor: iconColor }]}>
           <SymbolView
             name={categorySymbol(cat?.icon ?? null, ttype) as SymbolViewProps['name']}
-            tintColor="#FFFFFF"
+            tintColor={FixedColors.onCategory}
             size={26}
           />
         </View>

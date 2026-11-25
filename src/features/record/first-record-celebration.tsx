@@ -6,7 +6,7 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { t } from '@/i18n';
-import { Radius, Space, usePalette } from '@/constants/design';
+import { FixedColors, Radius, Space, usePalette } from '@/constants/design';
 
 export function FirstRecordCelebration({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const palette = usePalette();
@@ -17,8 +17,14 @@ export function FirstRecordCelebration({ visible, onClose }: { visible: boolean;
           <Text style={styles.emoji}>🎉</Text>
           <Text style={[styles.title, { color: palette.textPrimary }]}>{t('home.firstTitle')}</Text>
           <Text style={[styles.sub, { color: palette.textSecondary }]}>{t('home.firstBody')}</Text>
-          <Pressable onPress={onClose} style={[styles.btn, { backgroundColor: palette.ink }]}>
-            <Text style={[styles.btnText, { color: palette.onInk }]}>{t('common.ok')}</Text>
+          <Pressable
+            onPress={onClose}
+            style={({ pressed }) => [
+              styles.btn,
+              { backgroundColor: pressed ? palette.primaryButton.pressed : palette.primaryButton.bg },
+            ]}
+          >
+            <Text style={[styles.btnText, { color: palette.primaryButton.fg }]}>{t('common.ok')}</Text>
           </Pressable>
         </View>
       </View>
@@ -32,7 +38,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Space[8],
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    backgroundColor: FixedColors.dialogScrim,
   },
   card: {
     width: '100%',

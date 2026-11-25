@@ -110,7 +110,11 @@ export function ComparisonChart({
   const calloutWidth = Math.min(width, Math.max(190, 190 * fontScale));
   const calloutLeft = Math.max(0, Math.min(width - calloutWidth, center - calloutWidth / 2));
   const metricColor = (metric: Metric) =>
-    metric === 'balance' ? (current.balance < 0 ? palette.danger : palette.info) : palette[metric];
+    metric === 'balance'
+      ? current.balance < 0
+        ? palette.chart.negativeBalance
+        : palette.chart.balance
+      : palette[metric];
   const change = reportComparisonChange(current[selected], previous[selected], current.hasRecords, previous.hasRecords);
   const delta = current[selected] - previous[selected];
   const deltaText = hidden
@@ -186,14 +190,14 @@ export function ComparisonChart({
               x2={center}
               y1={0}
               y2={y(current[selected])}
-              stroke={palette.textSecondary}
+              stroke={palette.chart.guide}
               strokeWidth={0.75}
             />
             {metrics.flatMap((metric, index) => {
               const middle = left + columnWidth * (index + 0.5);
               return [previous[metric], current[metric]].map((value, periodIndex) => {
                 const x = middle + (periodIndex === 0 ? -barWidth - 2 : 2);
-                const color = periodIndex === 0 ? palette.textSecondary : metricColor(metric);
+                const color = periodIndex === 0 ? palette.chart.previous : metricColor(metric);
                 return value === 0 ? (
                   <Circle key={`${metric}-${periodIndex}`} cx={x + barWidth / 2} cy={zero} r={2.5} fill={color} />
                 ) : (
@@ -296,7 +300,7 @@ export function TrendChart({
           {selected.label}
           {currentPeriod && selectedIndex === series.length - 1 ? ` · ${t('dates.inProgress')}` : ''}
         </Text>
-        <Text selectable style={[styles.trendAmount, { color: palette.info }]}>
+        <Text selectable style={[styles.trendAmount, { color: palette.chart.highlight }]}>
           {metricAmount(selected[metric], metric, hidden)}
         </Text>
       </View>
@@ -320,7 +324,7 @@ export function TrendChart({
               x2={chartWidth}
               y1={y(average)}
               y2={y(average)}
-              stroke={palette.textSecondary}
+              stroke={palette.chart.guide}
               strokeDasharray="4 4"
               strokeWidth={1}
             />
@@ -336,7 +340,7 @@ export function TrendChart({
                     cy={y(0)}
                     r={3}
                     fill={palette.card}
-                    stroke={selectedIndex === index ? palette.info : palette[metric]}
+                    stroke={selectedIndex === index ? palette.chart.highlight : palette[metric]}
                     strokeWidth={1.5}
                   />
                 );
@@ -348,7 +352,7 @@ export function TrendChart({
                   width={barWidth}
                   height={height}
                   rx={5}
-                  fill={selectedIndex === index ? palette.info : palette[metric]}
+                  fill={selectedIndex === index ? palette.chart.highlight : palette[metric]}
                 />
               );
             })}
@@ -378,14 +382,17 @@ export function TrendChart({
               >
                 <View style={{ height: plotHeight }} />
                 <Text
-                  style={[styles.trendLabel, { color: selectedIndex === index ? palette.info : palette.textSecondary }]}
+                  style={[
+                    styles.trendLabel,
+                    { color: selectedIndex === index ? palette.chart.highlight : palette.textSecondary },
+                  ]}
                 >
                   {item.label}
                 </Text>
                 <View
                   style={[
                     styles.selection,
-                    { backgroundColor: selectedIndex === index ? palette.info : 'transparent' },
+                    { backgroundColor: selectedIndex === index ? palette.chart.highlight : 'transparent' },
                   ]}
                 />
               </Pressable>

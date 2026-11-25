@@ -74,7 +74,7 @@ export default function AboutScreen() {
         <Section modifiers={[listRowBackground(palette.base), listRowSeparator('hidden')]}>
           <HStack spacing={0} alignment="center">
             <Spacer />
-            <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textTertiary)]}>{t('about.copyright')}</Text>
+            <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textHint)]}>{t('about.copyright')}</Text>
             <Spacer />
           </HStack>
         </Section>

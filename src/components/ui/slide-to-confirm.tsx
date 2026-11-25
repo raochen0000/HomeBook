@@ -68,28 +68,39 @@ export function SlideToConfirm({
     onPanResponderTerminate: () => settle(0),
   });
 
-  const thumbColor = danger ? palette.danger : palette.ink;
-  // danger 红底恒配白（onAccent 两模式皆 #FFFFFF）；墨底配随主题反相的 onInk。
-  const onThumb = danger ? palette.onAccent : palette.onInk;
+  const action = danger ? palette.destructiveButton : palette.primaryButton;
 
   return (
     <View
       onLayout={(e) => setTrackW(e.nativeEvent.layout.width)}
-      style={[styles.track, { backgroundColor: palette.card, opacity: enabled || busy ? 1 : 0.5 }]}
+      style={[styles.track, { backgroundColor: palette.controlTrack, opacity: enabled || busy ? 1 : 0.5 }]}
     >
       {/* 已滑过区域的填充：宽度 = 位移 + 滑块直径，右缘正好落在滑块处，随滑块从左「注满」。 */}
       <Animated.View
         pointerEvents="none"
-        style={[styles.fill, { backgroundColor: thumbColor, width: Animated.add(fill, THUMB) }]}
+        style={[
+          styles.fill,
+          {
+            backgroundColor: danger ? palette.state.danger.surface : palette.accentTint,
+            width: Animated.add(fill, THUMB),
+          },
+        ]}
       />
-      <Text style={[styles.label, { color: danger ? palette.danger : palette.textSecondary }]} numberOfLines={1}>
+      <Text
+        style={[styles.label, { color: danger ? palette.state.danger.foreground : palette.textSecondary }]}
+        numberOfLines={1}
+      >
         {label}
       </Text>
       <Animated.View
         {...pan.panHandlers}
-        style={[styles.thumb, { backgroundColor: thumbColor, transform: [{ translateX }] }]}
+        style={[styles.thumb, { backgroundColor: action.bg, transform: [{ translateX }] }]}
       >
-        {busy ? <ActivityIndicator color={onThumb} /> : <Text style={[styles.thumbArrow, { color: onThumb }]}>›</Text>}
+        {busy ? (
+          <ActivityIndicator color={action.fg} />
+        ) : (
+          <Text style={[styles.thumbArrow, { color: action.fg }]}>›</Text>
+        )}
       </Animated.View>
     </View>
   );

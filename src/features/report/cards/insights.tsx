@@ -169,7 +169,7 @@ export function FinancialInsightsCard({
     nowMs,
   });
   const lead = insights[0];
-  const leadColor = insightToneColor(lead.tone, palette);
+  const leadColors = palette.state[lead.tone === 'warn' ? 'warning' : lead.tone === 'ok' ? 'success' : 'danger'];
 
   return (
     <Pressable
@@ -186,31 +186,26 @@ export function FinancialInsightsCard({
           <ThemedText style={[styles.chartMeta, { color: palette.textSecondary }]}>
             {t('report.insightCountShort', { count: insights.length })}
           </ThemedText>
-          <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={13} />
+          <SymbolView name="chevron.right" tintColor={palette.iconMuted} size={13} />
         </View>
       </View>
-      <View style={[styles.insightLead, { backgroundColor: palette.base }]}>
-        <View style={[styles.insightLeadIcon, { backgroundColor: leadColor }]}>
-          <SymbolView name={insightToneIcon(lead.tone)} tintColor={palette.onAccent} size={18} />
+      <View style={[styles.insightLead, { backgroundColor: leadColors.surface }]}>
+        <View style={[styles.insightLeadIcon, { backgroundColor: leadColors.iconBg }]}>
+          <SymbolView name={insightToneIcon(lead.tone)} tintColor={leadColors.foreground} size={18} />
         </View>
         <View style={styles.flex}>
-          <ThemedText style={[styles.insightLeadTitle, { color: palette.textPrimary }]}>{lead.title}</ThemedText>
-          <ThemedText style={[styles.insightLeadBody, { color: palette.textSecondary }]}>{lead.body}</ThemedText>
+          <ThemedText style={[styles.insightLeadTitle, { color: leadColors.foreground }]}>{lead.title}</ThemedText>
+          <ThemedText style={[styles.insightLeadBody, { color: leadColors.body }]}>{lead.body}</ThemedText>
         </View>
       </View>
     </Pressable>
   );
 }
 
-function insightToneColor(tone: FinancialInsight['tone'], palette: ReturnType<typeof usePalette>): string {
-  if (tone === 'danger') return palette.danger;
-  if (tone === 'warn') return palette.warning;
-  return palette.info;
-}
-
 function insightToneIcon(tone: FinancialInsight['tone']): SymbolViewProps['name'] {
-  if (tone === 'danger' || tone === 'warn') return 'exclamationmark.triangle.fill';
-  return 'checkmark.circle.fill';
+  if (tone === 'danger') return 'exclamationmark.circle';
+  if (tone === 'warn') return 'exclamationmark.triangle';
+  return 'checkmark.circle';
 }
 
 const styles = StyleSheet.create({

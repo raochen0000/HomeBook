@@ -212,7 +212,7 @@ function ReportTopicAnalysisScreen({ view }: { view: Exclude<ReportAnalysisView,
               style={[styles.inlineNotice, { backgroundColor: palette.card }]}
             >
               <Text style={{ color: palette.textSecondary }}>{t('report.refreshFailedCached')}</Text>
-              <Text style={{ color: palette.accent }}>{t('common.retry')}</Text>
+              <Text style={{ color: palette.link }}>{t('common.retry')}</Text>
             </Pressable>
           ) : null}
           {view === 'trend' ? (

@@ -101,7 +101,7 @@ function ExpenseMixSummary({
                 <View style={[styles.colorDot, { backgroundColor: selected.color }]} />
                 <Text style={[styles.cardTitle, styles.flex, { color: palette.textPrimary }]}>{selected.name}</Text>
               </View>
-              <Text style={[styles.expenseMixFocusAmount, { color: palette.memberExpense }]}>
+              <Text style={[styles.expenseMixFocusAmount, { color: palette.amountExpense }]}>
                 {currency(selected.amount, '', hidden)}
               </Text>
               {rows.length >= 3 ? (
@@ -120,7 +120,7 @@ function ExpenseMixSummary({
         </>
       ) : (
         <View style={styles.chartEmpty}>
-          <SymbolView name="chart.pie" tintColor={palette.textTertiary} size={34} />
+          <SymbolView name="chart.pie" tintColor={palette.iconMuted} size={34} />
           <Text style={{ color: palette.textSecondary }}>{t('report.emptyTopicExpense')}</Text>
         </View>
       )}
@@ -176,7 +176,7 @@ export function CategoryAnalysis({
           </View>
           {rows.length === 0 ? (
             <View style={styles.chartEmpty}>
-              <SymbolView name="chart.pie" tintColor={palette.textTertiary} size={34} />
+              <SymbolView name="chart.pie" tintColor={palette.iconMuted} size={34} />
               <Text style={{ color: palette.textSecondary }}>{t('report.emptyTopicIncome')}</Text>
             </View>
           ) : (
@@ -227,10 +227,12 @@ export function CategoryAnalysis({
                 {row.name}
               </Text>
               <Text style={[styles.categoryPercent, { color: palette.textSecondary }]}>{formatShare(row.amount)}</Text>
-              <Text style={[styles.amount, { color: scope === 'income' ? palette.income : palette.expense }]}>
+              <Text
+                style={[styles.amount, { color: scope === 'income' ? palette.amountIncome : palette.amountExpense }]}
+              >
                 {currency(row.amount, scope === 'income' ? '+' : '-', hidden)}
               </Text>
-              <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={14} />
+              <SymbolView name="chevron.right" tintColor={palette.iconMuted} size={14} />
             </Pressable>
           ))}
         </SectionCard>

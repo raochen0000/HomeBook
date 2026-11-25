@@ -209,7 +209,7 @@ function Body({ onClose }: { onClose: () => void }) {
             </View>
           ) : items.length === 0 ? (
             <View style={styles.center}>
-              <SymbolView name="bell.slash" tintColor={palette.textTertiary} size={48} />
+              <SymbolView name="bell.slash" tintColor={palette.iconMuted} size={48} />
               <Text selectable style={[styles.emptyTitle, { color: palette.textPrimary }]}>
                 {t('notifications.empty')}
               </Text>
@@ -256,7 +256,8 @@ function NotificationRow({ item, pending, onRead }: { item: Notification; pendin
   const palette = useSheetPalette();
   const notice = describe(item);
   const time = timeLabel(item.created_at);
-  const iconColor = palette[notice.tone];
+  const colors = palette.state[notice.tone === 'accent' ? 'info' : notice.tone];
+  const iconColor = notice.tone === 'accent' ? palette.accent : colors.foreground;
 
   return (
     <Button
@@ -272,18 +273,22 @@ function NotificationRow({ item, pending, onRead }: { item: Notification; pendin
         <Image systemName={notice.icon} size={20} color={iconColor} />
         <VStack alignment="leading" spacing={Space[1]}>
           <HStack alignment="firstTextBaseline" spacing={Space[2]}>
-            <NativeText modifiers={[font({ size: 16, weight: 'semibold' }), layoutPriority(1)]}>
+            <NativeText
+              modifiers={[
+                font({ size: 16, weight: 'semibold' }),
+                foregroundColor(colors.foreground),
+                layoutPriority(1),
+              ]}
+            >
               {notice.title}
             </NativeText>
             <Spacer />
             {time ? (
-              <NativeText modifiers={[font({ size: 12 }), foregroundColor(palette.textTertiary)]}>{time}</NativeText>
+              <NativeText modifiers={[font({ size: 12 }), foregroundColor(palette.textHint)]}>{time}</NativeText>
             ) : null}
           </HStack>
           {notice.body ? (
-            <NativeText modifiers={[font({ size: 14 }), foregroundColor(palette.textSecondary)]}>
-              {notice.body}
-            </NativeText>
+            <NativeText modifiers={[font({ size: 14 }), foregroundColor(colors.body)]}>{notice.body}</NativeText>
           ) : null}
         </VStack>
       </HStack>

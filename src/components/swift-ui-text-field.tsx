@@ -14,11 +14,13 @@ import {
   submitLabel,
   textContentType,
   textFieldStyle,
+  tint,
   textInputAutocapitalization,
 } from '@expo/ui/swift-ui/modifiers';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { usePalette } from '@/constants/design';
 import { t } from '@/i18n/instance';
 
 export function SwiftUITextField({
@@ -62,6 +64,7 @@ export function SwiftUITextField({
   fillRow?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const palette = usePalette();
   const text = useNativeState(value);
   const lastEdit = useRef(value);
   const [focused, setFocused] = useState(false);
@@ -101,6 +104,7 @@ export function SwiftUITextField({
       textFieldStyle('plain'),
       font({ size: fontSize }),
       foregroundColor(color),
+      tint(palette.accent),
       multilineTextAlignment(align),
       ...(contentType
         ? [textContentType(contentType), textInputAutocapitalization('never'), autocorrectionDisabled()]

@@ -387,7 +387,7 @@ export default function HomeScreen() {
         iconColor: catColors[categoryColorKey(cat?.name ?? '', ttype, cat?.color_key)],
         amountCents: txn.amount,
         sign: signForType(ttype),
-        amountColor: ttype === 'income' ? palette.income : palette.expense,
+        amountColor: ttype === 'income' ? palette.amountIncome : palette.amountExpense,
         note: txn.note,
         timeLabel: clockTime(editedByOther ? txn.updated_at : txn.occurred_at),
         recorder: avatarOf(txn.recorder_user_id),
@@ -644,7 +644,7 @@ export default function HomeScreen() {
             accessibilityLabel={`${t('home.emptyTitle')}，${t('home.emptyHint')}`}
             style={[styles.emptyLedger, { top: headerHeight + EMPTY_HERO_RESERVE, bottom: TabBarInset }]}
           >
-            <SymbolView name="tray" tintColor={palette.textTertiary} size={56} />
+            <SymbolView name="tray" tintColor={palette.iconMuted} size={56} />
             <View style={styles.emptyCopy}>
               <ThemedText style={[styles.emptyTitle, { color: palette.textPrimary }]}>
                 {t('home.emptyTitle')}
@@ -676,7 +676,7 @@ export default function HomeScreen() {
       </View>
 
       {/* 记一笔 悬浮钮（IA §2：Tab Bar 右上方常驻） */}
-      <RecordFloatingActionButton onPress={openCreate} iconColor={palette.onFloatingActionSurface} />
+      <RecordFloatingActionButton onPress={openCreate} iconColor={palette.accent} />
 
       {/* 记账面板（流程 2 + 编辑/删除 流程 10） */}
       <RecordSheet

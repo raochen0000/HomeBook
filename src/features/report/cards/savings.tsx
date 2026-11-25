@@ -42,7 +42,7 @@ export function SavingsGoalsCard({
       <View
         style={[styles.card, styles.emptyGoalsCard, { backgroundColor: palette.card, borderColor: palette.separator }]}
       >
-        <SymbolView name="target" tintColor={palette.textTertiary} size={38} />
+        <SymbolView name="target" tintColor={palette.iconMuted} size={38} />
         <ThemedText style={[styles.emptyGoalTitle, { color: palette.textPrimary }]}>
           {t('report.firstGoalTitle')}
         </ThemedText>
@@ -69,7 +69,7 @@ export function SavingsGoalsCard({
       </View>
       {goals.slice(0, 3).map((goal, index) => {
         const progress = goal.target_amount > 0 ? Math.min(1, goal.saved_amount / goal.target_amount) : 0;
-        const progressColor = index % 2 === 0 ? palette.info : palette.success;
+        const progressColor = index % 2 === 0 ? palette.chart.highlight : palette.state.success.foreground;
         return (
           <Pressable
             key={goal.id}
@@ -82,7 +82,7 @@ export function SavingsGoalsCard({
             <Donut
               size={54}
               strokeWidth={7}
-              trackColor={palette.base}
+              trackColor={palette.controlTrack}
               slices={[
                 { value: progress, color: progressColor },
                 { value: Math.max(0, 1 - progress), color: palette.base },
@@ -101,13 +101,13 @@ export function SavingsGoalsCard({
                 {maskAmount(formatAmount(goal.target_amount, ''), hidden)}
               </ThemedText>
             </View>
-            <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={15} />
+            <SymbolView name="chevron.right" tintColor={palette.iconMuted} size={15} />
           </Pressable>
         );
       })}
       <Pressable style={[styles.newGoalRow, { borderTopColor: palette.separator }]} onPress={onOpen}>
         <SymbolView name="plus" tintColor={palette.accent} size={18} />
-        <ThemedText style={[styles.newGoalRowText, { color: palette.accent }]}>{t('report.newSavingsGoal')}</ThemedText>
+        <ThemedText style={[styles.newGoalRowText, { color: palette.link }]}>{t('report.newSavingsGoal')}</ThemedText>
       </Pressable>
     </View>
   );

@@ -74,7 +74,7 @@ export default function HelpScreen() {
             modifiers={[contentShape(shapes.rectangle()), onTapGesture(() => router.push('/feedback' as Href))]}
           >
             <Spacer />
-            <Text modifiers={[font({ size: 15 }), foregroundColor(palette.accent)]}>{t('help.goFeedback')}</Text>
+            <Text modifiers={[font({ size: 15 }), foregroundColor(palette.link)]}>{t('help.goFeedback')}</Text>
             <Image systemName="chevron.right" size={12} color={palette.accent} />
             <Spacer />
           </HStack>

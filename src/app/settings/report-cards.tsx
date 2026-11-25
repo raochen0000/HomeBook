@@ -117,12 +117,12 @@ export default function ReportCardsScreen() {
                     spacing={Space[3]}
                     modifiers={[tag(scopeCardKey(scope, id))]}
                   >
-                    <Image systemName={meta.icon as IconName} size={19} color={palette.ink} />
+                    <Image systemName={meta.icon as IconName} size={19} color={palette.textPrimary} />
                     <Text modifiers={[font({ size: 16 }), foregroundColor(palette.textPrimary)]}>
                       {reportCardTitle(id)}
                     </Text>
                     <Spacer />
-                    <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textTertiary)]}>
+                    <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textHint)]}>
                       {t('common.pinned')}
                     </Text>
                   </HStack>
@@ -132,8 +132,8 @@ export default function ReportCardsScreen() {
                 {movable.map((id) => {
                   const meta = reportCardMeta(id);
                   const isHidden = hidden.has(id);
-                  const titleColor = isHidden ? palette.textTertiary : palette.textPrimary;
-                  const iconColor = isHidden ? palette.textTertiary : palette.ink;
+                  const titleColor = isHidden ? palette.iconDisabled : palette.textPrimary;
+                  const iconColor = isHidden ? palette.iconDisabled : palette.textPrimary;
                   return (
                     <HStack
                       key={scopeCardKey(scope, id)}
@@ -145,7 +145,7 @@ export default function ReportCardsScreen() {
                       <VStack alignment="leading" spacing={2}>
                         <Text modifiers={[font({ size: 16 }), foregroundColor(titleColor)]}>{reportCardTitle(id)}</Text>
                         {id === 'budget' ? (
-                          <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textTertiary)]}>
+                          <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textHint)]}>
                             {t('report.monthOnly')}
                           </Text>
                         ) : null}
@@ -154,7 +154,7 @@ export default function ReportCardsScreen() {
                       <Image
                         systemName={isHidden ? 'plus.circle.fill' : 'minus.circle.fill'}
                         size={22}
-                        color={isHidden ? palette.ink : palette.danger}
+                        color={isHidden ? palette.link : palette.state.danger.foreground}
                         modifiers={[
                           contentShape(shapes.rectangle()),
                           onTapGesture(() => (isHidden ? showCard(scope, id) : hideCard(scope, id))),

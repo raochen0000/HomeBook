@@ -15,7 +15,7 @@ import {
   View,
 } from 'react-native';
 
-import { Radius, Space, usePalette } from '@/constants/design';
+import { FixedColors, Radius, Space, usePalette } from '@/constants/design';
 import { alertOk, t } from '@/i18n';
 import { limitNicknameDraft, validateNickname } from '@/lib/profile';
 
@@ -75,7 +75,7 @@ function NicknamePromptBody({
           textContentType="nickname"
           returnKeyType="done"
           placeholder={t('account.nickname')}
-          placeholderTextColor={palette.textTertiary}
+          placeholderTextColor={palette.textHint}
           style={[styles.input, { color: palette.textPrimary, backgroundColor: palette.cardPill }]}
           accessibilityLabel={t('account.nickname')}
         />
@@ -99,7 +99,7 @@ function NicknamePromptBody({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
+    backgroundColor: FixedColors.dialogScrim,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Space[6],

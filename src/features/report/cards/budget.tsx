@@ -1,8 +1,9 @@
+import { budgetLevel } from '@/lib/budget';
 import { useFamilyCurrency } from '@/features/family/currency-context';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Space, usePalette } from '@/constants/design';
+import { budgetProgressColor, Radius, Space, usePalette } from '@/constants/design';
 import { t } from '@/i18n';
 import { maskAmount } from '@/lib/format';
 import type { CatSlice } from './types';
@@ -60,7 +61,7 @@ export function MonthlyBudgetCard({
   const remaining = total - used;
   const over = remaining < 0;
   const progress = Math.min(100, Math.max(0, percent));
-  const color = over ? palette.danger : percent >= 80 ? palette.warning : palette.success;
+  const color = budgetProgressColor(palette, over ? 'danger' : budgetLevel(percent));
   const statusText = over
     ? t('common.overBy', { amount: maskAmount(formatAmount(Math.abs(remaining), ''), hidden) })
     : t('common.leftover', { amount: maskAmount(formatAmount(remaining, ''), hidden) });
@@ -80,7 +81,7 @@ export function MonthlyBudgetCard({
             {title}
           </ThemedText>
         </View>
-        <ThemedText style={{ color: over ? palette.danger : palette.textPrimary, fontWeight: '600' }}>
+        <ThemedText style={{ color: over ? palette.state.danger.foreground : palette.textPrimary, fontWeight: '600' }}>
           {statusText}
         </ThemedText>
       </View>

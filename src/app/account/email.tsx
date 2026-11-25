@@ -104,6 +104,8 @@ export default function EmailScreen() {
   const cooldown = emailChangeResendCooldown(sentAt, now);
   const canRequest = !!normalized && !verifying && !busy;
   const canConfirm = verifying && code.length === EMAIL_CHANGE_CODE_LENGTH && !busy;
+  const canProceed = verifying ? canConfirm : canRequest;
+  const proceedColors = canProceed || busy ? palette.primaryButton : palette.disabledButton;
   const canResend = verifying && cooldown === 0 && !busy;
 
   useEffect(() => {
@@ -212,10 +214,13 @@ export default function EmailScreen() {
                 </Text>
                 <Pressable
                   onPress={() => router.back()}
-                  style={[styles.primary, { backgroundColor: palette.ink }]}
+                  style={({ pressed }) => [
+                    styles.primary,
+                    { backgroundColor: pressed ? palette.primaryButton.pressed : palette.primaryButton.bg },
+                  ]}
                   accessibilityRole="button"
                 >
-                  <Text style={[styles.primaryText, { color: palette.onInk }]}>{t('common.done')}</Text>
+                  <Text style={[styles.primaryText, { color: palette.primaryButton.fg }]}>{t('common.done')}</Text>
                 </Pressable>
               </>
             ) : (
@@ -223,8 +228,8 @@ export default function EmailScreen() {
                 <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>
                   {currentEmail ? t('account.rebindEmail') : t('account.bindEmail')}
                 </Text>
-                <View style={[styles.field, { backgroundColor: palette.card }]}>
-                  <SymbolView name="envelope" tintColor={palette.textTertiary} size={16} />
+                <View style={[styles.field, { backgroundColor: palette.field }]}>
+                  <SymbolView name="envelope" tintColor={palette.iconMuted} size={16} />
                   <View style={styles.fieldGap} />
                   <SwiftUITextField
                     fillRow
@@ -238,12 +243,12 @@ export default function EmailScreen() {
                   />
                   {email.length > 0 ? (
                     <Pressable hitSlop={8} onPress={() => setDraft('')} accessibilityLabel={t('account.clearEmail')}>
-                      <SymbolView name="xmark.circle.fill" tintColor={palette.textTertiary} size={16} />
+                      <SymbolView name="xmark.circle.fill" tintColor={palette.textHint} size={16} />
                     </Pressable>
                   ) : null}
                 </View>
                 {verifying ? (
-                  <View style={[styles.field, { backgroundColor: palette.card }]}>
+                  <View style={[styles.field, { backgroundColor: palette.field }]}>
                     <SwiftUITextField
                       fillRow
                       color={palette.textPrimary}
@@ -265,9 +270,7 @@ export default function EmailScreen() {
                       accessibilityRole="button"
                       accessibilityLabel={t('auth.getCode')}
                     >
-                      <Text
-                        style={[styles.sendText, { color: canResend ? palette.textPrimary : palette.textTertiary }]}
-                      >
+                      <Text style={[styles.sendText, { color: canResend ? palette.textPrimary : palette.textHint }]}>
                         {cooldown > 0 ? t('auth.resendIn', { seconds: cooldown }) : t('auth.getCode')}
                       </Text>
                     </Pressable>
@@ -275,24 +278,24 @@ export default function EmailScreen() {
                 ) : null}
                 <Pressable
                   onPress={verifying ? onConfirm : onRequestCode}
-                  disabled={verifying ? !canConfirm : !canRequest}
-                  style={[
+                  disabled={!canProceed}
+                  style={({ pressed }) => [
                     styles.primary,
-                    { backgroundColor: palette.ink, opacity: (verifying ? canConfirm : canRequest) ? 1 : 0.35 },
+                    { backgroundColor: pressed ? palette.primaryButton.pressed : proceedColors.bg },
                   ]}
                   accessibilityRole="button"
                 >
                   {busy ? (
-                    <ActivityIndicator color={palette.onInk} />
+                    <ActivityIndicator color={proceedColors.fg} />
                   ) : (
-                    <Text style={[styles.primaryText, { color: palette.onInk }]}>
+                    <Text style={[styles.primaryText, { color: proceedColors.fg }]}>
                       {verifying ? t('common.confirm') : t('auth.getCode')}
                     </Text>
                   )}
                 </Pressable>
                 <View style={styles.hintRow}>
-                  <SymbolView name="checkmark.shield" tintColor={palette.textTertiary} size={13} />
-                  <Text style={[styles.hint, { color: palette.textTertiary }]}>
+                  <SymbolView name="checkmark.shield" tintColor={palette.iconMuted} size={13} />
+                  <Text style={[styles.hint, { color: palette.textHint }]}>
                     {verifying && normalized
                       ? `${t('account.emailCodeSent', { email: normalized })} ${t('account.emailCodeHint')}`
                       : currentEmail

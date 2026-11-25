@@ -27,7 +27,7 @@ import {
 import { HeaderGlassButton } from '@/components/header-glass-button';
 import { ThemedText } from '@/components/themed-text';
 import { toast } from '@/components/toast';
-import { Radius, Space, TabBarInset, usePalette } from '@/constants/design';
+import { FixedColors, Radius, Space, TabBarInset, usePalette } from '@/constants/design';
 import { MAX_FAMILY_MEMBERS } from '@/constants/family';
 import { useFamilyCurrency } from '@/features/family/currency-context';
 import { DangerConfirmSheet } from '@/features/family/danger-confirm-sheet';
@@ -241,6 +241,7 @@ export default function FamilyScreen() {
 
   const loading = profileQ.isLoading || familyQ.isLoading;
   const busy = createFamilyM.isPending || leaveM.isPending || dissolveM.isPending;
+  const createColors = busy ? palette.disabledButton : palette.primaryButton;
 
   const createdLabel = family?.created_at
     ? (() => {
@@ -272,27 +273,37 @@ export default function FamilyScreen() {
                 void profileQ.refetch();
               }}
             >
-              <ThemedText style={{ color: palette.accent }}>{t('common.retry')}</ThemedText>
+              <ThemedText style={{ color: palette.link }}>{t('common.retry')}</ThemedText>
             </Pressable>
           </View>
         ) : !family ? (
           // ── 无家庭：创建 / 加入 ──
           <View style={styles.center}>
-            <SymbolView name="person.2" tintColor={palette.textTertiary} size={48} />
+            <SymbolView name="person.2" tintColor={palette.iconMuted} size={48} />
             <ThemedText style={{ color: palette.textSecondary }}>{t('family.notJoined')}</ThemedText>
             <View style={styles.emptyActions}>
               <Pressable
                 disabled={busy}
                 onPress={onCreate}
-                style={[styles.primary, { backgroundColor: palette.ink, opacity: busy ? 0.5 : 1 }]}
+                style={({ pressed }) => [
+                  styles.primary,
+                  {
+                    backgroundColor: pressed ? palette.primaryButton.pressed : createColors.bg,
+                  },
+                ]}
               >
-                <ThemedText style={[styles.primaryText, { color: palette.onInk }]}>{t('family.create')}</ThemedText>
+                <ThemedText style={[styles.primaryText, { color: createColors.fg }]}>{t('family.create')}</ThemedText>
               </Pressable>
               <Pressable
                 onPress={() => setScanOpen(true)}
-                style={[styles.secondary, { borderColor: palette.separator }]}
+                style={({ pressed }) => [
+                  styles.secondary,
+                  { backgroundColor: pressed ? palette.secondaryButton.pressed : palette.secondaryButton.bg },
+                ]}
               >
-                <ThemedText style={{ color: palette.textPrimary, fontSize: 16 }}>{t('family.scanJoin')}</ThemedText>
+                <ThemedText style={{ color: palette.secondaryButton.fg, fontSize: 16 }}>
+                  {t('family.scanJoin')}
+                </ThemedText>
               </Pressable>
             </View>
           </View>
@@ -528,7 +539,7 @@ export default function FamilyScreen() {
             >
               {unreadCount > 0 ? (
                 <View
-                  style={[styles.notificationDot, { backgroundColor: palette.danger, borderColor: palette.base }]}
+                  style={[styles.notificationDot, { backgroundColor: palette.unreadBadge, borderColor: palette.base }]}
                 />
               ) : null}
             </HeaderGlassButton>
@@ -596,11 +607,10 @@ const styles = StyleSheet.create({
 
   // Hero（品牌蓝渐变 / 封面图之上，白字 + 毛玻璃统计条）
   hero: { borderRadius: Radius.lg, padding: Space[4], gap: Space[4], overflow: 'hidden' },
-  heroGradient: { experimental_backgroundImage: 'linear-gradient(145deg, #3C9FFE, #0169D4)' },
+  heroGradient: { experimental_backgroundImage: FixedColors.coverGradient },
   // 顶部略暗（白字标题可读）→ 中段透 → 底部加深（毛玻璃统计条上白字可读）
   heroScrim: {
-    experimental_backgroundImage:
-      'linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.06) 42%, rgba(0,0,0,0.40) 100%)',
+    experimental_backgroundImage: FixedColors.coverScrim,
   },
   heroHead: { gap: Space[2] },
   heroTop: { flexDirection: 'row', alignItems: 'flex-start', gap: Space[3] },
@@ -610,23 +620,23 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.22)',
+    backgroundColor: FixedColors.photoBadge,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.35)',
+    borderColor: FixedColors.photoBadgeBorder,
   },
-  heroBadgeText: { fontSize: 24, lineHeight: 30, fontWeight: '700', color: '#FFFFFF' },
-  heroName: { fontSize: 22, lineHeight: 28, fontWeight: '700', color: '#FFFFFF' },
+  heroBadgeText: { fontSize: 24, lineHeight: 30, fontWeight: '700', color: FixedColors.onPhoto },
+  heroName: { fontSize: 22, lineHeight: 28, fontWeight: '700', color: FixedColors.onPhoto },
   heroMetaRow: { flexDirection: 'row', alignItems: 'center', gap: Space[1], marginTop: 2 },
-  heroMeta: { fontSize: 13, lineHeight: 18, color: 'rgba(255,255,255,0.85)' },
+  heroMeta: { fontSize: 13, lineHeight: 18, color: FixedColors.onPhotoSecondary },
   heroTagline: { fontSize: 13, lineHeight: 18, color: 'rgba(255,255,255,0.78)' },
   heroHouse: { position: 'absolute', top: -8, right: -10 },
   heroRoleBadge: {
     paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: Radius.sm,
-    backgroundColor: 'rgba(255,255,255,0.22)',
+    backgroundColor: FixedColors.photoBadge,
   },
-  heroRoleBadgeText: { fontSize: 12, lineHeight: 16, fontWeight: '600', color: '#FFFFFF' },
+  heroRoleBadgeText: { fontSize: 12, lineHeight: 16, fontWeight: '600', color: FixedColors.onPhoto },
 
   heroStats: {
     flexDirection: 'row',
@@ -638,7 +648,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.18)',
   },
-  heroStatDivider: { width: StyleSheet.hairlineWidth, height: 28, backgroundColor: 'rgba(255,255,255,0.22)' },
+  heroStatDivider: { width: StyleSheet.hairlineWidth, height: 28, backgroundColor: FixedColors.photoBadge },
 
   // 通用卡片 / 区块
   card: { borderRadius: Radius.lg, overflow: 'hidden' },

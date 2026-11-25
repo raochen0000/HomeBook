@@ -111,7 +111,7 @@ function Body({ onClose, onRequestInvite }: { onClose: () => void; onRequestInvi
                     </Text>
                   </VStack>
                   <Spacer />
-                  {actionable ? <Image systemName="chevron.right" size={14} color={palette.textTertiary} /> : null}
+                  {actionable ? <Image systemName="chevron.right" size={14} color={palette.iconMuted} /> : null}
                 </HStack>
               );
               return actionable ? (

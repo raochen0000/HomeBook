@@ -24,7 +24,7 @@ function MemberAmountBar({
   const [width, setWidth] = useState(0);
   const [labelWidth, setLabelWidth] = useState(0);
   const fitsFill = labelWidth > 0 && (width * value) / max >= labelWidth + 8;
-  const color = metric === 'income' ? palette.memberIncome : palette.memberExpense;
+  const color = metric === 'income' ? palette.amountIncome : palette.amountExpense;
   const label = currency(value, metric === 'income' ? '+' : '-', hidden);
   return (
     <View
@@ -36,7 +36,7 @@ function MemberAmountBar({
         style={[
           styles.contributionAmount,
           {
-            color: fitsFill ? palette.onInk : color,
+            color: fitsFill ? palette.chart.onSeries : color,
             marginRight: fitsFill ? width * (1 - value / max) : 0,
             zIndex: fitsFill ? 1 : 0,
           },
@@ -53,7 +53,7 @@ function MemberAmountBar({
       >
         {!fitsFill ? (
           <View style={[styles.contributionOverlay, { width }]}>
-            <Text style={[styles.contributionAmount, { color: palette.onInk }]}>{label}</Text>
+            <Text style={[styles.contributionAmount, { color: palette.chart.onSeries }]}>{label}</Text>
           </View>
         ) : null}
       </View>
@@ -184,7 +184,7 @@ export function MemberAnalysis({
               >
                 <UserAvatar avatarUrl={row.avatarUrl} nickname={row.nickname} size={32} />
                 <View style={styles.preferenceCategory}>
-                  <View style={[styles.colorDot, { backgroundColor: row.preference?.color ?? palette.textTertiary }]} />
+                  <View style={[styles.colorDot, { backgroundColor: row.preference?.color ?? palette.textHint }]} />
                   <Text style={[styles.flex, { color: palette.textPrimary }]} numberOfLines={1}>
                     {row.preference?.name}
                   </Text>

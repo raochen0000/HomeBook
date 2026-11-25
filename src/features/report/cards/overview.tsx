@@ -201,17 +201,17 @@ function ScopeOverviewCard({
           {
             label: t('report.thisIncome'),
             value: maskAmount(formatAmount(income), hidden),
-            color: palette.income,
+            color: palette.amountIncome,
           },
           {
             label: t(balance < 0 ? 'report.deficit' : 'report.thisBalance'),
             value: maskAmount(formatAmount(balance), hidden),
-            color: balance < 0 ? palette.danger : palette.info,
+            color: balance < 0 ? palette.chart.negativeBalance : palette.chart.balance,
           },
           {
             label: t('report.thisExpense'),
             value: maskAmount(formatAmount(expense), hidden),
-            color: palette.expense,
+            color: palette.amountExpense,
           },
         ]
       : scope === 'balance'
@@ -219,34 +219,34 @@ function ScopeOverviewCard({
             {
               label: t(balance < 0 ? 'report.deficit' : 'report.thisBalance'),
               value: maskAmount(formatAmount(balance), hidden),
-              color: balance < 0 ? palette.danger : palette.info,
+              color: balance < 0 ? palette.chart.negativeBalance : palette.chart.balance,
             },
             {
               label: t('report.savingsRateShort'),
               value: rateText,
-              color: rate != null && rate < 0 ? palette.danger : palette.textPrimary,
+              color: rate != null && rate < 0 ? palette.chart.negativeBalance : palette.textPrimary,
             },
             {
               label: t('report.thisExpense'),
               value: maskAmount(formatAmount(expense), hidden),
-              color: palette.expense,
+              color: palette.amountExpense,
             },
           ]
         : [
             {
               label: t('report.thisExpense'),
               value: maskAmount(formatAmount(expense), hidden),
-              color: palette.expense,
+              color: palette.amountExpense,
             },
             {
               label: t(balance < 0 ? 'report.deficit' : 'report.thisBalance'),
               value: maskAmount(formatAmount(balance), hidden),
-              color: balance < 0 ? palette.danger : palette.info,
+              color: balance < 0 ? palette.chart.negativeBalance : palette.chart.balance,
             },
             {
               label: t('report.thisIncome'),
               value: maskAmount(formatAmount(income), hidden),
-              color: palette.income,
+              color: palette.amountIncome,
             },
           ];
 
@@ -268,7 +268,7 @@ function ScopeOverviewCard({
         <Text accessibilityRole="header" style={[styles.overviewTitle, { color: palette.textPrimary }]}>
           {t('report.familySummary')}
         </Text>
-        <Text style={[styles.overviewStatusText, { color: palette.info }]}>
+        <Text style={[styles.overviewStatusText, { color: palette.state.info.foreground }]}>
           {currentPeriod ? t('report.asOf', { date: todayLabel }) : t('dates.settled')}
         </Text>
       </View>

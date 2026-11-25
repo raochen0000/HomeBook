@@ -71,7 +71,7 @@ import { CategoryLoadError } from '@/components/category-load-error';
 import { useCategoryLoadTimeout } from '@/components/use-category-load-timeout';
 import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { playToastHaptic, toast, ToastNotice, type ToastItem } from '@/components/toast';
-import { Radius, Space, useCategoryColors, useSheetPalette } from '@/constants/design';
+import { FixedColors, Radius, Space, useCategoryColors, useSheetPalette } from '@/constants/design';
 import { alertOk, displayCategoryName, INTL_LOCALE, NATIVE_LOCALE, t, useLocalePreference } from '@/i18n';
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { buildCategoryHierarchy, categoryPath, selectableRecordCategories } from '@/lib/category-hierarchy';
@@ -293,7 +293,7 @@ function RecordForm({
     !saving &&
     categoriesReady &&
     (!!editing || recentLoaded);
-  const amountColor = type === 'expense' ? palette.expense : palette.income;
+  const amountColor = type === 'expense' ? palette.amountExpense : palette.amountIncome;
   const sign = type === 'expense' ? '-' : '+';
   const parts = displayParts(raw);
 
@@ -488,11 +488,15 @@ function RecordForm({
       >
         <View style={[styles.catRing, active && { borderColor: palette.accent, borderWidth: 2 }]}>
           <View style={[styles.catCircle, { backgroundColor: color, opacity: active ? 1 : 0.78 }]}>
-            <SymbolView name={categorySymbol(c.icon, type) as SymbolViewProps['name']} tintColor="#FFFFFF" size={22} />
+            <SymbolView
+              name={categorySymbol(c.icon, type) as SymbolViewProps['name']}
+              tintColor={FixedColors.onCategory}
+              size={22}
+            />
           </View>
           {active ? (
             <View style={[styles.catCheck, { backgroundColor: palette.accent, borderColor: palette.card }]}>
-              <SymbolView name="checkmark" tintColor="#FFFFFF" size={10} />
+              <SymbolView name="checkmark" tintColor={palette.primaryButton.fg} size={10} />
             </View>
           ) : null}
         </View>
@@ -581,7 +585,7 @@ function RecordForm({
 
       {/* 备注 */}
       <View style={styles.rowInner}>
-        <SymbolView name="pencil" tintColor={palette.textTertiary} size={16} />
+        <SymbolView name="pencil" tintColor={palette.iconMuted} size={16} />
         <SwiftUITextField
           fillRow
           color={palette.textPrimary}
@@ -629,6 +633,7 @@ function RecordForm({
                         onDateChange={setOccurredAt}
                         modifiers={[
                           datePickerStyle('graphical'),
+                          tint(palette.accent),
                           labelsHidden(),
                           environment('locale', NATIVE_LOCALE[locale]),
                           accessibilityLabel(t('dates.date')),

@@ -146,7 +146,7 @@ export default function AccountScreen() {
             <Text modifiers={[font({ size: 16 }), foregroundColor(palette.textPrimary)]}>{t('account.avatar')}</Text>
             <Spacer />
             <ListUserAvatar uri={avatarUri} nickname={profile?.nickname ?? t('common.user')} size={32} />
-            <Image systemName="chevron.right" size={13} color={palette.textTertiary} />
+            <Image systemName="chevron.right" size={13} color={palette.iconMuted} />
           </HStack>
           <HStack
             alignment="center"
@@ -165,7 +165,7 @@ export default function AccountScreen() {
             >
               {profile?.nickname ?? '—'}
             </Text>
-            <Image systemName="chevron.right" size={13} color={palette.textTertiary} />
+            <Image systemName="chevron.right" size={13} color={palette.iconMuted} />
           </HStack>
         </Section>
 
@@ -181,7 +181,7 @@ export default function AccountScreen() {
                   <Image
                     systemName="info.circle"
                     size={14}
-                    color={palette.textTertiary}
+                    color={palette.textHint}
                     modifiers={[contentShape(shapes.rectangle()), onTapGesture(() => setLoginInfoOpen(true))]}
                   />
                 </Popover.Trigger>

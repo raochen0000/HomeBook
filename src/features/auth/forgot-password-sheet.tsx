@@ -147,7 +147,7 @@ export function ForgotPasswordSheet({
               <HeaderIconButton
                 icon="xmark"
                 label={t('common.close')}
-                tintColor={busy ? palette.textTertiary : palette.textPrimary}
+                tintColor={busy ? palette.iconMuted : palette.textPrimary}
                 onPress={onClose}
                 disabled={busy}
               />
@@ -166,8 +166,8 @@ export function ForgotPasswordSheet({
               <Text style={[styles.subtitle, { color: palette.textSecondary }]}>{t('auth.recoverHint')}</Text>
 
               {/* 邮箱 */}
-              <View style={[styles.field, { backgroundColor: palette.card }]}>
-                <SymbolView name="envelope" tintColor={palette.textTertiary} size={16} />
+              <View style={[styles.field, { backgroundColor: palette.field }]}>
+                <SymbolView name="envelope" tintColor={palette.iconMuted} size={16} />
                 <View style={styles.fieldGap} />
                 <SwiftUITextField
                   fillRow
@@ -181,13 +181,13 @@ export function ForgotPasswordSheet({
                 />
                 {email.length > 0 ? (
                   <Pressable hitSlop={8} onPress={() => setEmail('')} accessibilityLabel={t('account.clearEmail')}>
-                    <SymbolView name="xmark.circle.fill" tintColor={palette.textTertiary} size={16} />
+                    <SymbolView name="xmark.circle.fill" tintColor={palette.textHint} size={16} />
                   </Pressable>
                 ) : null}
               </View>
 
               {/* 验证码 */}
-              <View style={[styles.field, { backgroundColor: palette.card }]}>
+              <View style={[styles.field, { backgroundColor: palette.field }]}>
                 <SwiftUITextField
                   fillRow
                   color={palette.textPrimary}
@@ -202,15 +202,15 @@ export function ForgotPasswordSheet({
                 />
                 <View style={[styles.ccDivider, { backgroundColor: palette.separator }]} />
                 <Pressable hitSlop={6} onPress={onSend} disabled={!canSend} accessibilityLabel={t('auth.getCode')}>
-                  <Text style={[styles.sendText, { color: canSend ? palette.textPrimary : palette.textTertiary }]}>
+                  <Text style={[styles.sendText, { color: canSend ? palette.textPrimary : palette.textHint }]}>
                     {cooldown > 0 ? t('auth.resendIn', { seconds: cooldown }) : t('auth.getCode')}
                   </Text>
                 </Pressable>
               </View>
 
               {/* 新密码 */}
-              <View style={[styles.field, { backgroundColor: palette.card }]}>
-                <SymbolView name="lock" tintColor={palette.textTertiary} size={16} />
+              <View style={[styles.field, { backgroundColor: palette.field }]}>
+                <SymbolView name="lock" tintColor={palette.iconMuted} size={16} />
                 <View style={styles.fieldGap} />
                 <SwiftUITextField
                   fillRow
@@ -244,8 +244,8 @@ export function ForgotPasswordSheet({
 
               {/* 安全说明 */}
               <View style={styles.hintRow}>
-                <SymbolView name="checkmark.shield" tintColor={palette.textTertiary} size={13} />
-                <Text style={[styles.hint, { color: palette.textTertiary }]}>{t('auth.resetSuccessHint')}</Text>
+                <SymbolView name="checkmark.shield" tintColor={palette.iconMuted} size={13} />
+                <Text style={[styles.hint, { color: palette.textHint }]}>{t('auth.resetSuccessHint')}</Text>
               </View>
             </ScrollView>
           </KeyboardAvoidingView>

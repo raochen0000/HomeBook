@@ -166,10 +166,12 @@ export function CategoryDetail({
                 <Text style={[styles.categoryName, styles.flex, { color: palette.textPrimary }]} numberOfLines={1}>
                   {current ? displayCategoryName(current.name, current.is_system) : t('common.uncategorized')}
                 </Text>
-                <Text style={[styles.amount, { color: type === 'income' ? palette.income : palette.expense }]}>
+                <Text
+                  style={[styles.amount, { color: type === 'income' ? palette.amountIncome : palette.amountExpense }]}
+                >
                   {currency(row.amount, type === 'income' ? '+' : '-', hidden)}
                 </Text>
-                <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={14} />
+                <SymbolView name="chevron.right" tintColor={palette.iconMuted} size={14} />
               </Pressable>
             );
           })
@@ -195,7 +197,7 @@ export function CategoryDetail({
     <>
       <SectionCard>
         <Text style={[styles.eyebrow, { color: palette.textSecondary }]}>{name}</Text>
-        <Text style={[styles.heroAmount, { color: type === 'income' ? palette.income : palette.expense }]}>
+        <Text style={[styles.heroAmount, { color: type === 'income' ? palette.amountIncome : palette.amountExpense }]}>
           {currency(firstPage?.amount ?? 0, type === 'income' ? '+' : '-', hidden)}
         </Text>
         <Text style={[styles.caption, { color: palette.textSecondary }]}>

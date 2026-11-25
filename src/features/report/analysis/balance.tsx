@@ -89,7 +89,7 @@ export function BalanceAnalysis({
           {
             label: t('report.otherConsumption'),
             delta: -otherExpense,
-            color: palette.textTertiary,
+            color: palette.textHint,
             share: totals.normalExpense > 0 ? otherExpense / totals.normalExpense : undefined,
           },
         ]
@@ -97,14 +97,23 @@ export function BalanceAnalysis({
     ...(totals.goalDeposits > 0
       ? [{ label: t('report.goalDeposits'), delta: -totals.goalDeposits, color: palette.expense }]
       : []),
-    { label: t('report.balance'), delta: totals.balance, color: totals.balance < 0 ? palette.danger : palette.info },
+    {
+      label: t('report.balance'),
+      delta: totals.balance,
+      color: totals.balance < 0 ? palette.chart.negativeBalance : palette.chart.balance,
+    },
   ];
 
   return (
     <>
       <SectionCard>
         <Text style={[styles.eyebrow, { color: palette.textSecondary }]}>{t('report.periodBalance', { period })}</Text>
-        <Text style={[styles.heroAmount, { color: totals.balance < 0 ? palette.danger : palette.info }]}>
+        <Text
+          style={[
+            styles.heroAmount,
+            { color: totals.balance < 0 ? palette.chart.negativeBalance : palette.chart.balance },
+          ]}
+        >
           {currency(totals.balance, signForNet(totals.balance), hidden)}
         </Text>
       </SectionCard>

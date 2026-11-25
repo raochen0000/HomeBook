@@ -132,7 +132,7 @@ export function TopExpensesAnalysis() {
         <PageState loading={!error} error={error} onRetry={retry} />
         {overview && rankingScope && error ? (
           <Pressable accessibilityRole="button" onPress={openAllRanking} style={styles.loadMore}>
-            <Text style={{ color: palette.accent }}>{t('report.viewFullExpenseRanking')}</Text>
+            <Text style={{ color: palette.link }}>{t('report.viewFullExpenseRanking')}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -160,7 +160,7 @@ export function TopExpensesAnalysis() {
                 style={[styles.inlineNotice, { backgroundColor: palette.card, marginBottom: Space[3] }]}
               >
                 <Text style={{ color: palette.textSecondary }}>{t('report.refreshFailedCached')}</Text>
-                <Text style={{ color: palette.accent }}>{t('common.retry')}</Text>
+                <Text style={{ color: palette.link }}>{t('common.retry')}</Text>
               </Pressable>
             ) : null}
             {overview && summary && rows.length > 0 ? (
@@ -173,7 +173,7 @@ export function TopExpensesAnalysis() {
                 </Text>
                 {overview && restCount > 0 ? (
                   <Pressable accessibilityRole="button" onPress={openAllRanking} style={styles.textAction}>
-                    <Text style={{ color: palette.accent, flexShrink: 1 }}>{t('report.viewFullExpenseRanking')}</Text>
+                    <Text style={{ color: palette.link, flexShrink: 1 }}>{t('report.viewFullExpenseRanking')}</Text>
                     <SymbolView name="chevron.right" tintColor={palette.accent} size={12} />
                   </Pressable>
                 ) : null}
@@ -242,7 +242,7 @@ export function TopExpensesAnalysis() {
                   </View>
                   <Text style={[styles.amount, { color: palette.textPrimary }]}>{amount}</Text>
                 </View>
-                <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={13} />
+                <SymbolView name="chevron.right" tintColor={palette.iconMuted} size={13} />
               </Pressable>
               {selectedId === item.id && !transaction ? <TransactionLoadState query={transactionQ} /> : null}
             </View>
@@ -284,7 +284,7 @@ export function TopExpensesAnalysis() {
                             {currency(entry.amount, '-', hidden)}
                           </Text>
                         </View>
-                        <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={13} />
+                        <SymbolView name="chevron.right" tintColor={palette.iconMuted} size={13} />
                       </Pressable>
                     );
                   })}
@@ -361,7 +361,7 @@ function ExpenseRankingSummary({
         </View>
         {remainingCount > 0 ? (
           <View style={styles.expenseRankingShareLabel}>
-            <View style={[styles.colorDot, { backgroundColor: palette.textTertiary }]} />
+            <View style={[styles.colorDot, { backgroundColor: palette.textHint }]} />
             <Text style={[styles.caption, { color: palette.textPrimary, flexShrink: 1 }]}>
               {t('report.expenseRankingRestCount', { count: remainingCount })} ·{' '}
               {currency(totalAmount - topTotal, '', hidden)}

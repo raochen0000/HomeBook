@@ -5,7 +5,7 @@ import { useFamilyCurrency } from '@/features/family/currency-context';
  * 家庭共享规则列表：显示周期、金额和启用开关；左滑删除。服务端定时生成流水。
  */
 import { HStack, Image, List, Section, Spacer, Text, Toggle, VStack } from '@expo/ui/swift-ui';
-import { contentShape, font, foregroundColor, onTapGesture, shapes } from '@expo/ui/swift-ui/modifiers';
+import { contentShape, font, foregroundColor, onTapGesture, shapes, tint } from '@expo/ui/swift-ui/modifiers';
 import { Stack } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { useMemo, useState } from 'react';
@@ -72,7 +72,7 @@ export default function RecurringScreen() {
             modifiers={[contentShape(shapes.rectangle()), onTapGesture(openAdd)]}
           >
             <Image systemName="plus.circle.fill" size={20} color={palette.accent} />
-            <Text modifiers={[font({ size: 16 }), foregroundColor(palette.accent)]}>{t('record.addRecurring')}</Text>
+            <Text modifiers={[font({ size: 16 }), foregroundColor(palette.link)]}>{t('record.addRecurring')}</Text>
             <Spacer />
           </HStack>
         </Section>
@@ -92,7 +92,7 @@ export default function RecurringScreen() {
                 const color = catColors[categoryColorKey(catName, rtype, cat?.color_key)];
                 const title = rule.note?.trim() ? rule.note : catName;
                 const amount = formatAmount(rule.amount, rtype === 'income' ? '+' : '-');
-                const amountColor = rtype === 'income' ? palette.income : palette.expense;
+                const amountColor = rtype === 'income' ? palette.amountIncome : palette.amountExpense;
                 const schedule =
                   rule.frequency === 'daily'
                     ? t('record.recurringDaily')
@@ -123,6 +123,7 @@ export default function RecurringScreen() {
                       isOn={rule.enabled}
                       onIsOnChange={(v) => updateM.mutate({ id: rule.id, enabled: v })}
                       label=""
+                      modifiers={[tint(palette.accent)]}
                     />
                   </HStack>
                 );

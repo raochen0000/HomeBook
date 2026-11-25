@@ -57,7 +57,7 @@ export function Row({
   onPress?: () => void;
 }) {
   const palette = usePalette();
-  const primary = danger ? palette.danger : palette.textPrimary;
+  const primary = danger ? palette.state.danger.foreground : palette.textPrimary;
   const tapMods = onPress ? [contentShape(shapes.rectangle()), onTapGesture(onPress)] : [];
   return (
     <HStack alignment="center" spacing={Space[3]} modifiers={tapMods}>
@@ -67,10 +67,8 @@ export function Row({
       {value ? (
         <Text modifiers={[font({ size: valueSize }), foregroundColor(palette.textSecondary)]}>{value}</Text>
       ) : null}
-      {trailing === 'chevron' ? <Image systemName="chevron.right" size={13} color={palette.textTertiary} /> : null}
-      {trailing === 'menu' ? (
-        <Image systemName="chevron.up.chevron.down" size={12} color={palette.textTertiary} />
-      ) : null}
+      {trailing === 'chevron' ? <Image systemName="chevron.right" size={13} color={palette.iconMuted} /> : null}
+      {trailing === 'menu' ? <Image systemName="chevron.up.chevron.down" size={12} color={palette.iconMuted} /> : null}
     </HStack>
   );
 }
@@ -122,7 +120,7 @@ export function MenuRow<T extends string>({
 
 /**
  * 开关行：图标 + 标题 + 尾随原生开关（SwiftUI Toggle）。图标使用自定义标签绘制，
- * 与普通行统一为主文字色和 19pt；开关本身仍保留系统绿与原生交互。
+ * 与普通行统一为主文字色和 19pt；开关沿用原生交互，开启使用交互蓝。
  */
 export function ToggleRow({
   icon,
@@ -137,7 +135,7 @@ export function ToggleRow({
 }) {
   const palette = usePalette();
   return (
-    <Toggle isOn={value} onIsOnChange={onValueChange}>
+    <Toggle isOn={value} onIsOnChange={onValueChange} modifiers={[tint(palette.accent)]}>
       <HStack alignment="center" spacing={Space[3]}>
         <Image systemName={icon} size={SETTINGS_ROW_ICON_SIZE} color={palette.textPrimary} />
         <Text modifiers={[font({ size: 16 }), foregroundColor(palette.textPrimary)]}>{label}</Text>
@@ -165,7 +163,7 @@ export function Caption({ text }: { text: string }) {
       <Text
         modifiers={[
           font({ size: 12 }),
-          foregroundColor(palette.textTertiary),
+          foregroundColor(palette.textHint),
           padding({ leading: Space[1], trailing: Space[1], top: Space[1] }),
         ]}
       >

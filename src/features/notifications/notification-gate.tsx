@@ -83,7 +83,7 @@ export function NotificationGate() {
     return (
       <View style={[styles.fullscreen, { backgroundColor: palette.base }]}>
         <SafeAreaView style={styles.fsInner}>
-          <SymbolView name="person.2.slash" tintColor={palette.textTertiary} size={56} />
+          <SymbolView name="person.2.slash" tintColor={palette.iconMuted} size={56} />
           <Text style={[styles.fsTitle, { color: palette.textPrimary }]}>
             {dissolved ? t('notifications.dissolvedTitle') : t('notifications.leftFamily')}
           </Text>
@@ -96,9 +96,12 @@ export function NotificationGate() {
           </Text>
           <Pressable
             onPress={() => deleteNotification.mutate(removed.id)}
-            style={[styles.fsButton, { backgroundColor: palette.ink }]}
+            style={({ pressed }) => [
+              styles.fsButton,
+              { backgroundColor: pressed ? palette.primaryButton.pressed : palette.primaryButton.bg },
+            ]}
           >
-            <Text style={[styles.fsButtonText, { color: palette.onInk }]}>{t('notifications.gotIt')}</Text>
+            <Text style={[styles.fsButtonText, { color: palette.primaryButton.fg }]}>{t('notifications.gotIt')}</Text>
           </Pressable>
         </SafeAreaView>
       </View>

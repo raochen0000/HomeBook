@@ -62,7 +62,7 @@ import {
 import { PageSheet } from '@/components/page-sheet';
 import { SwiftUIPrimaryButton } from '@/components/swift-ui-primary-button';
 import { SwiftUITextField } from '@/components/swift-ui-text-field';
-import { Radius, Space, useCategoryColors, useSheetPalette } from '@/constants/design';
+import { FixedColors, Radius, Space, useCategoryColors, useSheetPalette } from '@/constants/design';
 import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { buildCategoryHierarchy, categoryPath, selectableRecordCategories } from '@/lib/category-hierarchy';
@@ -181,7 +181,7 @@ function RecurringForm({ familyId, recorderId, editing, onClose, onSaved }: Omit
     categoriesQ.data !== undefined &&
     layoutQ.data !== undefined &&
     hiddenQ.data !== undefined;
-  const amountColor = type === 'expense' ? palette.expense : palette.income;
+  const amountColor = type === 'expense' ? palette.amountExpense : palette.amountIncome;
   const sign = type === 'expense' ? '-' : '+';
   const parts = displayParts(raw);
   const daysInMonth = frequency === 'monthly' ? 31 : new Date(2000, monthOfYear, 0).getDate();
@@ -320,11 +320,15 @@ function RecurringForm({ familyId, recorderId, editing, onClose, onSaved }: Omit
       >
         <View style={[styles.catRing, active && { borderColor: palette.accent, borderWidth: 2 }]}>
           <View style={[styles.catCircle, { backgroundColor: color, opacity: active ? 1 : 0.78 }]}>
-            <SymbolView name={categorySymbol(c.icon, type) as SymbolViewProps['name']} tintColor="#FFFFFF" size={22} />
+            <SymbolView
+              name={categorySymbol(c.icon, type) as SymbolViewProps['name']}
+              tintColor={FixedColors.onCategory}
+              size={22}
+            />
           </View>
           {active ? (
             <View style={[styles.catCheck, { backgroundColor: palette.accent, borderColor: palette.card }]}>
-              <SymbolView name="checkmark" tintColor="#FFFFFF" size={10} />
+              <SymbolView name="checkmark" tintColor={palette.primaryButton.fg} size={10} />
             </View>
           ) : null}
         </View>
@@ -441,7 +445,7 @@ function RecurringForm({ familyId, recorderId, editing, onClose, onSaved }: Omit
             </View>
             {divider}
             <View style={styles.rowInner}>
-              <SymbolView name="pencil" tintColor={palette.textTertiary} size={16} />
+              <SymbolView name="pencil" tintColor={palette.iconMuted} size={16} />
               <SwiftUITextField
                 fillRow
                 color={palette.textPrimary}
@@ -659,10 +663,15 @@ function SchedulePickerSheet({
                   </Text>
                   <Pressable
                     accessibilityRole="button"
-                    style={[styles.scheduleDone, { backgroundColor: palette.info }]}
+                    style={({ pressed }) => [
+                      styles.scheduleDone,
+                      { backgroundColor: pressed ? palette.primaryButton.pressed : palette.primaryButton.bg },
+                    ]}
                     onPress={() => onDone(draftFrequency, effectiveDay, draftMonth, hour * 60 + minutePart)}
                   >
-                    <Text style={styles.scheduleDoneText}>{t('common.done')}</Text>
+                    <Text style={[styles.scheduleDoneText, { color: palette.primaryButton.fg }]}>
+                      {t('common.done')}
+                    </Text>
                   </Pressable>
                 </View>
               </View>
@@ -725,7 +734,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scheduleDoneText: { color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
+  scheduleDoneText: { fontSize: 17, fontWeight: '600' },
   keypad: { gap: Space[2] },
   keyRow: { flexDirection: 'row', gap: Space[2] },
   key: {

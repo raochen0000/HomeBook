@@ -52,7 +52,7 @@ export function SummaryLoadErrorState({
       <Image
         source={require('@/assets/images/monthly-summary-network-error.svg')}
         style={styles.errorIllustration}
-        tintColor={palette.info}
+        tintColor={palette.state.info.foreground}
         contentFit="contain"
         accessible={false}
       />
@@ -75,7 +75,7 @@ export function SummaryLoadErrorState({
         ) : (
           <SymbolView name="arrow.clockwise" tintColor={palette.accent} size={18} />
         )}
-        <Text style={[styles.retryText, { color: palette.accent }]}>{t('common.retry')}</Text>
+        <Text style={[styles.retryText, { color: palette.link }]}>{t('common.retry')}</Text>
       </Pressable>
     </View>
   );

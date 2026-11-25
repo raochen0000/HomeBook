@@ -28,9 +28,9 @@ import type { ComponentProps } from 'react';
 import { Dimensions } from 'react-native';
 
 import { ListUserAvatar } from '@/components/list-user-avatar';
-import { Radius, Space, Typography, usePalette } from '@/constants/design';
+import { budgetProgressColor, Radius, Space, Typography, usePalette } from '@/constants/design';
 import { t } from '@/i18n';
-import { budgetLevel, budgetStage } from '@/lib/budget';
+import { budgetLevel } from '@/lib/budget';
 import { signForNet } from '@/lib/format';
 
 // ── 两段式金额：整数主字号 + 小数降一档（DESIGN §8）────────────────────────────
@@ -194,7 +194,7 @@ function TransactionRow({
               <Text
                 modifiers={[
                   font({ size: 12 }),
-                  foregroundColor(palette.textTertiary),
+                  foregroundColor(palette.textHint),
                   lineLimit(1),
                   truncationMode('tail'),
                   frame({ maxWidth: 9999, alignment: 'trailing' }),
@@ -219,8 +219,8 @@ function contentWidth(horizontalInset: number) {
 
 /** 当日净额颜色：正数沿用收入绿、负数沿用支出红、零为中性。 */
 function netColor(cents: number, palette: ReturnType<typeof usePalette>) {
-  if (cents > 0) return palette.income;
-  if (cents < 0) return palette.expense;
+  if (cents > 0) return palette.amountIncome;
+  if (cents < 0) return palette.amountExpense;
   return palette.textPrimary;
 }
 
@@ -293,13 +293,13 @@ export function DayGroup({
               systemImage="square.and.pencil"
               label={t('common.edit')}
               onPress={() => onEdit?.(row.id)}
-              modifiers={[tint(palette.info), labelStyle('iconOnly')]}
+              modifiers={[tint(palette.accent), labelStyle('iconOnly')]}
             />
             <Button
               systemImage="trash"
               label={t('common.delete')}
               onPress={() => onDelete?.(row.id)}
-              modifiers={[tint(palette.danger), labelStyle('iconOnly')]}
+              modifiers={[tint(palette.destructiveButton.bg), labelStyle('iconOnly')]}
             />
           </SwipeActions.Actions>
         </SwipeActions>
@@ -399,20 +399,6 @@ function ProgressCaption({
   );
 }
 
-/** 进度条 4 档颜色（绿→蓝→黄→红）：充裕 绿 / 正常 蓝 / 预警 黄 / 超支 红。 */
-function budgetBarColor(stage: 'safe' | 'normal' | 'warning' | 'danger', palette: ReturnType<typeof usePalette>) {
-  switch (stage) {
-    case 'danger':
-      return palette.danger; // 红：超支
-    case 'warning':
-      return palette.warning; // 黄：≥80%
-    case 'normal':
-      return palette.info; // 蓝：50%~80%
-    default:
-      return palette.success; // 绿：<50%（已用占比低 = 充裕）
-  }
-}
-
 /**
  * 进度条（@expo/ui SwiftUI 无现成可控变色进度件，用定宽轨道 + 比例填充自绘）。
  * 轨道宽 = 屏宽 − 页面边距 − Hero 卡内边距；两者由首页入口统一传入。
@@ -475,7 +461,7 @@ export function PulseCardSkeleton({
       modifiers={[padding({ horizontal: contentInsets.horizontal, vertical: contentInsets.vertical })]}
     >
       <Text modifiers={[font({ size: 15 }), foregroundColor(palette.textSecondary)]}>{t('home.overview')}</Text>
-      <Text modifiers={[font({ size: 22, weight: 'bold' }), foregroundColor(palette.textTertiary)]}>{status}</Text>
+      <Text modifiers={[font({ size: 22, weight: 'bold' }), foregroundColor(palette.textHint)]}>{status}</Text>
     </VStack>
   );
 }
@@ -538,8 +524,8 @@ export function PulseCard({
         spacing={Space[1]}
         modifiers={[padding({ vertical: Space[1] }), contentShape(shapes.rectangle()), onTapGesture(() => onPress())]}
       >
-        <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textTertiary)]}>{t('home.summary')}</Text>
-        <Image systemName="chevron.right" size={11} color={palette.textTertiary} />
+        <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textHint)]}>{t('home.summary')}</Text>
+        <Image systemName="chevron.right" size={11} color={palette.iconMuted} />
       </HStack>
     </HStack>
   );
@@ -565,7 +551,7 @@ export function PulseCard({
             <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textSecondary)]}>{t('record.expense')}</Text>
             <MaskOrAmount
               cents={expenseCents}
-              color={palette.expense}
+              color={palette.amountExpense}
               integerSize={22}
               decimalSize={13}
               weight="bold"
@@ -576,7 +562,7 @@ export function PulseCard({
             <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textSecondary)]}>{t('record.income')}</Text>
             <MaskOrAmount
               cents={incomeCents}
-              color={palette.income}
+              color={palette.amountIncome}
               integerSize={22}
               decimalSize={13}
               weight="bold"
@@ -594,12 +580,12 @@ export function PulseCard({
               ...(isOwner ? [contentShape(shapes.rectangle()), onTapGesture(() => onSetBudget())] : []),
             ]}
           >
-            <Image systemName={isOwner ? 'plus.circle' : 'lock'} size={13} color={palette.textTertiary} />
-            <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textTertiary)]}>
+            <Image systemName={isOwner ? 'plus.circle' : 'lock'} size={13} color={palette.iconMuted} />
+            <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textHint)]}>
               {isOwner ? t('home.setBudgetCta') : t('home.waitOwnerBudget')}
             </Text>
             <Spacer />
-            {isOwner ? <Image systemName="chevron.right" size={11} color={palette.textTertiary} /> : null}
+            {isOwner ? <Image systemName="chevron.right" size={11} color={palette.iconMuted} /> : null}
           </HStack>
         ) : null}
       </VStack>
@@ -611,7 +597,7 @@ export function PulseCard({
   const level = budgetLevel(pct);
   const remaining = totalCents - usedCents;
   const over = level === 'danger';
-  const barColor = budgetBarColor(budgetStage(pct), palette);
+  const barColor = budgetProgressColor(palette, level);
 
   return (
     <VStack alignment="leading" spacing={Space[2]} modifiers={cardModifiers}>
@@ -619,7 +605,7 @@ export function PulseCard({
       <MaskOrAmount
         cents={over ? -remaining : remaining}
         sign=""
-        color={over ? palette.danger : palette.textPrimary}
+        color={over ? palette.state.danger.foreground : palette.textPrimary}
         integerSize={34}
         decimalSize={17}
         weight="bold"
@@ -629,7 +615,7 @@ export function PulseCard({
         <ProgressBar
           frac={pct / 100}
           color={barColor}
-          track={palette.base}
+          track={palette.controlTrack}
           contentHorizontalInset={contentInsets.horizontal ?? 0}
           pageHorizontalInset={pageHorizontalInset}
         />
@@ -674,7 +660,7 @@ export function EndOfListHint({ text }: { text?: string }) {
   return (
     <HStack spacing={0} modifiers={[padding({ vertical: Space[2] })]}>
       <Spacer />
-      <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textTertiary)]}>{text ?? t('common.noMore')}</Text>
+      <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textHint)]}>{text ?? t('common.noMore')}</Text>
       <Spacer />
     </HStack>
   );
@@ -733,13 +719,13 @@ export function InsightBanner({
           </Text>
         </VStack>
         <Spacer />
-        {onPress ? <Image systemName="chevron.right" size={13} color={palette.textTertiary} /> : null}
+        {onPress ? <Image systemName="chevron.right" size={13} color={palette.iconMuted} /> : null}
       </HStack>
       {onDismiss ? (
         <Image
           systemName="xmark.circle.fill"
           size={18}
-          color={palette.textTertiary}
+          color={palette.textHint}
           modifiers={[
             padding({ leading: Space[1], vertical: Space[1] }),
             contentShape(shapes.rectangle()),

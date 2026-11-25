@@ -21,7 +21,7 @@ import {
   onTapGesture,
   shapes,
 } from '@expo/ui/swift-ui/modifiers';
-import { useRouter, type Href } from 'expo-router';
+import { Color, useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -138,7 +138,7 @@ export default function MineScreen() {
               </Text>
             </VStack>
             <Spacer />
-            <Image systemName="chevron.right" size={14} color={palette.textTertiary} />
+            <Image systemName="chevron.right" size={14} color={palette.iconMuted} />
           </HStack>
         </Section>
 
@@ -212,7 +212,7 @@ export default function MineScreen() {
               modifiers={[contentShape(shapes.rectangle()), onTapGesture(onSignOut)]}
             >
               <Spacer />
-              <Text modifiers={[font({ size: 17, weight: 'semibold' }), foregroundColor(palette.danger)]}>
+              <Text modifiers={[font({ size: 17, weight: 'semibold' }), foregroundColor(Color.ios.systemRed)]}>
                 {t(signingOut ? 'settings.signingOut' : 'settings.signOut')}
               </Text>
               <Spacer />

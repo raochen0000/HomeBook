@@ -7,7 +7,7 @@ import { Colors } from '@/constants/theme';
 export default function AppTabs() {
   const { locale } = useLocalePreference();
   // NativeTabs 的 UITabBarAppearance 不一定会在 JS 外观切换时重建。
-  // 用原生动态色让 UIKit 在深浅色 trait 改变时自行重新解析，避免当前项保留浅色的近黑而隐没。
+  // 用原生动态色让 UIKit 在深浅色 trait 改变时自行重新解析，使主题切换时选中色与标签同步。
   const tabColors = {
     background: DynamicColorIOS({ light: Colors.light.background, dark: Colors.dark.background }),
     active: DynamicColorIOS({ light: Colors.light.tabActive, dark: Colors.dark.tabActive }),

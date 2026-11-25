@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useTransaction, type Category, type FamilyMember } from '@/api';
 import { UserAvatar } from '@/components/user-avatar';
-import { Space, useCategoryColors, usePalette } from '@/constants/design';
+import { FixedColors, Space, useCategoryColors, usePalette } from '@/constants/design';
 import { i18n, t } from '@/i18n';
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { memberDisplayName } from '@/lib/member-name';
@@ -83,7 +83,7 @@ export function ReportTransactionRow({
       <View style={[styles.transactionCategoryIcon, { backgroundColor: categoryColor }]}>
         <Image
           source={`sf:${categorySymbol(category?.icon ?? null, type)}`}
-          tintColor="#FFFFFF"
+          tintColor={FixedColors.onCategory}
           style={{ width: 20, height: 20 }}
         />
       </View>
@@ -97,7 +97,7 @@ export function ReportTransactionRow({
         </View>
         {item.note?.trim() ? <Text style={[styles.caption, { color: palette.textSecondary }]}>{item.note}</Text> : null}
       </View>
-      <Text style={{ color: type === 'income' ? palette.income : palette.expense }}>{amountLabel}</Text>
+      <Text style={{ color: type === 'income' ? palette.amountIncome : palette.amountExpense }}>{amountLabel}</Text>
     </Pressable>
   );
 }

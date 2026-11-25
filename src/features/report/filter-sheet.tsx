@@ -164,7 +164,7 @@ export function ReportFilterSheet({
             </View>
             {selected || partial ? (
               <View style={[styles.categoryCheck, { backgroundColor: palette.accent, borderColor: palette.card }]}>
-                <SymbolView name={partial ? 'minus' : 'checkmark'} size={10} tintColor="#FFFFFF" />
+                <SymbolView name={partial ? 'minus' : 'checkmark'} size={10} tintColor={palette.primaryButton.fg} />
               </View>
             ) : null}
           </View>
@@ -227,7 +227,7 @@ export function ReportFilterSheet({
               <SymbolView
                 name={count === ids.length ? 'checkmark.circle.fill' : count > 0 ? 'minus.circle.fill' : 'circle'}
                 size={21}
-                tintColor={count > 0 ? palette.accent : palette.textTertiary}
+                tintColor={count > 0 ? palette.accent : palette.iconMuted}
               />
             </Pressable>
             {ids.length > 1 ? (
@@ -355,7 +355,7 @@ export function ReportFilterSheet({
                         <FilterAvatar member={m} size={40} />
                         {selected ? (
                           <View style={[styles.check, { backgroundColor: palette.accent }]}>
-                            <SymbolView name="checkmark" size={10} tintColor={palette.onAccent} />
+                            <SymbolView name="checkmark" size={10} tintColor={palette.primaryButton.fg} />
                           </View>
                         ) : null}
                       </Pressable>
@@ -398,7 +398,7 @@ export function ReportFilterSheet({
                 )}
               {search?.after}
               {error ? (
-                <Text accessibilityRole="alert" style={{ color: palette.danger }}>
+                <Text accessibilityRole="alert" style={{ color: palette.state.danger.foreground }}>
                   {t('report.filterApplyFailed')}
                 </Text>
               ) : null}
@@ -446,6 +446,12 @@ export function ReportFilterSheet({
                 const isLoading = pending === action || (!!search && action === 'confirm' && search.loading);
                 const primary = action === 'confirm';
                 const disabled = !!pending || isLoading || (!!search && primary && search.invalid);
+                const colors =
+                  disabled && !isLoading
+                    ? palette.disabledButton
+                    : primary
+                      ? palette.primaryButton
+                      : palette.secondaryButton;
                 return (
                   <View key={action} style={styles.buttonHost}>
                     {buttonWidth > 0 ? (
@@ -456,14 +462,12 @@ export function ReportFilterSheet({
                           modifiers={[
                             frame({ width: buttonWidth, height: 48 }),
                             buttonStyle('plain'),
-                            foregroundColor(
-                              isLoading ? 'transparent' : primary ? palette.onAccent : palette.textPrimary,
-                            ),
+                            foregroundColor(isLoading ? 'transparent' : colors.fg),
                             glassEffect({
                               glass: {
                                 variant: 'regular',
                                 interactive: !disabled,
-                                ...(primary ? { tint: palette.accent } : {}),
+                                tint: colors.bg,
                               },
                               shape: 'capsule',
                             }),
@@ -474,7 +478,7 @@ export function ReportFilterSheet({
                     ) : null}
                     {isLoading ? (
                       <View pointerEvents="none" style={styles.loadingOverlay}>
-                        <ActivityIndicator color={primary ? palette.onAccent : palette.textPrimary} />
+                        <ActivityIndicator color={colors.fg} />
                       </View>
                     ) : null}
                   </View>

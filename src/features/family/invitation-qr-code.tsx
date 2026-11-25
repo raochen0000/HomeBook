@@ -1,3 +1,4 @@
+import { FixedColors } from '@/constants/design';
 import { useMemo } from 'react';
 import type { ImageSourcePropType } from 'react-native';
 import Svg, { G, Image, Path, Rect } from 'react-native-svg';
@@ -58,8 +59,8 @@ export function InvitationQrCode({
 
   return (
     <Svg ref={getRef} width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-      <Rect width={size} height={size} fill="#FFFFFF" />
-      <Path d={path} stroke="#000000" strokeLinecap="butt" strokeWidth={moduleSize} />
+      <Rect width={size} height={size} fill={FixedColors.qrBackground} />
+      <Path d={path} stroke={FixedColors.qrForeground} strokeLinecap="butt" strokeWidth={moduleSize} />
       <G>
         <Rect
           x={logoPosition}
@@ -68,7 +69,7 @@ export function InvitationQrCode({
           height={logoBackgroundSize}
           rx={logoBorderRadius}
           ry={logoBorderRadius}
-          fill="#FFFFFF"
+          fill={FixedColors.qrBackground}
         />
         <Image
           x={logoPosition + logoMargin}

@@ -243,7 +243,7 @@ export function LoginScreen() {
               <View style={styles.others}>
                 <View style={styles.dividerRow}>
                   <View style={[styles.dividerLine, { backgroundColor: palette.separator }]} />
-                  <Text style={[styles.dividerText, { color: palette.textTertiary }]}>{t('auth.otherWays')}</Text>
+                  <Text style={[styles.dividerText, { color: palette.textHint }]}>{t('auth.otherWays')}</Text>
                   <View style={[styles.dividerLine, { backgroundColor: palette.separator }]} />
                 </View>
 
@@ -267,11 +267,11 @@ export function LoginScreen() {
                 <Pressable hitSlop={6} onPress={() => setAgreed((v) => !v)}>
                   <SymbolView
                     name={agreed ? 'checkmark.circle.fill' : 'circle'}
-                    tintColor={agreed ? palette.ink : palette.textTertiary}
+                    tintColor={agreed ? palette.accent : palette.iconMuted}
                     size={16}
                   />
                 </Pressable>
-                <Text style={[styles.agreeText, { color: palette.textTertiary }]}>
+                <Text style={[styles.agreeText, { color: palette.textHint }]}>
                   {t('auth.agreeLead')}
                   <Text style={{ color: palette.accent }} onPress={() => setLegal('terms')}>
                     {t('auth.termsLink')}
@@ -389,8 +389,8 @@ function EmailForm({
 
   return (
     <>
-      <View style={[styles.field, { backgroundColor: palette.base }]}>
-        <SymbolView name="envelope" tintColor={palette.textTertiary} size={16} />
+      <View style={[styles.field, { backgroundColor: palette.field }]}>
+        <SymbolView name="envelope" tintColor={palette.iconMuted} size={16} />
         <View style={styles.fieldGap} />
         <SwiftUITextField
           fillRow
@@ -404,13 +404,13 @@ function EmailForm({
         />
         {email.length > 0 ? (
           <Pressable hitSlop={8} onPress={() => onEmailChange('')}>
-            <SymbolView name="xmark.circle.fill" tintColor={palette.textTertiary} size={16} />
+            <SymbolView name="xmark.circle.fill" tintColor={palette.iconMuted} size={16} />
           </Pressable>
         ) : null}
       </View>
 
-      <View style={[styles.field, { backgroundColor: palette.base }]}>
-        <SymbolView name="lock" tintColor={palette.textTertiary} size={16} />
+      <View style={[styles.field, { backgroundColor: palette.field }]}>
+        <SymbolView name="lock" tintColor={palette.iconMuted} size={16} />
         <View style={styles.fieldGap} />
         <SwiftUITextField
           fillRow
@@ -456,7 +456,7 @@ function EmailForm({
             <Text
               style={[
                 styles.resendConfirmationText,
-                { color: canResendConfirmation ? palette.textPrimary : palette.textTertiary },
+                { color: canResendConfirmation ? palette.link : palette.disabledButton.fg },
               ]}
             >
               {confirmationCooldown > 0
@@ -468,8 +468,8 @@ function EmailForm({
       ) : null}
 
       <View style={styles.hintRow}>
-        <SymbolView name="checkmark.shield" tintColor={palette.textTertiary} size={13} />
-        <Text style={[styles.hint, { color: palette.textTertiary }]}>{t('auth.emailAutoCreate')}</Text>
+        <SymbolView name="checkmark.shield" tintColor={palette.iconMuted} size={13} />
+        <Text style={[styles.hint, { color: palette.textHint }]}>{t('auth.emailAutoCreate')}</Text>
       </View>
     </>
   );
@@ -493,14 +493,14 @@ function LoginOptionsRow({
       <Pressable style={styles.remember} hitSlop={6} onPress={() => setRememberMe(!rememberMe)}>
         <SymbolView
           name={rememberMe ? 'checkmark.square.fill' : 'square'}
-          tintColor={rememberMe ? palette.ink : palette.textTertiary}
+          tintColor={rememberMe ? palette.accent : palette.iconMuted}
           size={15}
         />
-        <Text style={[styles.rememberText, { color: palette.textTertiary }]}>{t('auth.rememberMe')}</Text>
+        <Text style={[styles.rememberText, { color: palette.textHint }]}>{t('auth.rememberMe')}</Text>
       </Pressable>
       {onForgot ? (
         <Pressable hitSlop={6} onPress={onForgot}>
-          <Text style={[styles.forgotText, { color: palette.textTertiary }]}>{t('auth.forgotPassword')}</Text>
+          <Text style={[styles.forgotText, { color: palette.textHint }]}>{t('auth.forgotPassword')}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -596,9 +596,7 @@ function AppleLoginSheet({
                     onPress={onContinue}
                   />
                 )}
-                <Text style={[styles.sheetBottomNote, { color: palette.textTertiary }]}>
-                  {t('auth.appleOnlyForLogin')}
-                </Text>
+                <Text style={[styles.sheetBottomNote, { color: palette.textHint }]}>{t('auth.appleOnlyForLogin')}</Text>
               </ScrollView>
             </View>
           </RNHostView>
@@ -647,22 +645,18 @@ function SecondaryButton({
   disabled?: boolean;
   onPress: () => void;
 }) {
+  const colors = disabled ? palette.disabledButton : palette.secondaryButton;
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      style={[
+      style={({ pressed }) => [
         styles.secondary,
-        {
-          backgroundColor: palette.card,
-          borderColor: palette.separator,
-          shadowColor: '#000000',
-          opacity: disabled ? 0.6 : 1,
-        },
+        { backgroundColor: pressed ? palette.secondaryButton.pressed : colors.bg },
       ]}
     >
-      <SymbolView name={icon} tintColor={palette.textPrimary} size={18} />
-      <Text style={[styles.secondaryText, { color: palette.textPrimary }]}>{label}</Text>
+      <SymbolView name={icon} tintColor={colors.fg} size={18} />
+      <Text style={[styles.secondaryText, { color: colors.fg }]}>{label}</Text>
     </Pressable>
   );
 }

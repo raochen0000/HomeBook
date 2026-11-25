@@ -40,7 +40,7 @@ export function MoreStatsEntryCard({
           {t('report.expenseDays', { count: stats.recordedDays })}
         </Text>
       </View>
-      <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={16} />
+      <SymbolView name="chevron.right" tintColor={palette.iconMuted} size={16} />
     </Pressable>
   );
 }

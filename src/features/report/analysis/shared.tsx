@@ -28,10 +28,10 @@ export function PageState({ loading, error, onRetry }: { loading: boolean; error
   if (error) {
     return (
       <View style={styles.state}>
-        <SymbolView name="exclamationmark.triangle" tintColor={palette.warning} size={30} />
+        <SymbolView name="exclamationmark.triangle" tintColor={palette.state.warning.foreground} size={30} />
         <Text style={[styles.stateTitle, { color: palette.textPrimary }]}>{t('common.loadFailed')}</Text>
         <Pressable accessibilityRole="button" onPress={onRetry} style={styles.retry}>
-          <Text style={{ color: palette.accent }}>{t('common.retry')}</Text>
+          <Text style={{ color: palette.link }}>{t('common.retry')}</Text>
         </Pressable>
       </View>
     );

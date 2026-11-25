@@ -9,8 +9,7 @@
  * `<ToastHost />` 在根布局挂一次（见 app/_layout.tsx）。原生 pageSheet 是独立窗口，会挡住根上的提示；
  * 面板不关闭时，调用方改在该 Modal 内渲染 `ToastNotice`。
  *
- * HUD 材质随主题适配（同 iOS 系统 HUD）：浅色=浅磨砂 + 近黑字，深色=深磨砂 + 白字。
- * 文字色直接取 `palette.textPrimary`（本就随主题反相），图标走语义令牌，两个主题都够辨识。
+ * HUD 材质随主题适配，文字、图标及底色取对应的成对状态色。
  */
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
@@ -59,12 +58,12 @@ export const toast = {
 };
 
 // ── 各态外观 ─────────────────────────────────────────────────────────────────
-const KIND: Record<ToastKind, { symbol: SymbolViewProps['name']; tint: (p: ReturnType<typeof usePalette>) => string }> =
+const KIND: Record<ToastKind, { symbol: SymbolViewProps['name']; tone: keyof ReturnType<typeof usePalette>['state'] }> =
   {
-    success: { symbol: 'checkmark.circle.fill', tint: (p) => p.success },
-    error: { symbol: 'exclamationmark.circle.fill', tint: (p) => p.danger },
-    info: { symbol: 'info.circle.fill', tint: (p) => p.info },
-    warning: { symbol: 'exclamationmark.triangle.fill', tint: (p) => p.warning },
+    success: { symbol: 'checkmark.circle', tone: 'success' },
+    error: { symbol: 'exclamationmark.circle', tone: 'danger' },
+    info: { symbol: 'info.circle', tone: 'info' },
+    warning: { symbol: 'exclamationmark.triangle', tone: 'warning' },
   };
 
 /**
@@ -121,7 +120,8 @@ function ToastView({ item, onHide, top }: { item: ToastItem; onHide: () => void;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.duration]);
 
-  const { symbol, tint } = KIND[item.kind];
+  const { symbol, tone } = KIND[item.kind];
+  const colors = palette.state[tone];
 
   return (
     <Animated.View
@@ -142,15 +142,16 @@ function ToastView({ item, onHide, top }: { item: ToastItem; onHide: () => void;
           style={[
             styles.pill,
             {
-              // 薄底：给磨砂加一层同色调、够白字/黑字对比的身板。
-              backgroundColor: isDark ? 'rgba(28,28,30,0.5)' : 'rgba(245,245,247,0.6)',
-              // 发丝边：让玻璃在纯白/纯黑页面上有清晰边界。
-              borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)',
+              // 轻微透底，状态文字仍有稳定对比度。
+              backgroundColor: `${colors.surface}F0`,
+              borderColor: palette.toastBorder,
             },
           ]}
         >
-          <SymbolView name={symbol} tintColor={tint(palette)} size={18} />
-          <Text style={[styles.text, { color: palette.textPrimary }]} accessibilityRole="text">
+          <View style={[styles.iconBadge, { backgroundColor: colors.iconBg }]}>
+            <SymbolView name={symbol} tintColor={colors.foreground} size={18} />
+          </View>
+          <Text style={[styles.text, { color: colors.foreground }]} accessibilityRole="text">
             {item.text}
           </Text>
         </BlurView>
@@ -188,5 +189,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
+  iconBadge: { width: 28, height: 28, borderRadius: Radius.full, alignItems: 'center', justifyContent: 'center' },
   text: { flexShrink: 1, fontSize: 15, fontWeight: '600' },
 });

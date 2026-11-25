@@ -84,7 +84,7 @@ export function RhythmAnalysis({
               : t('report.expenseDayAvg', { amount: currency(Math.round(stats.recordedDayAverage), '', hidden) })}
           </Text>
         </View>
-        <Text style={[styles.heroAmount, { color: palette.expense }]}>
+        <Text style={[styles.heroAmount, { color: palette.amountExpense }]}>
           {stats.recordedDayAverage == null ? '—' : currency(Math.round(stats.recordedDayAverage), '', hidden)}
         </Text>
       </SectionCard>
@@ -106,7 +106,7 @@ export function RhythmAnalysis({
                           backgroundColor: !day
                             ? 'transparent'
                             : day.future
-                              ? palette.textTertiary
+                              ? palette.textHint
                               : day.amount > 0
                                 ? palette.expense
                                 : palette.base,
@@ -143,10 +143,12 @@ export function RhythmAnalysis({
               style={[styles.monthRow, { borderBottomColor: palette.separator }]}
             >
               <Text style={{ color: palette.textPrimary }}>{month.month}</Text>
-              <Text style={[styles.amount, { color: palette.expense }]}>{currency(month.amount, '-', hidden)}</Text>
+              <Text style={[styles.amount, { color: palette.amountExpense }]}>
+                {currency(month.amount, '-', hidden)}
+              </Text>
               <SymbolView
                 name={selectedMonth === month.month ? 'chevron.up' : 'chevron.down'}
-                tintColor={palette.textTertiary}
+                tintColor={palette.iconMuted}
                 size={14}
               />
             </Pressable>
@@ -205,7 +207,7 @@ export function RhythmAnalysis({
                   />
                 )}
                 <View pointerEvents="none" style={styles.calendarLabel}>
-                  <Text style={{ color: day.future ? palette.textTertiary : palette.textPrimary, textAlign: 'center' }}>
+                  <Text style={{ color: day.future ? palette.textHint : palette.textPrimary, textAlign: 'center' }}>
                     {Number(day.date.slice(-2))}
                   </Text>
                 </View>
@@ -225,7 +227,9 @@ export function RhythmAnalysis({
           {selected ? (
             <View style={[styles.calendarDetail, { backgroundColor: palette.base }]}>
               <Text style={{ color: palette.textPrimary }}>{selected.date}</Text>
-              <Text style={[styles.amount, { color: palette.expense }]}>{currency(selected.amount, '-', hidden)}</Text>
+              <Text style={[styles.amount, { color: palette.amountExpense }]}>
+                {currency(selected.amount, '-', hidden)}
+              </Text>
             </View>
           ) : null}
         </SectionCard>

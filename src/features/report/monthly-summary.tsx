@@ -153,7 +153,6 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
     tint: dark ? '#172B3E' : '#E6F1FA',
     track: dark ? '#2D3743' : '#E9EBEE',
     progress: dark ? '#245B85' : '#68AADD',
-    overBudget: dark ? '#8E342E' : '#F1ADA0',
   };
   const categoriesById = useMemo(
     () => new Map((catsQ.data ?? []).map((category) => [category.id, category])),
@@ -189,6 +188,7 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
     !!budgetUsage && (!!attentionBudget || budgetLevel === 'warning' || budgetLevel === 'danger');
   const insightUsed = attentionBudget?.used ?? budgetUsage?.usedAmount ?? 0;
   const insightTotal = attentionBudget?.total ?? budget?.total_amount ?? 0;
+  const insightOverBudget = budgetStatus(insightUsed, insightTotal) === 'danger';
   const insightPct = insightTotal > 0 ? Math.round((insightUsed / insightTotal) * 100) : 0;
   const showGrowth =
     !!storyQ.data?.growth && storyQ.data.previousCount > 0 && storyQ.data.growth.categoryId !== attentionBudget?.id;
@@ -248,11 +248,7 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
             onPress={goPrev}
             disabled={!canPrev}
           >
-            <SymbolView
-              name="chevron.left"
-              tintColor={canPrev ? palette.textSecondary : palette.textTertiary}
-              size={18}
-            />
+            <SymbolView name="chevron.left" tintColor={canPrev ? palette.textSecondary : palette.iconMuted} size={18} />
           </Pressable>
           <Text style={[styles.periodLabel, { color: colors.ink }]}>{title}</Text>
           <Pressable
@@ -264,7 +260,7 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
           >
             <SymbolView
               name="chevron.right"
-              tintColor={canNext ? palette.textSecondary : palette.textTertiary}
+              tintColor={canNext ? palette.textSecondary : palette.iconMuted}
               size={18}
             />
           </Pressable>
@@ -296,11 +292,11 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
           />
         ) : !summary ? (
           <View style={styles.center} {...pan.panHandlers}>
-            <SymbolView name="doc.text" tintColor={palette.textTertiary} size={48} />
+            <SymbolView name="doc.text" tintColor={palette.iconMuted} size={48} />
             <Text style={{ color: palette.textSecondary }}>
               {isCurrent ? t('summary.noTxnsCurrent') : t('summary.noTxnsPast', { period: periodLabel(period) })}
             </Text>
-            <Text style={{ color: palette.textTertiary, fontSize: 13 }}>
+            <Text style={{ color: palette.textHint, fontSize: 13 }}>
               {isCurrent ? t('summary.emptyAfterRecord') : t('summary.emptyPast')}
             </Text>
           </View>
@@ -391,13 +387,9 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
                             <View style={styles.insightProgress}>
                               <StatementProgress
                                 value={insightPct / 100}
-                                color={
-                                  budgetStatus(insightUsed, insightTotal) === 'danger'
-                                    ? colors.overBudget
-                                    : colors.progress
-                                }
+                                color={insightOverBudget ? palette.overBudget.fill : colors.progress}
                                 track={colors.track}
-                                textColor={colors.ink}
+                                textColor={insightOverBudget ? palette.overBudget.label : colors.ink}
                                 label={t('summary.budgetUsed', {
                                   used: displayAmount(insightUsed),
                                   total: displayAmount(insightTotal),
@@ -569,7 +561,10 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
                               })}
                         </Text>
                         <Text
-                          style={[styles.bodyText, { color: budgetLevel === 'danger' ? palette.danger : colors.ink }]}
+                          style={[
+                            styles.bodyText,
+                            { color: budgetLevel === 'danger' ? palette.state.danger.foreground : colors.ink },
+                          ]}
                         >
                           {hidden
                             ? '••••'
@@ -583,9 +578,9 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
                           <View style={styles.flex}>
                             <StatementProgress
                               value={budgetRatio}
-                              color={budgetLevel === 'danger' ? colors.overBudget : colors.progress}
+                              color={budgetLevel === 'danger' ? palette.overBudget.fill : colors.progress}
                               track={colors.track}
-                              textColor={colors.ink}
+                              textColor={budgetLevel === 'danger' ? palette.overBudget.label : colors.ink}
                               label={`${Math.round(budgetRatio * 100)}%`}
                             />
                           </View>

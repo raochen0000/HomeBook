@@ -71,7 +71,7 @@ export function CategoryChangeAnalysis({
     return `${difference > 0 ? '↑' : '↓'} ${percent}`;
   };
   const changeColor = (difference: number) =>
-    difference > 0 ? palette.memberExpense : difference < 0 ? palette.memberIncome : palette.textSecondary;
+    difference > 0 ? palette.amountExpense : difference < 0 ? palette.amountIncome : palette.textSecondary;
   const totalChange = hidden
     ? '****'
     : totalDelta === 0
@@ -178,7 +178,7 @@ export function CategoryChangeAnalysis({
                     </Text>
                   ) : null}
                 </View>
-                <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={13} />
+                <SymbolView name="chevron.right" tintColor={palette.iconMuted} size={13} />
               </View>
               <View style={styles.changeBars}>
                 {periods.map(({ key, label }) => (

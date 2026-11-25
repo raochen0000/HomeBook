@@ -170,11 +170,17 @@ function GoalList({
       ) : goals.length === 0 ? (
         <View style={styles.center}>
           {notice}
-          <SymbolView name="target" tintColor={palette.textTertiary} size={48} />
+          <SymbolView name="target" tintColor={palette.iconMuted} size={48} />
           <Text style={{ color: palette.textSecondary }}>{t('savings.empty')}</Text>
-          <Text style={{ color: palette.textTertiary, fontSize: 13 }}>{t('savings.emptyHint')}</Text>
-          <Pressable onPress={onNew} style={[styles.primary, { backgroundColor: palette.ink }]}>
-            <Text style={[styles.primaryText, { color: palette.onInk }]}>{t('savings.create')}</Text>
+          <Text style={{ color: palette.textHint, fontSize: 13 }}>{t('savings.emptyHint')}</Text>
+          <Pressable
+            onPress={onNew}
+            style={({ pressed }) => [
+              styles.primary,
+              { backgroundColor: pressed ? palette.primaryButton.pressed : palette.primaryButton.bg },
+            ]}
+          >
+            <Text style={[styles.primaryText, { color: palette.primaryButton.fg }]}>{t('savings.create')}</Text>
           </Pressable>
         </View>
       ) : (
@@ -192,13 +198,15 @@ function GoalList({
               >
                 <View style={styles.goalHead}>
                   <Text style={[styles.goalName, { color: palette.textPrimary }]}>{g.name}</Text>
-                  {done ? <SymbolView name="checkmark.seal.fill" tintColor={palette.success} size={18} /> : null}
+                  {done ? (
+                    <SymbolView name="checkmark.seal.fill" tintColor={palette.state.success.foreground} size={18} />
+                  ) : null}
                 </View>
                 <ProgressBar pct={pct} palette={palette} />
                 <View style={styles.goalMeta}>
                   <Text style={[styles.goalSaved, { color: palette.textPrimary }]}>
                     {formatAmount(g.saved_amount, '')}
-                    <Text style={{ color: palette.textTertiary }}> / {formatAmount(g.target_amount, '')}</Text>
+                    <Text style={{ color: palette.textHint }}> / {formatAmount(g.target_amount, '')}</Text>
                   </Text>
                   <Text style={{ color: palette.textSecondary, fontSize: 13 }}>
                     {pct}%{dl != null ? (dl >= 0 ? t('savings.daysLeft', { count: dl }) : t('savings.expired')) : ''}
@@ -209,7 +217,7 @@ function GoalList({
           })}
           <Pressable onPress={onNew} style={[styles.addGoal, { borderColor: palette.separator }]}>
             <SymbolView name="plus" tintColor={palette.accent} size={18} />
-            <Text style={{ color: palette.accent, fontSize: 16 }}>{t('savings.create')}</Text>
+            <Text style={{ color: palette.link, fontSize: 16 }}>{t('savings.create')}</Text>
           </Pressable>
         </ScrollView>
       )}
@@ -230,6 +238,8 @@ function GoalDetail({
   const { formatAmount } = useFamilyCurrency();
   const currencyDraft = useCurrencyDraft(goal.family_id);
   const palette = useSheetPalette();
+  const withdrawDisabled = goal.saved_amount <= 0;
+  const withdrawColors = withdrawDisabled ? palette.disabledButton : palette.secondaryButton;
   const { locale } = useLocalePreference();
   const profileQ = useMyProfile();
   const familyQ = useMyFamily();
@@ -305,28 +315,32 @@ function GoalDetail({
         <View style={styles.txnBtns}>
           <Pressable
             onPress={() => setView({ mode: 'txn', goalId: goal.id, dir: 'deposit' })}
-            style={[styles.txnBtn, { backgroundColor: palette.ink }]}
+            style={({ pressed }) => [
+              styles.txnBtn,
+              { backgroundColor: pressed ? palette.primaryButton.pressed : palette.primaryButton.bg },
+            ]}
           >
-            <SymbolView name="arrow.down" tintColor={palette.onInk} size={16} weight="semibold" />
-            <Text style={[styles.txnBtnText, { color: palette.onInk }]}>{t('savings.deposit')}</Text>
+            <SymbolView name="arrow.down" tintColor={palette.primaryButton.fg} size={16} weight="semibold" />
+            <Text style={[styles.txnBtnText, { color: palette.primaryButton.fg }]}>{t('savings.deposit')}</Text>
           </Pressable>
           <Pressable
             onPress={() => setView({ mode: 'txn', goalId: goal.id, dir: 'withdraw' })}
-            disabled={goal.saved_amount <= 0}
-            style={[
+            disabled={withdrawDisabled}
+            style={({ pressed }) => [
               styles.txnBtn,
-              styles.txnBtnGhost,
-              { borderColor: palette.separator, opacity: goal.saved_amount <= 0 ? 0.4 : 1 },
+              {
+                backgroundColor: pressed ? palette.secondaryButton.pressed : withdrawColors.bg,
+              },
             ]}
           >
-            <SymbolView name="arrow.up" tintColor={palette.textPrimary} size={16} weight="semibold" />
-            <Text style={[styles.txnBtnText, { color: palette.textPrimary }]}>{t('savings.withdraw')}</Text>
+            <SymbolView name="arrow.up" tintColor={withdrawColors.fg} size={16} weight="semibold" />
+            <Text style={[styles.txnBtnText, { color: withdrawColors.fg }]}>{t('savings.withdraw')}</Text>
           </Pressable>
         </View>
 
         {/* 编辑入口（从标题区移入内容区，DESIGN §9.9：非保存动作不放标题两侧） */}
         <Pressable onPress={() => setView({ mode: 'form', goal })} hitSlop={8} style={styles.editLink}>
-          <Text style={{ color: palette.info, fontSize: 15 }}>{t('savings.editInfo')}</Text>
+          <Text style={{ color: palette.link, fontSize: 15 }}>{t('savings.editInfo')}</Text>
         </Pressable>
 
         {goal.note ? (
@@ -339,7 +353,7 @@ function GoalDetail({
         <Text style={[styles.groupTitle, { color: palette.textSecondary }]}>{t('savings.history')}</Text>
         <View style={[styles.card, { backgroundColor: palette.card }]}>
           {(entriesQ.data ?? []).length === 0 ? (
-            <Text style={{ color: palette.textTertiary, padding: Space[4] }}>{t('savings.historyEmpty')}</Text>
+            <Text style={{ color: palette.textHint, padding: Space[4] }}>{t('savings.historyEmpty')}</Text>
           ) : (
             (entriesQ.data ?? []).map((e, i) => {
               const dep = e.direction === 'deposit';
@@ -356,12 +370,12 @@ function GoalDetail({
                       <Text style={{ color: palette.textPrimary, fontSize: 15 }}>
                         {dep ? t('savings.deposit') : t('savings.withdraw')}
                       </Text>
-                      <Text style={{ color: palette.textTertiary, fontSize: 12 }}>
+                      <Text style={{ color: palette.textHint, fontSize: 12 }}>
                         {new Date(e.created_at).toLocaleDateString(INTL_LOCALE[locale])}
                         {e.note ? ` · ${e.note}` : ''}
                       </Text>
                     </View>
-                    <Text style={{ color: dep ? palette.expense : palette.income, fontWeight: '600' }}>
+                    <Text style={{ color: dep ? palette.amountExpense : palette.amountIncome, fontWeight: '600' }}>
                       {formatAmount(e.amount, dep ? '-' : '+')}
                     </Text>
                   </View>
@@ -373,7 +387,7 @@ function GoalDetail({
 
         {isOwner ? (
           <Pressable onPress={onDelete} style={styles.deleteRow}>
-            <Text style={{ color: palette.danger, fontSize: 16 }}>{t('savings.deleteTitle')}</Text>
+            <Text style={{ color: palette.state.danger.foreground, fontSize: 16 }}>{t('savings.deleteTitle')}</Text>
           </Pressable>
         ) : null}
       </ScrollView>
@@ -384,7 +398,7 @@ function GoalDetail({
 function Detail({ label, value, palette }: { label: string; value: string; palette: ReturnType<typeof usePalette> }) {
   return (
     <View style={styles.detailItem}>
-      <Text style={{ color: palette.textTertiary, fontSize: 12 }}>{label}</Text>
+      <Text style={{ color: palette.textHint, fontSize: 12 }}>{label}</Text>
       <Text style={{ color: palette.textPrimary, fontSize: 15, fontWeight: '600' }}>{value}</Text>
     </View>
   );
@@ -483,7 +497,7 @@ function GoalForm({ goal, onBack }: { goal: SavingsGoal | null; onBack: () => vo
       <ScrollView contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled">
         <Field label={t('savings.name')} palette={palette}>
           <SwiftUITextField
-            style={[styles.input, { backgroundColor: palette.card }]}
+            style={[styles.input, { backgroundColor: palette.field }]}
             color={palette.textPrimary}
             placeholder={t('savings.namePlaceholder')}
             value={name}
@@ -497,7 +511,7 @@ function GoalForm({ goal, onBack }: { goal: SavingsGoal | null; onBack: () => vo
           <TextInput
             style={[styles.input, { backgroundColor: palette.card, color: palette.textPrimary }]}
             placeholder="0.00"
-            placeholderTextColor={palette.textTertiary}
+            placeholderTextColor={palette.textHint}
             value={target}
             onChangeText={setTarget}
             keyboardType="decimal-pad"
@@ -515,9 +529,9 @@ function GoalForm({ goal, onBack }: { goal: SavingsGoal | null; onBack: () => vo
                 <Pressable
                   key={p.key}
                   onPress={() => setPreset(p.key)}
-                  style={[styles.chip, { backgroundColor: active ? palette.accent : palette.card }]}
+                  style={[styles.chip, { backgroundColor: active ? palette.accentTint : palette.card }]}
                 >
-                  <Text style={{ color: active ? palette.onAccent : palette.textPrimary, fontSize: 14 }}>
+                  <Text style={{ color: active ? palette.accent : palette.textPrimary, fontSize: 14 }}>
                     {t(p.labelKey)}
                   </Text>
                 </Pressable>
@@ -528,7 +542,7 @@ function GoalForm({ goal, onBack }: { goal: SavingsGoal | null; onBack: () => vo
 
         <Field label={t('savings.noteOptional')} palette={palette}>
           <SwiftUITextField
-            style={[styles.input, { backgroundColor: palette.card }]}
+            style={[styles.input, { backgroundColor: palette.field }]}
             color={palette.textPrimary}
             placeholder={t('savings.notePlaceholder')}
             value={note}
@@ -623,27 +637,29 @@ function TxnForm({
           {t('currency.inputHint', { code: code ?? '—', symbol })}
         </Text>
         <AmountField
-          containerStyle={[styles.bigAmountBox, { backgroundColor: palette.card }]}
-          style={[styles.bigAmountText, { color: isDep ? palette.expense : palette.income }]}
+          containerStyle={[styles.bigAmountBox, { backgroundColor: palette.field }]}
+          style={[styles.bigAmountText, { color: isDep ? palette.amountExpense : palette.amountIncome }]}
           placeholder="0.00"
-          placeholderTextColor={palette.textTertiary}
+          placeholderTextColor={palette.textHint}
           value={raw}
           onChangeText={setRaw}
           keyboardType="decimal-pad"
           autoFocus
         />
         {overWithdraw ? (
-          <Text style={{ color: palette.danger, paddingHorizontal: Space[1] }}>{t('savings.overWithdraw')}</Text>
+          <Text style={{ color: palette.state.danger.foreground, paddingHorizontal: Space[1] }}>
+            {t('savings.overWithdraw')}
+          </Text>
         ) : null}
         <SwiftUITextField
-          style={[styles.input, { backgroundColor: palette.card }]}
+          style={[styles.input, { backgroundColor: palette.field }]}
           color={palette.textPrimary}
           placeholder={isDep ? t('savings.depositNote') : t('savings.withdrawNote')}
           value={note}
           onChangeText={setNote}
           maxLength={50}
         />
-        <Text style={{ color: palette.textTertiary, fontSize: 12, paddingHorizontal: Space[1] }}>
+        <Text style={{ color: palette.textHint, fontSize: 12, paddingHorizontal: Space[1] }}>
           {isDep ? t('savings.depositHint') : t('savings.withdrawHint')}
         </Text>
       </ScrollView>
@@ -654,9 +670,12 @@ function TxnForm({
 // ── 进度条 ───────────────────────────────────────────────────────────────────
 function ProgressBar({ pct, palette, big }: { pct: number; palette: ReturnType<typeof usePalette>; big?: boolean }) {
   return (
-    <View style={[styles.track, { backgroundColor: palette.base, height: big ? 12 : 8 }]}>
+    <View style={[styles.track, { backgroundColor: palette.controlTrack, height: big ? 12 : 8 }]}>
       <View
-        style={[styles.fill, { backgroundColor: pct >= 100 ? palette.success : palette.accent, width: `${pct}%` }]}
+        style={[
+          styles.fill,
+          { backgroundColor: pct >= 100 ? palette.state.success.foreground : palette.accent, width: `${pct}%` },
+        ]}
       />
     </View>
   );
@@ -740,7 +759,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: Space[2],
   },
-  txnBtnGhost: { borderWidth: StyleSheet.hairlineWidth },
   txnBtnText: { fontSize: 16, fontWeight: '600' },
   noteCard: { padding: Space[4], borderRadius: Radius.lg },
   groupTitle: { fontSize: 13, paddingHorizontal: Space[1] },

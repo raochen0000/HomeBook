@@ -67,6 +67,7 @@ export default function PasswordScreen() {
   const lengthOk = pwd.length >= MIN_LEN;
   const matchOk = confirm.length > 0 && pwd === confirm;
   const canSave = hasEmail && lengthOk && matchOk && !busy;
+  const saveColors = canSave || busy ? palette.primaryButton : palette.disabledButton;
   // 确认框已填且不一致时才提示（避免边输入边报错）。
   const mismatch = confirm.length > 0 && pwd !== confirm;
 
@@ -107,8 +108,8 @@ export default function PasswordScreen() {
           <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{t('account.setNewPassword')}</Text>
 
           {/* 新密码 */}
-          <View style={[styles.field, { backgroundColor: palette.card }]}>
-            <SymbolView name="lock" tintColor={palette.textTertiary} size={16} />
+          <View style={[styles.field, { backgroundColor: palette.field }]}>
+            <SymbolView name="lock" tintColor={palette.iconMuted} size={16} />
             <View style={styles.fieldGap} />
             <SwiftUITextField
               fillRow
@@ -128,8 +129,8 @@ export default function PasswordScreen() {
           </View>
 
           {/* 确认新密码 */}
-          <View style={[styles.field, { backgroundColor: palette.card }]}>
-            <SymbolView name="lock.rotation" tintColor={palette.textTertiary} size={16} />
+          <View style={[styles.field, { backgroundColor: palette.field }]}>
+            <SymbolView name="lock.rotation" tintColor={palette.iconMuted} size={16} />
             <View style={styles.fieldGap} />
             <SwiftUITextField
               fillRow
@@ -148,8 +149,10 @@ export default function PasswordScreen() {
           {/* 不一致即时提示 */}
           {mismatch ? (
             <View style={styles.errorRow}>
-              <SymbolView name="exclamationmark.circle" tintColor={palette.danger} size={13} />
-              <Text style={[styles.errorText, { color: palette.danger }]}>{t('auth.passwordMismatch')}</Text>
+              <SymbolView name="exclamationmark.circle" tintColor={palette.state.danger.foreground} size={13} />
+              <Text style={[styles.errorText, { color: palette.state.danger.foreground }]}>
+                {t('auth.passwordMismatch')}
+              </Text>
             </View>
           ) : null}
 
@@ -157,19 +160,22 @@ export default function PasswordScreen() {
           <Pressable
             onPress={onSave}
             disabled={!canSave}
-            style={[styles.primary, { backgroundColor: palette.ink, opacity: canSave ? 1 : 0.35 }]}
+            style={({ pressed }) => [
+              styles.primary,
+              { backgroundColor: pressed ? palette.primaryButton.pressed : saveColors.bg },
+            ]}
           >
             {busy ? (
-              <ActivityIndicator color={palette.onInk} />
+              <ActivityIndicator color={saveColors.fg} />
             ) : (
-              <Text style={[styles.primaryText, { color: palette.onInk }]}>{t('account.savePassword')}</Text>
+              <Text style={[styles.primaryText, { color: saveColors.fg }]}>{t('account.savePassword')}</Text>
             )}
           </Pressable>
 
           {/* 安全说明 */}
           <View style={styles.hintRow}>
-            <SymbolView name="checkmark.shield" tintColor={palette.textTertiary} size={13} />
-            <Text style={[styles.hint, { color: palette.textTertiary }]}>
+            <SymbolView name="checkmark.shield" tintColor={palette.iconMuted} size={13} />
+            <Text style={[styles.hint, { color: palette.textHint }]}>
               {hasEmail ? t('account.passwordHintWithEmail') : t('account.passwordHintNoEmail')}
             </Text>
           </View>

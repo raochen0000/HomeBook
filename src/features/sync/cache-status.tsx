@@ -68,16 +68,18 @@ export function CacheStatusNotice() {
         styles.notice,
         {
           top: insets.top + Space[2],
-          backgroundColor: palette.card,
+          backgroundColor: palette.state.info.surface,
           shadowColor: palette.shadow,
         },
       ]}
     >
-      <SymbolView name="wifi.exclamationmark" size={18} tintColor={palette.textSecondary} />
+      <SymbolView name="wifi.exclamationmark" size={18} tintColor={palette.state.info.foreground} />
       <View style={styles.copy}>
-        <Text style={[styles.text, { color: palette.textPrimary }]}>{t('common.cachedStatus', { lng })}</Text>
+        <Text style={[styles.text, { color: palette.state.info.foreground }]}>{t('common.cachedStatus', { lng })}</Text>
         {time ? (
-          <Text style={[styles.time, { color: palette.textSecondary }]}>{t('common.cachedOldest', { time, lng })}</Text>
+          <Text style={[styles.time, { color: palette.state.info.body }]}>
+            {t('common.cachedOldest', { time, lng })}
+          </Text>
         ) : null}
       </View>
       {!offline ? (
@@ -91,7 +93,7 @@ export function CacheStatusNotice() {
             )
           }
         >
-          <Text style={[styles.retryText, { color: palette.accent }]}>{t('common.retry', { lng })}</Text>
+          <Text style={[styles.retryText, { color: palette.link }]}>{t('common.retry', { lng })}</Text>
         </Pressable>
       ) : null}
       <Pressable

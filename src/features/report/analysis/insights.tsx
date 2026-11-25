@@ -24,36 +24,34 @@ export function InsightsAnalysis() {
         </Text>
         <Text style={[styles.caption, { color: palette.textSecondary }]}>{t('report.insightGenerated')}</Text>
       </SectionCard>
-      {insights.map((insight) => (
-        <SectionCard key={`${insight.title}-${insight.body}`}>
-          <View style={styles.insightHeader}>
-            <View
-              style={[
-                styles.insightIcon,
-                {
-                  backgroundColor:
-                    insight.tone === 'danger'
-                      ? palette.danger
+      {insights.map((insight) => {
+        const colors =
+          palette.state[insight.tone === 'warn' ? 'warning' : insight.tone === 'ok' ? 'success' : 'danger'];
+        return (
+          <SectionCard key={`${insight.title}-${insight.body}`}>
+            <View style={styles.insightHeader}>
+              <View style={[styles.insightIcon, { backgroundColor: colors.iconBg }]}>
+                <SymbolView
+                  name={
+                    insight.tone === 'ok'
+                      ? 'checkmark.circle'
                       : insight.tone === 'warn'
-                        ? palette.warning
-                        : palette.info,
-                },
-              ]}
-            >
-              <SymbolView
-                name={insight.tone === 'ok' ? 'checkmark.circle.fill' : 'exclamationmark.triangle.fill'}
-                tintColor={palette.onAccent}
-                size={18}
-              />
+                        ? 'exclamationmark.triangle'
+                        : 'exclamationmark.circle'
+                  }
+                  tintColor={colors.foreground}
+                  size={18}
+                />
+              </View>
+              <View style={styles.flex}>
+                <Text style={[styles.cardTitle, { color: colors.foreground }]}>{insight.title}</Text>
+                <Text style={[styles.caption, { color: colors.body }]}>{insight.body}</Text>
+                <Text style={[styles.caption, { color: colors.body }]}>{insight.action}</Text>
+              </View>
             </View>
-            <View style={styles.flex}>
-              <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{insight.title}</Text>
-              <Text style={[styles.caption, { color: palette.textSecondary }]}>{insight.body}</Text>
-              <Text style={[styles.caption, { color: palette.textPrimary }]}>{insight.action}</Text>
-            </View>
-          </View>
-        </SectionCard>
-      ))}
+          </SectionCard>
+        );
+      })}
     </>
   );
 }

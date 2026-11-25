@@ -2,29 +2,24 @@ import '@/global.css';
 
 import { Platform } from 'react-native';
 
+import { palettes } from '@/constants/design';
+
+function themeColors(palette: (typeof palettes)['light' | 'dark']) {
+  return {
+    text: palette.textPrimary,
+    textSecondary: palette.textSecondary,
+    link: palette.link,
+    tabActive: palette.accent,
+    tabInactive: palette.tabInactive,
+    background: palette.card,
+    backgroundElement: palette.cardPill,
+    backgroundSelected: palette.accentTint,
+  };
+}
+
 export const Colors = {
-  light: {
-    text: '#000000',
-    /** Tab 当前页：与确认动作一致的近黑墨色。 */
-    tabActive: '#1C1C1E',
-    /** Tab 非当前页：系统灰，不与当前项的近黑墨色混淆。 */
-    tabInactive: '#8E8E93',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
-  },
-  dark: {
-    text: '#ffffff',
-    /** Tab 当前页：避免纯白在深色系统材质上的光晕。 */
-    tabActive: '#F5F5F7',
-    /** Tab 非当前页：独立深色值，不能沿用浅色灰。 */
-    tabInactive: '#98989F',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
-  },
+  light: themeColors(palettes.light),
+  dark: themeColors(palettes.dark),
 } as const;
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;

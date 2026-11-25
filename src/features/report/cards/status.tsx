@@ -14,7 +14,7 @@ export function ReportDataReadinessCard({ count, palette }: { count: number; pal
       accessibilityLabel={t('report.readinessA11y', { count })}
     >
       <View style={[styles.dataReadinessIcon, { backgroundColor: palette.bannerTint }]}>
-        <SymbolView name="chart.line.uptrend.xyaxis" tintColor={palette.info} size={20} />
+        <SymbolView name="chart.line.uptrend.xyaxis" tintColor={palette.state.info.foreground} size={20} />
       </View>
       <View style={styles.flex}>
         <ThemedText style={[styles.dataReadinessTitle, { color: palette.textPrimary }]}>
@@ -71,7 +71,7 @@ export function ReportLoadErrorState({
 
   return (
     <View style={styles.reportErrorState}>
-      <SymbolView name="exclamationmark.triangle" tintColor={palette.textTertiary} size={36} />
+      <SymbolView name="exclamationmark.triangle" tintColor={palette.iconMuted} size={36} />
       <ThemedText accessibilityLiveRegion="polite" style={[styles.reportErrorTitle, { color: palette.textPrimary }]}>
         {message ?? t('common.loadFailed')}
       </ThemedText>
@@ -88,7 +88,7 @@ export function ReportLoadErrorState({
         ) : (
           <SymbolView name="arrow.clockwise" tintColor={palette.accent} size={15} />
         )}
-        <ThemedText style={[styles.reportRetryText, { color: palette.accent }]}>{t('common.retry')}</ThemedText>
+        <ThemedText style={[styles.reportRetryText, { color: palette.link }]}>{t('common.retry')}</ThemedText>
       </Pressable>
     </View>
   );
@@ -107,7 +107,7 @@ export function ReportInlineStatus({
         <>
           <ThemedText style={{ color: palette.textSecondary }}>{t('common.loadFailed')}</ThemedText>
           <Pressable accessibilityRole="button" onPress={onRetry} hitSlop={8}>
-            <ThemedText style={{ color: palette.accent }}>{t('common.retry')}</ThemedText>
+            <ThemedText style={{ color: palette.link }}>{t('common.retry')}</ThemedText>
           </Pressable>
         </>
       ) : (
@@ -134,7 +134,7 @@ export function AddReportCardButton({
       accessibilityLabel={t('report.addCardA11y', { count: hiddenCount })}
     >
       <SymbolView name="plus.circle" tintColor={palette.accent} size={18} />
-      <ThemedText style={[styles.addCardText, { color: palette.accent }]}>{t('report.addCard')}</ThemedText>
+      <ThemedText style={[styles.addCardText, { color: palette.link }]}>{t('report.addCard')}</ThemedText>
       <ThemedText style={[styles.addCardCount, { color: palette.textSecondary }]}>{hiddenCount}</ThemedText>
     </Pressable>
   );

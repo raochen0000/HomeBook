@@ -14,6 +14,7 @@ import {
   accessibilityLabel,
   buttonStyle,
   datePickerStyle,
+  tint,
   environment,
   foregroundColor,
   frame,
@@ -124,7 +125,7 @@ function DateField({ label, value, onChange }: { label: string; value: Date | nu
                 <HStack spacing={Space[2]} modifiers={[frame({ maxWidth: 9999 })]}>
                   <NativeText modifiers={[foregroundColor(palette.textPrimary), lineLimit(1)]}>{dateLabel}</NativeText>
                   <Spacer />
-                  <NativeImage systemName="calendar" color={palette.textTertiary} size={15} />
+                  <NativeImage systemName="calendar" color={palette.iconMuted} size={15} />
                 </HStack>
               </NativeButton>
             </Popover.Trigger>
@@ -136,6 +137,7 @@ function DateField({ label, value, onChange }: { label: string; value: Date | nu
                   onDateChange={onChange}
                   modifiers={[
                     datePickerStyle('graphical'),
+                    tint(palette.accent),
                     labelsHidden(),
                     environment('locale', NATIVE_LOCALE[locale]),
                     accessibilityLabel(label),
@@ -148,7 +150,7 @@ function DateField({ label, value, onChange }: { label: string; value: Date | nu
       ) : (
         <View style={styles.dateValue}>
           <Text style={{ color: palette.textPrimary }}>{dateLabel}</Text>
-          <SymbolView name="calendar" tintColor={palette.textTertiary} size={15} />
+          <SymbolView name="calendar" tintColor={palette.iconMuted} size={15} />
         </View>
       )}
     </View>
@@ -199,7 +201,7 @@ export function DateFilterCard({
         />
       </View>
       {invalid && (
-        <Text accessibilityRole="alert" style={{ color: palette.danger }}>
+        <Text accessibilityRole="alert" style={{ color: palette.state.danger.foreground }}>
           {t('search.dateOrderError')}
         </Text>
       )}
@@ -310,7 +312,7 @@ function AmountSlider({
   };
   return (
     <View ref={track} onLayout={(e) => setWidth(Math.max(1, e.nativeEvent.layout.width))} style={styles.trackArea}>
-      <View style={[styles.track, { backgroundColor: palette.separator }]} />
+      <View style={[styles.track, { backgroundColor: palette.controlTrack }]} />
       <View
         style={[
           styles.track,
@@ -360,6 +362,7 @@ export function AmountFilterCard({
   const { symbol } = useFamilyCurrency();
   const palette = useSheetPalette();
   const [sliderDraft, setSliderDraft] = useState<AmountSliderDraft | null>(null);
+  const [focusedAmount, setFocusedAmount] = useState<'amountMinYuan' | 'amountMaxYuan' | null>(null);
   const sliderSession = useRef<ReturnType<typeof createAmountSliderSession> | null>(null);
   const maxQuery = useQuery({
     queryKey: ['search', 'amount-limit', familyId],
@@ -427,7 +430,21 @@ export function AmountFilterCard({
       />
       <View style={styles.row}>
         {(['amountMinYuan', 'amountMaxYuan'] as const).map((key) => (
-          <View key={key} style={[styles.field, { backgroundColor: palette.cardPill }]}>
+          <View
+            key={key}
+            style={[
+              styles.field,
+              {
+                backgroundColor: palette.field,
+                borderColor:
+                  invalid || invalidInput
+                    ? palette.state.danger.foreground
+                    : focusedAmount === key
+                      ? palette.accent
+                      : palette.fieldBorder,
+              },
+            ]}
+          >
             <Text style={[Typography.caption, { color: palette.textSecondary }]}>
               {t(key === 'amountMinYuan' ? 'search.minAmount' : 'search.maxAmount')}
             </Text>
@@ -438,7 +455,10 @@ export function AmountFilterCard({
                 keyboardType="decimal-pad"
                 value={key === 'amountMinYuan' ? displayedMin : displayedMax}
                 placeholder={t('search.unlimited')}
-                placeholderTextColor={palette.textTertiary}
+                placeholderTextColor={palette.textHint}
+                selectionColor={palette.accent}
+                onFocus={() => setFocusedAmount(key)}
+                onBlur={() => setFocusedAmount((current) => (current === key ? null : current))}
                 onChangeText={(value) => onChange({ ...filters, [key]: value })}
                 style={{ color: palette.textPrimary, minHeight: 32, flex: 1 }}
               />
@@ -447,7 +467,7 @@ export function AmountFilterCard({
         ))}
       </View>
       {(invalid || invalidInput) && (
-        <Text accessibilityRole="alert" style={{ color: palette.danger }}>
+        <Text accessibilityRole="alert" style={{ color: palette.state.danger.foreground }}>
           {t(invalidInput ? 'search.amountFormatError' : 'search.amountOrderError')}
         </Text>
       )}
@@ -487,6 +507,7 @@ const styles = StyleSheet.create({
   field: {
     flex: 1,
     minHeight: 64,
+    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: Radius.md,
     padding: Space[2],
     justifyContent: 'center',

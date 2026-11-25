@@ -46,10 +46,15 @@ export function CategoryLoadError({ onRetry }: { onRetry: () => Promise<unknown>
         accessibilityState={{ busy: loading, disabled: loading }}
         disabled={loading}
         onPress={() => void retry()}
-        style={[styles.button, { backgroundColor: palette.accent, opacity: loading ? 0.7 : 1 }]}
+        style={({ pressed }) => [
+          styles.button,
+          { backgroundColor: pressed ? palette.primaryButton.pressed : palette.primaryButton.bg },
+        ]}
       >
-        {loading && <ActivityIndicator color="#fff" size="small" />}
-        <Text style={styles.buttonText}>{loading ? t('common.loading') : t('common.retry')}</Text>
+        {loading && <ActivityIndicator color={palette.primaryButton.fg} size="small" />}
+        <Text style={[styles.buttonText, { color: palette.primaryButton.fg }]}>
+          {loading ? t('common.loading') : t('common.retry')}
+        </Text>
       </Pressable>
     </View>
   );
@@ -68,5 +73,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  buttonText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  buttonText: { fontSize: 14, fontWeight: '600' },
 });

@@ -8,7 +8,6 @@ import {
   font,
   foregroundColor,
   frame,
-  opacity,
   shapes,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
@@ -37,6 +36,7 @@ export function SwiftUIPrimaryButton({
   const palette = usePalette();
   const [width, setWidth] = useState(0);
   const shape = shapes.roundedRectangle({ cornerRadius });
+  const colors = disabled && !busy ? palette.disabledButton : palette.primaryButton;
 
   return (
     <View
@@ -49,20 +49,11 @@ export function SwiftUIPrimaryButton({
             onPress={onPress}
             modifiers={[buttonStyle('plain'), accessibilityLabel(label), disabledModifier(disabled || busy)]}
           >
-            <HStack
-              modifiers={[
-                frame({ width, height }),
-                background(palette.ink, shape),
-                contentShape(shape),
-                opacity(disabled ? 0.35 : 1),
-              ]}
-            >
+            <HStack modifiers={[frame({ width, height }), background(colors.bg, shape), contentShape(shape)]}>
               {busy ? (
-                <ProgressView modifiers={[tint(palette.onInk)]} />
+                <ProgressView modifiers={[tint(colors.fg)]} />
               ) : (
-                <Text modifiers={[font({ size: 17, weight: 'semibold' }), foregroundColor(palette.onInk)]}>
-                  {label}
-                </Text>
+                <Text modifiers={[font({ size: 17, weight: 'semibold' }), foregroundColor(colors.fg)]}>{label}</Text>
               )}
             </HStack>
           </Button>

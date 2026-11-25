@@ -1,10 +1,11 @@
 /**
- * 设计令牌（对齐 docs/DESIGN.md v0.6.3）。
+ * 设计令牌（对齐 docs/DESIGN.md）。
  * 基调：黑白灰做骨架 + 系统蓝做交互（accent），iOS 设置式「灰底白卡」分区。
  * 收支语义色按 DESIGN §2.6：收入=绿、支出=红。
- * 与既有 theme.ts（中性色 / Spacing）互补，这里补充语义色、分类识别色、排版、圆角与间距全刻度。
+ * theme.ts 的导航与通用组件颜色从这里映射。
  */
 import { useColorScheme } from 'react-native';
+import type { BudgetLevel } from '@/lib/budget';
 
 export const Radius = {
   sm: 8,
@@ -48,127 +49,193 @@ export const Space = {
  */
 export const TabBarInset = 120;
 
+type StatusColors = {
+  surface: string;
+  iconBg: string;
+  foreground: string;
+  body: string;
+};
+
+type ButtonColors = {
+  bg: string;
+  fg: string;
+};
+
+type ActionColors = ButtonColors & { pressed: string };
+
 type Palette = {
-  /** 收入：绿 */
   income: string;
-  /** 成员收支条及其金额文字：浅色加深以保证无底板文字对比度。 */
-  memberIncome: string;
-  memberExpense: string;
-  /** 支出：红 */
   expense: string;
-  warning: string;
-  danger: string;
-  info: string;
-  /** 成功：绿（DESIGN §2.7 state/success）。与 income 同色值，但语义独立——成功提示不复用收支令牌。 */
-  success: string;
-  /** 页面底 */
+  amountIncome: string;
+  amountExpense: string;
+  overBudget: { fill: string; label: string };
+  state: Record<'info' | 'success' | 'warning' | 'danger', StatusColors>;
   base: string;
-  /** 系统 pageSheet 的容器底；深色模式比页面底抬高一层。 */
   sheet: string;
-  /** 卡片底 */
   card: string;
-  /** 浮层 / 分组 */
   elevated: string;
-  /** pageSheet 内分组卡片；必须与 sheet 容器底保持可辨识的层级。 */
   sheetCard: string;
   textPrimary: string;
   textSecondary: string;
-  textTertiary: string;
+  textHint: string;
+  link: string;
+  iconMuted: string;
+  iconDisabled: string;
   separator: string;
-  /** 强调 / 交互色（系统蓝）：app 内主 CTA / FAB / 选中态 / 进度常态（DESIGN §2.5） */
   accent: string;
-  onAccent: string;
-  /** 强调色的浅填充：选中行、选中 chip（DESIGN §2.5）。 */
   accentTint: string;
-  /**
-   * 墨色：**全局**「用户的确认 / 主操作」色（v0.6.5 起，不再限登录 surface）。用于：主 CTA 实底、
-   * Sheet 顶部的确认文字动作（完成 / 保存 / 应用 / 获取验证码，加粗）、
-   * 勾选态、滑动确认。蓝（accent）退回「跳转 / 链接 + 系统交互」——可点文字与链接、列表选中态、
-   * 开关 on、进度、聚焦框——不再做按钮实底。见 DESIGN §2.5 / §9.5。
-   *
-   * 组织原则：**墨 = 你的确认动作，蓝 = 跳转 / 链接，红 = 破坏**。
-   *
-   * 随主题反相（浅色近黑 / 深色近白），所以永远和所在表面拉开对比；写死的 hex 做不到这点，
-   * 旧登录页正是写死 #1C1C1E 撞上 dark.card 才整个消失。
-   * 深色取 #F5F5F7 而非纯白：大面积纯白在深色下会光晕（halation）。
-   */
-  ink: string;
-  onInk: string;
-  /** 信息条幅 / 徽标底（中性 systemFill，DESIGN v0.5.0 去暖色） */
+  tabInactive: string;
+  primaryButton: ActionColors;
+  secondaryButton: ActionColors;
+  disabledButton: ButtonColors;
+  destructiveButton: ButtonColors;
+  field: string;
+  fieldBorder: string;
+  pressed: string;
+  controlTrack: string;
+  unreadBadge: string;
+  chart: {
+    highlight: string;
+    balance: string;
+    negativeBalance: string;
+    previous: string;
+    guide: string;
+    onSeries: string;
+  };
   bannerTint: string;
   shadow: string;
-  /** 卡内胶囊（周期选择器）底色（中性 systemFill） */
   cardPill: string;
-  /** pageSheet 标题区常规圆形操作按钮的玻璃表面；必须与 sheet 底形成可见层级。 */
-  sheetHeaderControl: string;
-  /** 常驻「记一笔」浮钮表面；浅色白卡、深色 pageSheet，避开黑白反相造成的视觉跳跃。 */
-  /** 浮钮图标颜色，与浮钮表面成对定义。 */
-  onFloatingActionSurface: string;
+  skeleton: string;
+  toastBorder: string;
 };
 
-/**
- * iOS 设置式「浅灰底 + 白卡」分区（DESIGN §2.3，Light 基调灰 #F2F1F5）。
- * accent = 系统蓝 #007AFF（DESIGN §2.5）；onAccent = 蓝底上的白。
- */
-const light: Palette = {
-  income: '#2FA36B',
-  memberIncome: '#176F46',
-  memberExpense: '#B93826',
-  expense: '#E2563D',
-  warning: '#F5A623',
-  danger: '#E2563D',
-  info: '#007AFF',
-  success: '#2FA36B',
-  base: '#F2F1F5',
-  sheet: '#F2F1F5',
-  card: '#FFFFFF',
-  elevated: '#F2F1F5',
-  sheetCard: '#FFFFFF',
-  textPrimary: '#1C1C1E',
-  textSecondary: 'rgba(60,60,67,0.6)',
-  textTertiary: 'rgba(60,60,67,0.3)',
-  separator: 'rgba(60,60,67,0.18)',
-  accent: '#007AFF',
-  onAccent: '#FFFFFF',
-  accentTint: 'rgba(0,122,255,0.12)',
-  ink: '#1C1C1E',
-  onInk: '#FFFFFF',
-  bannerTint: 'rgba(120,120,128,0.12)',
-  shadow: 'rgba(0,0,0,0.06)',
-  cardPill: 'rgba(120,120,128,0.12)',
-  sheetHeaderControl: '#FFFFFF',
-  onFloatingActionSurface: '#1C1C1E',
-};
+/** 固定色资产及覆盖照片的前景，其颜色语义独立于操作按钮。 */
+export const FixedColors = {
+  onCategory: '#FFFFFF',
+  onPhoto: '#FFFFFF',
+  onPhotoSecondary: 'rgba(255,255,255,0.85)',
+  photoBadge: 'rgba(255,255,255,0.22)',
+  photoBadgeBorder: 'rgba(255,255,255,0.35)',
+  coverGradient: 'linear-gradient(145deg, #3C9FFE, #0169D4)',
+  coverScrim: 'linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.06) 42%, rgba(0,0,0,0.40) 100%)',
+  dialogScrim: 'rgba(0,0,0,0.45)',
+  qrBackground: '#FFFFFF',
+  qrForeground: '#000000',
+} as const;
 
-const dark: Palette = {
-  income: '#46C98A',
-  memberIncome: '#46C98A',
-  memberExpense: '#FF7461',
-  expense: '#FF7461',
-  warning: '#FFB84D',
-  danger: '#FF7461',
-  info: '#0A84FF',
-  success: '#46C98A',
-  base: '#000000',
-  sheet: '#1C1C1E',
-  card: '#1C1C1E',
-  elevated: '#2C2C2E',
-  sheetCard: '#2C2C2E',
-  textPrimary: '#FFFFFF',
-  textSecondary: 'rgba(235,235,245,0.6)',
-  textTertiary: 'rgba(235,235,245,0.3)',
-  separator: 'rgba(84,84,88,0.6)',
-  accent: '#0A84FF',
-  onAccent: '#FFFFFF',
-  accentTint: 'rgba(10,132,255,0.18)',
-  ink: '#F5F5F7',
-  onInk: '#1C1C1E',
-  bannerTint: 'rgba(120,120,128,0.24)',
-  shadow: 'rgba(0,0,0,0.4)',
-  cardPill: 'rgba(255,255,255,0.12)',
-  sheetHeaderControl: '#3A3A3C',
-  onFloatingActionSurface: '#FFFFFF',
-};
+export const palettes = {
+  light: {
+    income: '#2FA36B',
+    expense: '#E2563D',
+    amountIncome: '#176F46',
+    amountExpense: '#D9001B',
+    overBudget: { fill: '#D9001B', label: '#FFFFFF' },
+    state: {
+      info: { surface: '#D6E6FA', iconBg: '#BCD6F6', foreground: '#24558F', body: '#3B5C80' },
+      success: { surface: '#D3EBDD', iconBg: '#B5DDCA', foreground: '#1B5D42', body: '#37644F' },
+      warning: { surface: '#F5E3BC', iconBg: '#EDD19B', foreground: '#754708', body: '#775B30' },
+      danger: { surface: '#F7DDE5', iconBg: '#EEB8C8', foreground: '#8C2341', body: '#85485C' },
+    },
+    base: '#F2F1F5',
+    sheet: '#F2F1F5',
+    card: '#FFFFFF',
+    elevated: '#F2F1F5',
+    sheetCard: '#FFFFFF',
+    textPrimary: '#1C1C1E',
+    textSecondary: '#515967',
+    textHint: '#626B78',
+    link: '#005BC4',
+    iconMuted: '#787F8B',
+    iconDisabled: '#A8AFB9',
+    separator: '#DDDFE5',
+    accent: '#0066D6',
+    accentTint: '#E3EFFF',
+    tabInactive: '#646570',
+    primaryButton: { bg: '#0066D6', fg: '#FFFFFF', pressed: '#0054B3' },
+    secondaryButton: { bg: '#EAF3FF', fg: '#0055AD', pressed: '#D8E9FF' },
+    disabledButton: { bg: '#E9EBEF', fg: '#626A76' },
+    destructiveButton: { bg: '#A32E4B', fg: '#FFFFFF' },
+    field: '#F5F5F8',
+    fieldBorder: '#808593',
+    pressed: '#E8EAF0',
+    controlTrack: '#DADFE7',
+    unreadBadge: '#D84037',
+    chart: {
+      highlight: '#0066D6',
+      balance: '#0066D6',
+      negativeBalance: '#B93826',
+      previous: '#626B78',
+      guide: '#626B78',
+      onSeries: '#FFFFFF',
+    },
+    bannerTint: '#EEEEF2',
+    shadow: 'rgba(0,0,0,0.06)',
+    cardPill: '#EEEEF2',
+    skeleton: '#E8EAF0',
+    toastBorder: 'rgba(0,0,0,0.08)',
+  },
+  dark: {
+    income: '#46C98A',
+    expense: '#FF7461',
+    amountIncome: '#46C98A',
+    amountExpense: '#FF5860',
+    overBudget: { fill: '#FF5860', label: '#271019' },
+    state: {
+      info: { surface: '#1C3048', iconBg: '#294A70', foreground: '#ABD1FF', body: '#A1B9D5' },
+      success: { surface: '#18362B', iconBg: '#285242', foreground: '#A0DDBF', body: '#8DBAA4' },
+      warning: { surface: '#392C16', iconBg: '#563F1B', foreground: '#FFD28C', body: '#D2BB92' },
+      danger: { surface: '#452332', iconBg: '#652E45', foreground: '#FFB8CC', body: '#D8A1B2' },
+    },
+    base: '#000000',
+    sheet: '#1C1C1E',
+    card: '#1C1C1E',
+    elevated: '#2C2C2E',
+    sheetCard: '#2C2C2E',
+    textPrimary: '#FFFFFF',
+    textSecondary: '#B8C0CC',
+    textHint: '#A2A9B5',
+    link: '#78B8FF',
+    iconMuted: '#858E9B',
+    iconDisabled: '#666E7B',
+    separator: '#3B3D45',
+    accent: '#69ACFF',
+    accentTint: '#1B3658',
+    tabInactive: '#A2A2AC',
+    primaryButton: { bg: '#0A84FF', fg: '#071628', pressed: '#3398FF' },
+    secondaryButton: { bg: '#162D4A', fg: '#8CC6FF', pressed: '#214063' },
+    disabledButton: { bg: '#30343B', fg: '#A2AAB6' },
+    destructiveButton: { bg: '#DF6F89', fg: '#271019' },
+    field: '#222226',
+    fieldBorder: '#737B89',
+    pressed: '#383A42',
+    controlTrack: '#454D5A',
+    unreadBadge: '#FF7065',
+    chart: {
+      highlight: '#69ACFF',
+      balance: '#69ACFF',
+      negativeBalance: '#FF7461',
+      previous: '#A2A9B5',
+      guide: '#A2A9B5',
+      onSeries: '#1C1C1E',
+    },
+    bannerTint: '#303136',
+    shadow: 'rgba(0,0,0,0.4)',
+    cardPill: '#303136',
+    skeleton: '#383A42',
+    toastBorder: 'rgba(255,255,255,0.12)',
+  },
+} satisfies Record<'light' | 'dark', Palette>;
+
+export function budgetProgressColor(palette: Palette, level: BudgetLevel): string {
+  switch (level) {
+    case 'danger':
+      return palette.overBudget.fill;
+    case 'warning':
+      return palette.state.warning.foreground;
+    case 'normal':
+      return palette.accent;
+  }
+}
 
 /** 分类识别色（DESIGN §2.8），按主题取值。 */
 export const CategoryColors = {
@@ -232,7 +299,7 @@ export type CategoryColorKey = keyof typeof CategoryColors.light;
 
 export function usePalette(): Palette {
   const scheme = useColorScheme();
-  return scheme === 'dark' ? dark : light;
+  return palettes[scheme === 'dark' ? 'dark' : 'light'];
 }
 
 /**

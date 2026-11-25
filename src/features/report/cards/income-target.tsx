@@ -82,7 +82,7 @@ export function IncomeTargetCard({
       {target <= 0 ? (
         <View style={[styles.incomeTargetEmpty, { backgroundColor: palette.base }]}>
           <View style={[styles.targetEmptyIcon, { backgroundColor: palette.card }]}>
-            <SymbolView name="flag.checkered" tintColor={palette.textTertiary} size={30} />
+            <SymbolView name="flag.checkered" tintColor={palette.iconMuted} size={30} />
           </View>
           <View style={styles.flex}>
             <ThemedText style={[styles.targetEmptyTitle, { color: palette.textPrimary }]}>
@@ -99,7 +99,7 @@ export function IncomeTargetCard({
             <Donut
               size={76}
               strokeWidth={9}
-              trackColor={palette.base}
+              trackColor={palette.controlTrack}
               slices={[
                 { value: progress, color: palette.income },
                 { value: Math.max(0, 1 - progress), color: palette.base },
@@ -109,7 +109,7 @@ export function IncomeTargetCard({
               <ThemedText style={[styles.targetHeroPct, { color: palette.textPrimary }]}>{progressPct}%</ThemedText>
             </Donut>
             <View style={styles.flex}>
-              <ThemedText style={[styles.targetHeroAmount, { color: palette.income }]} numberOfLines={1}>
+              <ThemedText style={[styles.targetHeroAmount, { color: palette.amountIncome }]} numberOfLines={1}>
                 {maskAmount(formatAmount(income, '+'), hidden)}
               </ThemedText>
               <ThemedText style={[styles.targetHeroMeta, { color: palette.textSecondary }]}>
@@ -124,7 +124,7 @@ export function IncomeTargetCard({
                 { width: `${targets.activeRatio}%`, backgroundColor: palette.income },
               ]}
             />
-            <View style={[styles.incomeStructurePassive, { flex: 1, backgroundColor: palette.info }]} />
+            <View style={[styles.incomeStructurePassive, { flex: 1, backgroundColor: palette.chart.highlight }]} />
           </View>
           <View style={styles.incomeTargetGrid}>
             <TargetMetric
@@ -138,7 +138,7 @@ export function IncomeTargetCard({
               label={t('report.passiveIncome')}
               value={passiveIncome}
               target={passiveTarget}
-              color={palette.info}
+              color={palette.chart.highlight}
               hidden={hidden}
             />
           </View>
@@ -255,7 +255,7 @@ function TargetInputCard({
         onChangeText={onChangeText}
         keyboardType="decimal-pad"
         placeholder="0"
-        placeholderTextColor={palette.textTertiary}
+        placeholderTextColor={palette.textHint}
         style={[styles.targetInput, { color: palette.textPrimary }]}
       />
     </View>

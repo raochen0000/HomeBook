@@ -184,7 +184,7 @@ function AmountTrendCard({
                             width={barW}
                             height={h}
                             rx={4}
-                            fill={activeIndex === index ? palette.info : color}
+                            fill={activeIndex === index ? palette.chart.highlight : color}
                           />
                           {ongoing ? (
                             <Rect x={x} y={bottom - h} width={barW} height={h} rx={4} fill={`url(#${patternId})`} />
@@ -196,7 +196,7 @@ function AmountTrendCard({
                           cy={bottom}
                           r={3}
                           fill={palette.card}
-                          stroke={activeIndex === index ? palette.info : palette.textSecondary}
+                          stroke={activeIndex === index ? palette.chart.highlight : palette.textSecondary}
                           strokeWidth={1.5}
                         />
                       )}
@@ -206,7 +206,7 @@ function AmountTrendCard({
                           y={Math.max(18, bottom - h - 10)}
                           fontSize={12}
                           fontWeight="600"
-                          fill={palette.info}
+                          fill={palette.chart.highlight}
                           textAnchor={index === series.length - 1 ? 'end' : 'middle'}
                         >
                           {maskAmount(formatAmount(item[metric], ''), hidden)}
@@ -244,14 +244,14 @@ function AmountTrendCard({
                   >
                     <Text
                       style={{
-                        color: activeIndex === index ? palette.info : palette.textSecondary,
+                        color: activeIndex === index ? palette.chart.highlight : palette.textSecondary,
                         fontSize: 12,
                       }}
                     >
                       {item.label}
                     </Text>
                     {currentPeriod && index === series.length - 1 ? (
-                      <Text style={{ color: palette.info, fontSize: 11 }}>{t('dates.inProgress')}</Text>
+                      <Text style={{ color: palette.chart.highlight, fontSize: 11 }}>{t('dates.inProgress')}</Text>
                     ) : null}
                   </View>
                 ))}
@@ -306,13 +306,17 @@ export function BalanceWaterfallCard({
           {
             label: t('report.otherConsumption'),
             delta: -otherExpense,
-            color: palette.textTertiary,
+            color: palette.textHint,
             share: normalExpense > 0 ? otherExpense / normalExpense : undefined,
           },
         ]
       : []),
     ...(goalDeposits > 0 ? [{ label: t('report.goalDeposits'), delta: -goalDeposits, color: palette.expense }] : []),
-    { label: t('report.balance'), delta: balance, color: balance < 0 ? palette.danger : palette.info },
+    {
+      label: t('report.balance'),
+      delta: balance,
+      color: balance < 0 ? palette.chart.negativeBalance : palette.chart.balance,
+    },
   ];
 
   return (
@@ -385,7 +389,7 @@ export function SavingsRateTrendCard({
       </View>
       {hidden ? null : !hasData ? (
         <View style={styles.emptyBox}>
-          <SymbolView name="chart.line.uptrend.xyaxis" tintColor={palette.textTertiary} size={36} />
+          <SymbolView name="chart.line.uptrend.xyaxis" tintColor={palette.iconMuted} size={36} />
           <ThemedText style={{ color: palette.textSecondary }}>{t('report.savingsRateZero')}</ThemedText>
         </View>
       ) : (
@@ -398,7 +402,7 @@ export function SavingsRateTrendCard({
                 width={axisW - 8}
                 yOf={yOf}
                 chartRight={chartRight}
-                color={palette.textTertiary}
+                color={palette.textHint}
                 gridColor={palette.separator}
                 formatter={(value) => `${Math.round(value * 100)}%`}
               />
@@ -406,7 +410,7 @@ export function SavingsRateTrendCard({
               <Polyline
                 points={points}
                 fill="none"
-                stroke={palette.info}
+                stroke={palette.chart.highlight}
                 strokeWidth={2.5}
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -415,13 +419,13 @@ export function SavingsRateTrendCard({
                 item.rate == null ? null : (
                   <G key={index}>
                     {focusedIndex === index ? (
-                      <Circle cx={xOf(index)} cy={yOf(item.rate)} r={8} fill={palette.accentTint} />
+                      <Circle cx={xOf(index)} cy={yOf(item.rate)} r={8} fill={palette.chart.highlight} opacity={0.16} />
                     ) : null}
                     <Circle
                       cx={xOf(index)}
                       cy={yOf(item.rate)}
                       r={focusedIndex === index ? 5 : 3}
-                      fill={palette.info}
+                      fill={palette.chart.highlight}
                     />
                   </G>
                 ),
@@ -460,7 +464,7 @@ export function SavingsRateTrendCard({
                 style={[
                   styles.trendLabel,
                   {
-                    color: focusedIndex === index ? palette.info : palette.textTertiary,
+                    color: focusedIndex === index ? palette.chart.highlight : palette.textHint,
                   },
                 ]}
               >

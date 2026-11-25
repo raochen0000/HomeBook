@@ -143,7 +143,7 @@ export default function AppleScreen() {
           <View style={[styles.statusPill, { backgroundColor: palette.cardPill }]}>
             <SymbolView
               name={hasApple ? 'checkmark.circle.fill' : 'circle'}
-              tintColor={hasApple ? palette.success : palette.textTertiary}
+              tintColor={hasApple ? palette.state.success.foreground : palette.iconMuted}
               size={14}
             />
             <Text style={[styles.statusText, { color: hasApple ? palette.textPrimary : palette.textSecondary }]}>
@@ -172,7 +172,7 @@ export default function AppleScreen() {
 
         {/* 主操作 */}
         {!supported ? (
-          <Text style={[styles.hint, { color: palette.textTertiary, textAlign: 'center' }]}>
+          <Text style={[styles.hint, { color: palette.textHint, textAlign: 'center' }]}>
             {t('account.appleIosOnly')}
           </Text>
         ) : hasApple ? (
@@ -183,12 +183,14 @@ export default function AppleScreen() {
               style={[styles.unbind, { borderColor: palette.separator, opacity: busy || !canUnbindApple ? 0.6 : 1 }]}
             >
               {busy ? (
-                <ActivityIndicator color={palette.danger} />
+                <ActivityIndicator color={palette.state.danger.foreground} />
               ) : (
-                <Text style={[styles.unbindText, { color: palette.danger }]}>{t('account.unbindApple')}</Text>
+                <Text style={[styles.unbindText, { color: palette.state.danger.foreground }]}>
+                  {t('account.unbindApple')}
+                </Text>
               )}
             </Pressable>
-            <Text style={[styles.hint, { color: palette.textTertiary }]}>
+            <Text style={[styles.hint, { color: palette.textHint }]}>
               {canUnbindApple ? t('account.unbindAppleHint') : t('account.appleOnlyIdentity')}
             </Text>
           </>
@@ -209,7 +211,7 @@ export default function AppleScreen() {
                 </>
               )}
             </Pressable>
-            <Text style={[styles.hint, { color: palette.textTertiary }]}>{t('account.bindAppleHint')}</Text>
+            <Text style={[styles.hint, { color: palette.textHint }]}>{t('account.bindAppleHint')}</Text>
           </>
         )}
       </ScrollView>

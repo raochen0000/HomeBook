@@ -1,7 +1,7 @@
 import { type FamilyMembership, type SavingsGoal, type Transaction } from '@/api';
 import { ThemedText } from '@/components/themed-text';
 import { UserAvatar } from '@/components/user-avatar';
-import { Radius, Space, usePalette } from '@/constants/design';
+import { budgetProgressColor, Radius, Space, usePalette } from '@/constants/design';
 import { MAX_FAMILY_MEMBERS } from '@/constants/family';
 import { useFamilyCurrency } from '@/features/family/currency-context';
 import { t, useLocalePreference } from '@/i18n';
@@ -107,11 +107,11 @@ export function FamilyCollaborationCard({
             <ThemedText style={[styles.collaborationTitle, { color: palette.textPrimary }]}>
               {t('family.collaboration')}
             </ThemedText>
-            <ThemedText style={[styles.collaborationCount, { color: palette.textTertiary }]}>
+            <ThemedText style={[styles.collaborationCount, { color: palette.textHint }]}>
               {memberCount}/{MAX_FAMILY_MEMBERS}
             </ThemedText>
           </View>
-          <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={16} />
+          <SymbolView name="chevron.right" tintColor={palette.iconMuted} size={16} />
         </Pressable>
 
         {membersMessage ? (
@@ -162,13 +162,13 @@ export function FamilyCollaborationCard({
                   <CollaborationStat
                     label={t('family.monthJoin')}
                     value={`${monthParticipantCount} ${t('common.peopleUnit')}`}
-                    color={palette.success}
+                    color={palette.state.success.foreground}
                   />
                   <View style={[styles.collaborationStatDivider, { backgroundColor: palette.separator }]} />
                   <CollaborationStat
                     label={t('family.streakShort')}
                     value={`${myStreak} ${t('common.dayUnit')}`}
-                    color={palette.warning}
+                    color={palette.state.warning.foreground}
                   />
                   <View style={[styles.collaborationStatDivider, { backgroundColor: palette.separator }]} />
                   <CollaborationStat
@@ -220,13 +220,16 @@ export function FamilyCollaborationCard({
         <View style={styles.collaborationActions}>
           <Pressable
             onPress={onRecord}
-            style={[styles.collaborationAction, { backgroundColor: palette.ink }]}
+            style={({ pressed }) => [
+              styles.collaborationAction,
+              { backgroundColor: pressed ? palette.primaryButton.pressed : palette.primaryButton.bg },
+            ]}
             accessibilityRole="button"
             accessibilityLabel={t('home.recordCta')}
             accessibilityHint={t('home.recordA11yHint')}
           >
-            <SymbolView name="square.and.pencil" tintColor={palette.onInk} size={17} />
-            <ThemedText style={[styles.collaborationActionText, { color: palette.onInk }]}>
+            <SymbolView name="square.and.pencil" tintColor={palette.primaryButton.fg} size={17} />
+            <ThemedText style={[styles.collaborationActionText, { color: palette.primaryButton.fg }]}>
               {t('home.recordCta')}
             </ThemedText>
           </Pressable>
@@ -296,7 +299,7 @@ export function FamilyNowCard({
   const { formatAmount } = useFamilyCurrency();
   const level = budgetLevel(budgetPct);
   useLocalePreference();
-  const budgetColor = level === 'danger' ? palette.danger : level === 'warning' ? palette.warning : palette.accent;
+  const budgetColor = budgetProgressColor(palette, level);
   const goalPct =
     goal && goal.target_amount > 0 ? Math.min(100, Math.round((goal.saved_amount / goal.target_amount) * 100)) : 0;
   const goalRemain = goal ? Math.max(0, goal.target_amount - goal.saved_amount) : 0;
@@ -316,11 +319,11 @@ export function FamilyNowCard({
             </View>
             <View style={styles.nowHeadR}>
               {budgetSet ? (
-                <ThemedText style={[styles.nowMeta, { color: palette.textTertiary }]}>
+                <ThemedText style={[styles.nowMeta, { color: palette.textHint }]}>
                   {t('family.daysToEnd', { days: daysLeft })}
                 </ThemedText>
               ) : null}
-              <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={13} />
+              <SymbolView name="chevron.right" tintColor={palette.iconMuted} size={13} />
             </View>
           </View>
           {!budgetMessage && budgetSet ? (
@@ -337,7 +340,7 @@ export function FamilyNowCard({
                 </View>
                 <ThemedText style={[styles.nowPct, { color: budgetColor }]}>{budgetPct}%</ThemedText>
               </View>
-              <View style={[styles.nowTrack, { backgroundColor: palette.separator }]}>
+              <View style={[styles.nowTrack, { backgroundColor: palette.controlTrack }]}>
                 <View
                   style={[styles.nowFill, { backgroundColor: budgetColor, width: `${Math.min(100, budgetPct)}%` }]}
                 />
@@ -367,7 +370,7 @@ export function FamilyNowCard({
                   {goal.name}
                 </ThemedText>
               </View>
-              <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={13} />
+              <SymbolView name="chevron.right" tintColor={palette.iconMuted} size={13} />
             </View>
             <View style={styles.nowAmountRow}>
               <View style={styles.nowAmountLeft}>
@@ -381,7 +384,7 @@ export function FamilyNowCard({
               </View>
               <ThemedText style={[styles.nowPct, { color: palette.accent }]}>{goalPct}%</ThemedText>
             </View>
-            <View style={[styles.nowTrack, { backgroundColor: palette.separator }]}>
+            <View style={[styles.nowTrack, { backgroundColor: palette.controlTrack }]}>
               <View style={[styles.nowFill, { backgroundColor: palette.accent, width: `${goalPct}%` }]} />
             </View>
             <ThemedText style={[styles.nowFoot, { color: palette.textSecondary }]}>
@@ -398,7 +401,7 @@ export function FamilyNowCard({
                   {t('family.savingsGoals')}
                 </ThemedText>
               </View>
-              <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={13} />
+              <SymbolView name="chevron.right" tintColor={palette.iconMuted} size={13} />
             </View>
             <ThemedText style={[styles.nowFoot, { color: palette.textSecondary }]}>
               {savingsMessage ?? t('family.startGoal')}
@@ -429,12 +432,20 @@ export function InviteGuideCard({
       </View>
       <ThemedText style={[styles.inviteTitle, { color: palette.textPrimary }]}>{t('family.soloTitle')}</ThemedText>
       <ThemedText style={[styles.inviteBody, { color: palette.textSecondary }]}>{t('family.soloBody')}</ThemedText>
-      <Pressable style={[styles.invitePrimary, { backgroundColor: palette.ink }]} onPress={onGenerate}>
-        <SymbolView name="person.crop.circle.badge.plus" tintColor={palette.onInk} size={18} />
-        <ThemedText style={[styles.invitePrimaryText, { color: palette.onInk }]}>{t('family.generateCode')}</ThemedText>
+      <Pressable
+        style={({ pressed }) => [
+          styles.invitePrimary,
+          { backgroundColor: pressed ? palette.primaryButton.pressed : palette.primaryButton.bg },
+        ]}
+        onPress={onGenerate}
+      >
+        <SymbolView name="person.crop.circle.badge.plus" tintColor={palette.primaryButton.fg} size={18} />
+        <ThemedText style={[styles.invitePrimaryText, { color: palette.primaryButton.fg }]}>
+          {t('family.generateCode')}
+        </ThemedText>
       </Pressable>
       <Pressable onPress={onScan}>
-        <ThemedText style={[styles.inviteGhost, { color: palette.accent }]}>{t('family.orScan')}</ThemedText>
+        <ThemedText style={[styles.inviteGhost, { color: palette.link }]}>{t('family.orScan')}</ThemedText>
       </Pressable>
     </View>
   );
@@ -455,13 +466,16 @@ export function QuickTile({
 }) {
   const palette = usePalette();
   return (
-    <Pressable onPress={onPress} style={[styles.quickTile, { backgroundColor: palette.card }]}>
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.quickTile, { backgroundColor: pressed ? palette.pressed : palette.card }]}
+    >
       {/* 单色近黑图标：与黑按钮同语言，全页彩色只留给金额/进度/选中（DESIGN §2 黑白灰骨架）。 */}
       <SymbolView name={icon} tintColor={palette.textPrimary} size={26} />
       <ThemedText style={[styles.quickTitle, { color: palette.textPrimary }]} numberOfLines={2}>
         {title}
       </ThemedText>
-      <ThemedText style={[styles.quickSub, { color: palette.textTertiary }]} numberOfLines={1}>
+      <ThemedText style={[styles.quickSub, { color: palette.textHint }]} numberOfLines={1}>
         {sub}
       </ThemedText>
     </Pressable>
@@ -487,8 +501,8 @@ export function ManageRow({
 }) {
   const palette = usePalette();
   // 非危险项图标用近黑，与快捷功能瓦片同语言；危险项（解散/退出）保持红。
-  const tint = danger ? palette.danger : palette.textPrimary;
-  const titleColor = danger ? palette.danger : palette.textPrimary;
+  const tint = danger ? palette.state.danger.foreground : palette.textPrimary;
+  const titleColor = danger ? palette.state.danger.foreground : palette.textPrimary;
   return (
     <Pressable onPress={onPress} disabled={disabled} style={[styles.manageRow, { opacity: disabled ? 0.4 : 1 }]}>
       <SymbolView name={icon} tintColor={tint} size={20} />
@@ -496,7 +510,7 @@ export function ManageRow({
         <ThemedText style={[styles.manageTitle, { color: titleColor }]}>{title}</ThemedText>
         <ThemedText style={[styles.manageSub, { color: palette.textSecondary }]}>{sub}</ThemedText>
       </View>
-      {!danger ? <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={14} /> : null}
+      {!danger ? <SymbolView name="chevron.right" tintColor={palette.iconMuted} size={14} /> : null}
     </Pressable>
   );
 }

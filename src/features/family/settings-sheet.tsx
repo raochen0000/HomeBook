@@ -36,7 +36,7 @@ import { SwiftUITextField } from '@/components/swift-ui-text-field';
 import { PageSheet } from '@/components/page-sheet';
 import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
 import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
-import { Radius, Space, useSheetPalette } from '@/constants/design';
+import { FixedColors, Radius, Space, useSheetPalette } from '@/constants/design';
 import { alertOk, t, useLocalePreference } from '@/i18n';
 import { CURRENCIES, CURRENCY_CODES, isCurrencyCode, type CurrencyCode } from '@/lib/currency';
 import { isNetworkAvailable } from '@/lib/query-network';
@@ -253,7 +253,7 @@ function SettingsForm({
               <Image source={coverUrl} style={styles.cover} contentFit="cover" transition={150} />
             ) : (
               <View style={[styles.cover, styles.coverFallback, { backgroundColor: palette.accent }]}>
-                <SymbolView name="house.fill" tintColor={palette.onAccent} size={42} />
+                <SymbolView name="house.fill" tintColor={FixedColors.onPhoto} size={42} />
               </View>
             )}
 
@@ -289,7 +289,7 @@ function SettingsForm({
                 <Image source={avatarUrl} style={styles.avatar} contentFit="cover" transition={150} />
               ) : (
                 <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: palette.accent }]}>
-                  <Text style={[styles.avatarFallbackText, { color: palette.onAccent }]}>{t('family.badge')}</Text>
+                  <Text style={[styles.avatarFallbackText, { color: FixedColors.onPhoto }]}>{t('family.badge')}</Text>
                 </View>
               )}
               {uploadAvatarM.isPending ? (
@@ -343,12 +343,12 @@ function SettingsForm({
           </View>
 
           {nameTouched && !nameValid ? (
-            <Text style={[styles.validation, { color: palette.danger }]}>
+            <Text style={[styles.validation, { color: palette.state.danger.foreground }]}>
               {t('family.nameRange', { min: NAME_MIN, max: NAME_MAX })}
             </Text>
           ) : null}
           {sloganTouched && !sloganValid ? (
-            <Text style={[styles.validation, { color: palette.danger }]}>
+            <Text style={[styles.validation, { color: palette.state.danger.foreground }]}>
               {t('family.mottoRange', { min: SLOGAN_MIN, max: SLOGAN_MAX })}
             </Text>
           ) : null}
@@ -362,7 +362,7 @@ function SettingsForm({
             </Text>
           </View>
           <View style={styles.ruleHint} accessible accessibilityLabel={t('family.tzHint')}>
-            <Text style={[styles.ruleHintText, { color: palette.textTertiary }]} numberOfLines={1}>
+            <Text style={[styles.ruleHintText, { color: palette.textHint }]} numberOfLines={1}>
               {t('family.tzHint')}
             </Text>
           </View>
@@ -384,14 +384,14 @@ function SettingsForm({
                 ? `${t(CURRENCIES[visibleCurrency].nameKey)} ${visibleCurrency} (${CURRENCIES[visibleCurrency].symbol})`
                 : '—'}
             </Text>
-            {isOwner ? <SymbolView name="chevron.right" tintColor={palette.textTertiary} size={14} /> : null}
+            {isOwner ? <SymbolView name="chevron.right" tintColor={palette.iconMuted} size={14} /> : null}
           </Pressable>
           <View style={styles.ruleHint}>
-            <Text style={[styles.ruleHintText, { color: palette.textTertiary }]}>{t('currency.hint')}</Text>
+            <Text style={[styles.ruleHintText, { color: palette.textHint }]}>{t('currency.hint')}</Text>
           </View>
 
           {!isOwner ? (
-            <Text style={[styles.readOnlyHint, { color: palette.textTertiary }]}>{t('family.ownerOnlyEdit')}</Text>
+            <Text style={[styles.readOnlyHint, { color: palette.textHint }]}>{t('family.ownerOnlyEdit')}</Text>
           ) : null}
         </ScrollView>
       </SafeAreaView>
@@ -723,7 +723,7 @@ function EditableRow({
           </Text>
         )}
         <Text
-          style={[styles.counter, { color: invalid ? palette.danger : palette.textTertiary }]}
+          style={[styles.counter, { color: invalid ? palette.state.danger.foreground : palette.textHint }]}
         >{`${count}/${max}`}</Text>
       </View>
     </View>

@@ -11,7 +11,7 @@ import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { SlideToConfirm } from '@/components/ui/slide-to-confirm';
-import { Radius, Space, usePalette } from '@/constants/design';
+import { FixedColors, Radius, Space, usePalette } from '@/constants/design';
 import { t, useLocalePreference } from '@/i18n';
 
 export function DangerConfirmSheet({
@@ -104,10 +104,10 @@ export function DangerConfirmSheet({
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[styles.scrim, { backgroundColor: 'rgba(0,0,0,0.45)' }]}
+        style={[styles.scrim, { backgroundColor: FixedColors.dialogScrim }]}
       >
         <View style={[styles.card, { backgroundColor: palette.elevated, borderColor: palette.separator }]}>
-          <Text style={[styles.title, { color: palette.danger }]}>{title}</Text>
+          <Text style={[styles.title, { color: palette.state.danger.foreground }]}>{title}</Text>
           <Text style={[styles.message, { color: palette.textSecondary }]}>{message}</Text>
 
           <Text style={[styles.matchLabel, { color: palette.textSecondary }]}>{matchLabel}</Text>
@@ -119,13 +119,13 @@ export function DangerConfirmSheet({
               setError(null);
             }}
             placeholder={matchValue}
-            placeholderTextColor={palette.textTertiary}
+            placeholderTextColor={palette.textHint}
             autoCapitalize="none"
             autoCorrect={false}
             editable={!pending}
           />
 
-          {error ? <Text style={[styles.error, { color: palette.danger }]}>{error}</Text> : null}
+          {error ? <Text style={[styles.error, { color: palette.state.danger.foreground }]}>{error}</Text> : null}
 
           <View style={styles.slideWrap}>
             <SlideToConfirm
@@ -139,7 +139,7 @@ export function DangerConfirmSheet({
           </View>
 
           <Pressable onPress={handleClose} hitSlop={8} style={styles.cancel} disabled={pending}>
-            <Text style={{ color: palette.info, fontSize: 16 }}>{t('common.cancel')}</Text>
+            <Text style={{ color: palette.link, fontSize: 16 }}>{t('common.cancel')}</Text>
           </Pressable>
         </View>
       </KeyboardAvoidingView>
