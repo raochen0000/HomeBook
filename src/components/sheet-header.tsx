@@ -74,6 +74,7 @@ export function HeaderIconButton({
   label,
   tintColor,
   disabled,
+  confirm = false,
   onPress,
 }: {
   icon: SymbolViewProps['name'];
@@ -81,6 +82,7 @@ export function HeaderIconButton({
   label: string;
   tintColor: string;
   disabled?: boolean;
+  confirm?: boolean;
   onPress: () => void;
 }) {
   const palette = useSheetPalette();
@@ -95,11 +97,12 @@ export function HeaderIconButton({
           controlSize('large'),
           frame({ width: SLOT_SIZE, height: SLOT_SIZE }),
           buttonStyle('plain'),
-          foregroundColor(disabled ? palette.textTertiary : tintColor),
+          foregroundColor(disabled ? palette.textTertiary : confirm ? '#FFFFFF' : tintColor),
           glassEffect({
             glass: {
               variant: 'regular',
               interactive: !disabled,
+              ...(confirm && !disabled ? { tint: tintColor } : {}),
             },
             shape: 'circle',
           }),
@@ -151,7 +154,8 @@ export function SheetHeader({
             <HeaderIconButton
               icon="checkmark"
               label={t('common.save')}
-              tintColor={confirmDisabled ? palette.textTertiary : palette.textPrimary}
+              tintColor={palette.accent}
+              confirm
               disabled={confirmDisabled}
               onPress={onConfirm}
             />
