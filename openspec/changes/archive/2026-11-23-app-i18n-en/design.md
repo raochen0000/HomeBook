@@ -63,7 +63,9 @@ App 内通知中心 `describe()` 用客户端 `t()`，不依赖推送模板。
 
 ### 6. 法律与帮助进同一套资源
 
-FAQ 与用户协议 / 隐私政策的英文译文进 `help.json` / `legal.json`，与中文一并打进包。公开网页 `docs/public-site` 不在本期改（仍中文站点）。
+FAQ 与用户协议 / 隐私政策的英文译文进 `help.json` / `legal.json`，与中文一并打进包。公开网页不在本期多语言改造范围内。
+
+> 现行官网资源位于仓库根目录 `website/`，通过 Cloudflare Pages 托管；原 `docs/public-site/` 已清理。该目录包含官网首页、用户协议、隐私政策和支持页面，目前为中文站点。
 
 ## Risks / Trade-offs
 
