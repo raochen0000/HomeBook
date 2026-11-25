@@ -201,8 +201,6 @@ const zhHans = {
     devicesTitle: '在设备间轻松登录',
     devicesBody: '使用 iCloud 钥匙串，帮你在所有 Apple 设备上自动登录。',
     tagline: '每一笔都是一家人生活的痕迹',
-    tagline1: '和家人一起记账',
-    tagline2: '管理每一笔生活开支',
     otherWays: '其它方式登录',
     agreeLead: '登录即表示你已阅读并同意',
     termsLink: '《用户协议》',

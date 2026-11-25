@@ -210,8 +210,7 @@ export function LoginScreen() {
             <View style={styles.brand}>
               <Image source={require('@/assets/images/icon.png')} style={styles.logo} contentFit="contain" />
               <Text style={[styles.logoText, { color: palette.textPrimary }]}>{t('appName')}</Text>
-              <Text style={[styles.tagline, { color: palette.textSecondary }]}>{t('auth.tagline1')}</Text>
-              <Text style={[styles.tagline, { color: palette.textSecondary }]}>{t('auth.tagline2')}</Text>
+              <Text style={[styles.tagline, { color: palette.textSecondary }]}>{t('auth.tagline')}</Text>
             </View>
 
             <View
@@ -756,7 +755,6 @@ const styles = StyleSheet.create({
     gap: Space[2],
     height: 52,
     borderRadius: Radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 1,
@@ -771,7 +769,7 @@ const styles = StyleSheet.create({
   appleSheetAnchor: { position: 'absolute', width: 0, height: 0 },
   appleSheetFrame: { paddingHorizontal: Space[5] },
   appleSheet: {
-    paddingTop: Space[4],
+    paddingTop: Space[6],
     paddingBottom: Space[5],
     alignItems: 'center',
     gap: Space[2],
