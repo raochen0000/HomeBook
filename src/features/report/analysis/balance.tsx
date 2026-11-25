@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useRef, useState, type ComponentRef, type RefObject } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type Category, type ReportAnalytics } from '@/api';
 import { Radius, Space, useCategoryColors, usePalette } from '@/constants/design';
 import { WaterfallGraph, type WaterfallItem } from '@/features/report/waterfall-graph';
@@ -11,18 +12,49 @@ import type { AnalyticsRange } from './route';
 import { SectionCard, useReportCurrency } from './shared';
 import { categoriesFor } from './category';
 
-function WaterfallChart({ rows, hidden }: { rows: WaterfallItem[]; hidden: boolean }) {
+function WaterfallChart({
+  rows,
+  hidden,
+  scrollRef,
+  scrollY,
+}: {
+  rows: WaterfallItem[];
+  hidden: boolean;
+  scrollRef: RefObject<ComponentRef<typeof ScrollView> | null>;
+  scrollY: RefObject<number>;
+}) {
   const currency = useReportCurrency();
   const palette = usePalette();
+  const insets = useSafeAreaInsets();
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const rowRefs = useRef<(ComponentRef<typeof View> | null)[]>([]);
+
+  const selectBar = (index: number) => {
+    setSelectedIndex(index);
+    const scroll = scrollRef.current;
+    const row = rowRefs.current[index];
+    if (!scroll || !row) return;
+    scroll.measureInWindow((_x, scrollTop, _width, scrollHeight) => {
+      row.measureInWindow((_rowX, rowTop, _rowWidth, rowHeight) => {
+        const offset =
+          rowTop < scrollTop
+            ? rowTop - scrollTop
+            : Math.max(0, rowTop + rowHeight - (scrollTop + scrollHeight - insets.bottom - Space[3]));
+        if (offset !== 0) scroll.scrollTo({ y: Math.max(0, scrollY.current + offset), animated: true });
+      });
+    });
+  };
 
   return (
     <>
-      <WaterfallGraph rows={rows} hidden={hidden} selectedIndex={selectedIndex} onSelect={setSelectedIndex} />
+      <WaterfallGraph rows={rows} hidden={hidden} selectedIndex={selectedIndex} onSelect={selectBar} />
       <View style={styles.waterfallList}>
         {rows.map((row, index) => (
           <Pressable
             key={index}
+            ref={(node) => {
+              rowRefs.current[index] = node;
+            }}
             accessibilityRole="button"
             accessibilityLabel={`${row.label} · ${currency(Math.abs(row.delta), signForNet(row.delta), hidden)}`}
             accessibilityState={{ selected: selectedIndex === index }}
@@ -53,12 +85,16 @@ export function BalanceAnalysis({
   range,
   hidden,
   period,
+  scrollRef,
+  scrollY,
 }: {
   analytics: ReportAnalytics;
   categories: Category[];
   range: AnalyticsRange;
   hidden: boolean;
   period: string;
+  scrollRef: RefObject<ComponentRef<typeof ScrollView> | null>;
+  scrollY: RefObject<number>;
 }) {
   const currency = useReportCurrency();
   const palette = usePalette();
@@ -120,7 +156,7 @@ export function BalanceAnalysis({
       <SectionCard>
         <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('report.familyBreakdown')}</Text>
 
-        <WaterfallChart rows={rows} hidden={hidden} />
+        <WaterfallChart rows={rows} hidden={hidden} scrollRef={scrollRef} scrollY={scrollY} />
       </SectionCard>
     </>
   );

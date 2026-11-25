@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -47,6 +47,8 @@ export function ReportAnalysisScreen({ view }: { view: ReportAnalysisView }) {
 function ReportTopicAnalysisScreen({ view }: { view: Exclude<ReportAnalysisView, 'top-expenses'> }) {
   useLocalePreference();
   const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollY = useRef(0);
   const [viewportHeight, setViewportHeight] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
   const rawParams = useLocalSearchParams<'/report/[view]', RouteParams>();
@@ -165,6 +167,11 @@ function ReportTopicAnalysisScreen({ view }: { view: Exclude<ReportAnalysisView,
 
   return (
     <ScrollView
+      ref={scrollRef}
+      onScroll={(event) => {
+        scrollY.current = event.nativeEvent.contentOffset.y;
+      }}
+      scrollEventThrottle={16}
       contentInsetAdjustmentBehavior="never"
       onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
       onContentSizeChange={(_width, height) => setContentHeight(height)}
@@ -261,6 +268,8 @@ function ReportTopicAnalysisScreen({ view }: { view: Exclude<ReportAnalysisView,
               range={range}
               hidden={hidden}
               period={period}
+              scrollRef={scrollRef}
+              scrollY={scrollY}
             />
           ) : null}
           {view === 'member' && incomeQ.data ? (
