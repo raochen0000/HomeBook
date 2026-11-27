@@ -5,6 +5,9 @@ import {
   remainingCategoryAmount,
   initialSummaryPeriod,
   shiftSummaryPeriod,
+  navigateSummaryPeriod,
+  summaryHeaderProgress,
+  summaryRestoredScrollOffset,
   selectAttentionBudget,
 } from './monthly-summary-logic';
 
@@ -32,6 +35,42 @@ describe('monthly summary', () => {
     expect(shiftSummaryPeriod('2026-12', 1)).toBe('2027-01');
     expect(shiftSummaryPeriod('2026-10', 1)).toBe('2026-11');
     expect(shiftSummaryPeriod('0099-12', 1)).toBe('0100-01');
+  });
+
+  it('keeps the reading position when changing months from the header', () => {
+    const initial = { period: '2026-11', scrollDistance: 0, keepHeader: false };
+    const previous = navigateSummaryPeriod(initial, -1, '2026-09', '2026-11', 320);
+    expect(previous).toEqual({ period: '2026-10', scrollDistance: 320, keepHeader: true });
+    const earlier = navigateSummaryPeriod(previous, -1, '2026-09', '2026-11', 320);
+    expect(earlier).toEqual({ period: '2026-09', scrollDistance: 320, keepHeader: true });
+    expect(navigateSummaryPeriod(earlier, -1, '2026-09', '2026-11', 320)).toBe(earlier);
+    expect(navigateSummaryPeriod(earlier, 1, '2026-09', '2026-11', null)).toEqual({
+      period: '2026-10',
+      scrollDistance: 0,
+      keepHeader: false,
+    });
+  });
+
+  it('clamps the restored reading position when the next month has less content', () => {
+    expect(summaryRestoredScrollOffset(320, 1500, 800, 100)).toBe(220);
+    expect(summaryRestoredScrollOffset(320, 760, 800, 100)).toBe(-40);
+    expect(summaryRestoredScrollOffset(320, 600, 800, 100)).toBe(-100);
+    expect(summaryRestoredScrollOffset(320, 600, 800, 0)).toBe(0);
+  });
+
+  it('finishes the transition with the original gap between the cover and the control', () => {
+    // A transparent native header begins with a negative content offset.
+    expect(summaryHeaderProgress(-100, 100, 64, 10)).toBe(0);
+    expect(summaryHeaderProgress(-73, 100, 64, 10)).toBe(0.5);
+    expect(summaryHeaderProgress(-47, 100, 64, 10)).toBeLessThan(1);
+    expect(summaryHeaderProgress(-46, 100, 64, 10)).toBe(1);
+    expect(summaryHeaderProgress(20, 100, 64, 10)).toBe(1);
+
+    // Opaque headers start at zero; the measured control can grow with text size.
+    expect(summaryHeaderProgress(-12, 0, 88, 10)).toBe(0);
+    expect(summaryHeaderProgress(39, 0, 88, 10)).toBe(0.5);
+    expect(summaryHeaderProgress(78, 0, 88, 10)).toBe(1);
+    expect(summaryHeaderProgress(10, 0, 10, 10)).toBe(0);
   });
 
   it('selects the highest budget ratio, preserving ties and skipping unset budgets', () => {

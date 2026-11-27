@@ -13,19 +13,26 @@ import { SymbolView } from 'expo-symbols';
 import { Image } from 'expo-image';
 import { Stack, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   PanResponder,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
   useColorScheme,
   useWindowDimensions,
+  type ScrollViewInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated, {
+  useAnimatedReaction,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { onlineManager } from '@tanstack/react-query';
 
 import {
@@ -46,7 +53,9 @@ import {
   budgetStatus,
   remainingCategoryAmount,
   initialSummaryPeriod,
-  shiftSummaryPeriod,
+  navigateSummaryPeriod,
+  summaryHeaderProgress,
+  summaryRestoredScrollOffset,
   selectAttentionBudget,
 } from '@/features/report/monthly-summary-logic';
 import { StatementProgress, SummaryLoadErrorState } from '@/features/report/monthly-summary-ui';
@@ -55,6 +64,8 @@ import { displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { currentPeriodInTimeZone } from '@/lib/format';
 import { fixedControlHeaderOptions, usesNativeGlassHeader } from '@/lib/native-header';
 import { isNetworkAvailable, requestNetworkRecovery } from '@/lib/query-network';
+
+const PERIOD_BAR_VERTICAL_MARGIN = 10;
 
 /** 「YYYY 年 M 月」基础标题；进行中实例在外层追加「· 截至今日」。 */
 function periodLabel(period: string): string {
@@ -71,6 +82,15 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
   const router = useRouter();
   const headerHeight = useHeaderHeight();
   const [periodBarHeight, setPeriodBarHeight] = useState(64);
+  const [headerPeriodActive, setHeaderPeriodActive] = useState(false);
+  const headerProgress = useSharedValue(0);
+  const scrollDistance = useSharedValue(0);
+  const keepHeaderUntilScroll = useSharedValue(false);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const scrollLayout = useRef<{ contentHeight: number | null; viewportHeight: number | null }>({
+    contentHeight: null,
+    viewportHeight: null,
+  });
   const palette = usePalette();
   const { locale } = useLocalePreference();
   const catsQ = useAllCategories();
@@ -78,7 +98,12 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
   const profileQ = useMyProfile();
 
   const cur = currentPeriodInTimeZone(familyQ.data?.timezone);
-  const [period, setPeriod] = useState(() => initialSummaryPeriod(initialPeriod, cur));
+  const [periodView, setPeriodView] = useState(() => ({
+    period: initialSummaryPeriod(initialPeriod, cur),
+    scrollDistance: 0,
+    keepHeader: false,
+  }));
+  const { period } = periodView;
   const summaryQ = useMonthlySummary(period);
   const storyQ = useMonthlySummaryStory(period);
   const budgetQ = useBudget(period);
@@ -108,30 +133,36 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
   const canPrev = period > minPeriod;
   const canNext = period < cur;
 
-  // 翻月：函数式更新里自带边界判断，无需把 period 放进依赖。
-  const goPrev = () => {
-    setSelection(null);
-    setPeriod((p) => (p > minPeriod ? shiftSummaryPeriod(p, -1) : p));
-  };
-  const goNext = () => {
-    setSelection(null);
-    setPeriod((p) => (p < cur ? shiftSummaryPeriod(p, 1) : p));
+  const changePeriod = useCallback(
+    (delta: -1 | 1, inHeader: boolean) => {
+      if ((delta === -1 && !canPrev) || (delta === 1 && !canNext)) return;
+      const headerScrollDistance = inHeader ? scrollDistance.get() : null;
+      keepHeaderUntilScroll.set(inHeader);
+      headerProgress.set(inHeader ? 1 : 0);
+      if (!inHeader) scrollDistance.set(0);
+      setSelection(null);
+      setPeriodView((view) => navigateSummaryPeriod(view, delta, minPeriod, cur, headerScrollDistance));
+    },
+    [canPrev, canNext, cur, headerProgress, keepHeaderUntilScroll, minPeriod, scrollDistance],
+  );
+
+  const changePeriodFromControl = (delta: -1 | 1, inHeader: boolean) => {
+    scrollLayout.current = { contentHeight: null, viewportHeight: null };
+    changePeriod(delta, inHeader);
   };
 
   // 横滑翻月：仅在「横向位移占主导」时接管，纵向滚动交给内部 ScrollView。
-  // 用 useMemo（普通值，非 ref）随边界重建，避免 render 期访问 ref。
   const pan = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => false,
         onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 20 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
         onPanResponderRelease: (_e, g) => {
-          if (Math.abs(g.dx) > 50) setSelection(null);
-          if (g.dx > 50) setPeriod((p) => (p > minPeriod ? shiftSummaryPeriod(p, -1) : p));
-          else if (g.dx < -50) setPeriod((p) => (p < cur ? shiftSummaryPeriod(p, 1) : p));
+          if (g.dx > 50) changePeriod(-1, false);
+          else if (g.dx < -50) changePeriod(1, false);
         },
       }),
-    [minPeriod, cur],
+    [changePeriod],
   );
 
   const data = summaryQ.data;
@@ -144,6 +175,72 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
           balance: data.income_amount - data.expense_amount,
         }
       : null;
+  const showLoading =
+    summaryQ.isLoading ||
+    (!summaryQ.data && summaryQ.isPending && isNetworkAvailable() && !familyQ.isError && !profileQ.isError);
+  const hasScrollableSummary = !showLoading && !loadFailed && !!summary;
+
+  // Preserve the header while a month selected from it is loading or has no scrollable content.
+  useEffect(() => {
+    if (!periodView.keepHeader) {
+      keepHeaderUntilScroll.set(false);
+      scrollDistance.set(0);
+      headerProgress.set(0);
+    }
+  }, [headerProgress, keepHeaderUntilScroll, periodView, scrollDistance, hasScrollableSummary]);
+
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      if (keepHeaderUntilScroll.get()) return;
+      scrollDistance.set(Math.max(0, event.contentOffset.y + event.contentInset.top));
+      headerProgress.set(
+        summaryHeaderProgress(
+          event.contentOffset.y,
+          event.contentInset.top,
+          periodBarHeight,
+          PERIOD_BAR_VERTICAL_MARGIN,
+        ),
+      );
+    },
+    onBeginDrag: (event) => {
+      keepHeaderUntilScroll.set(false);
+      scrollDistance.set(Math.max(0, event.contentOffset.y + event.contentInset.top));
+      headerProgress.set(
+        summaryHeaderProgress(
+          event.contentOffset.y,
+          event.contentInset.top,
+          periodBarHeight,
+          PERIOD_BAR_VERTICAL_MARGIN,
+        ),
+      );
+    },
+  });
+  const fixedPeriodStyle = useAnimatedStyle(() => ({ opacity: 1 - headerProgress.get() }));
+  const navigationTitleStyle = useAnimatedStyle(() => ({ opacity: 1 - headerProgress.get() }));
+  const navigationPeriodStyle = useAnimatedStyle(() => ({ opacity: headerProgress.get() }));
+  useAnimatedReaction(
+    () => headerProgress.get() >= 0.5,
+    (active, previous) => {
+      if (active !== previous) scheduleOnRN(setHeaderPeriodActive, active);
+    },
+  );
+
+  const restoreScrollPosition = () => {
+    const { contentHeight, viewportHeight } = scrollLayout.current;
+    if (!periodView.keepHeader || !keepHeaderUntilScroll.get() || contentHeight === null || viewportHeight === null) {
+      return;
+    }
+    scrollRef.current?.scrollTo({
+      y: summaryRestoredScrollOffset(
+        periodView.scrollDistance,
+        contentHeight,
+        viewportHeight,
+        usesNativeGlassHeader ? headerHeight : 0,
+      ),
+      animated: false,
+    });
+  };
+
   const dark = useColorScheme() === 'dark';
   const { width, fontScale } = useWindowDimensions();
   const compact = width < 380 || fontScale > 1.2;
@@ -239,23 +336,36 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
         ? t(storyQ.isError || storyQ.fetchStatus === 'paused' ? 'common.loadFailed' : 'common.loading')
         : t('summary.noComparison');
 
-  const fixedControl = (
-    <View style={[styles.periodBar, { backgroundColor: colors.tint }]}>
+  const renderPeriodControl = (inHeader: boolean) => (
+    <View style={[styles.periodBar, inHeader ? styles.navigationPeriodBar : { backgroundColor: colors.tint }]}>
       <Pressable
         style={styles.periodButton}
         accessibilityRole="button"
         accessibilityLabel={t('summary.previousMonth')}
-        onPress={goPrev}
+        onPress={() => changePeriodFromControl(-1, inHeader)}
         disabled={!canPrev}
       >
         <SymbolView name="chevron.left" tintColor={canPrev ? palette.textSecondary : palette.iconMuted} size={18} />
       </Pressable>
-      <Text style={[styles.periodLabel, { color: colors.ink }]}>{title}</Text>
+      <Text
+        numberOfLines={inHeader ? 1 : undefined}
+        adjustsFontSizeToFit={inHeader}
+        minimumFontScale={inHeader ? 0.8 : undefined}
+        maxFontSizeMultiplier={inHeader ? 1.2 : undefined}
+        accessibilityLabel={title}
+        style={[
+          styles.periodLabel,
+          inHeader && styles.navigationPeriodLabel,
+          { color: inHeader ? palette.textPrimary : colors.ink },
+        ]}
+      >
+        {title}
+      </Text>
       <Pressable
         style={styles.periodButton}
         accessibilityRole="button"
         accessibilityLabel={t('summary.nextMonth')}
-        onPress={goNext}
+        onPress={() => changePeriodFromControl(1, inHeader)}
         disabled={!canNext}
       >
         <SymbolView name="chevron.right" tintColor={canNext ? palette.textSecondary : palette.iconMuted} size={18} />
@@ -265,12 +375,44 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
 
   return (
     <View style={[styles.root, { backgroundColor: colors.paper }]}>
-      <Stack.Screen options={fixedControlHeaderOptions(colors.paper)} />
-      <SafeAreaView edges={['left', 'right']} style={styles.flex}>
-        {!usesNativeGlassHeader && fixedControl}
-
-        {summaryQ.isLoading ||
-        (!summaryQ.data && summaryQ.isPending && isNetworkAvailable() && !familyQ.isError && !profileQ.isError) ? (
+      <Stack.Screen
+        options={{
+          ...fixedControlHeaderOptions(colors.paper),
+          headerTitleAlign: 'center',
+          headerTitle: () => (
+            <View style={styles.navigationTitle}>
+              <Animated.View
+                pointerEvents={headerPeriodActive ? 'auto' : 'none'}
+                accessibilityElementsHidden={!headerPeriodActive}
+                importantForAccessibility={headerPeriodActive ? 'auto' : 'no-hide-descendants'}
+                style={navigationPeriodStyle}
+              >
+                {renderPeriodControl(true)}
+              </Animated.View>
+              <Animated.View
+                pointerEvents="none"
+                accessibilityElementsHidden={headerPeriodActive}
+                importantForAccessibility={headerPeriodActive ? 'no-hide-descendants' : 'auto'}
+                style={[StyleSheet.absoluteFill, styles.navigationTitleOverlay, navigationTitleStyle]}
+              >
+                <Text
+                  accessibilityRole="header"
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1.2}
+                  style={[styles.navigationTitleText, { color: palette.textPrimary }]}
+                >
+                  {t('summary.title')}
+                </Text>
+              </Animated.View>
+            </View>
+          ),
+        }}
+      />
+      <SafeAreaView
+        edges={['left', 'right']}
+        style={[styles.flex, !usesNativeGlassHeader && !hasScrollableSummary && { paddingTop: periodBarHeight }]}
+      >
+        {showLoading ? (
           <View style={styles.center}>
             <ActivityIndicator color={palette.accent} />
           </View>
@@ -305,13 +447,24 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
           </View>
         ) : (
           <View style={styles.flex} {...pan.panHandlers}>
-            <ScrollView
+            <Animated.ScrollView
               key={period}
+              ref={scrollRef}
               contentInsetAdjustmentBehavior={usesNativeGlassHeader ? 'never' : 'automatic'}
               contentInset={usesNativeGlassHeader ? { top: headerHeight } : undefined}
-              contentOffset={usesNativeGlassHeader ? { x: 0, y: -headerHeight } : undefined}
+              contentOffset={{ x: 0, y: periodView.scrollDistance - (usesNativeGlassHeader ? headerHeight : 0) }}
               scrollIndicatorInsets={usesNativeGlassHeader ? { top: headerHeight + periodBarHeight } : undefined}
-              contentContainerStyle={[styles.content, usesNativeGlassHeader && { paddingTop: periodBarHeight }]}
+              contentContainerStyle={[styles.content, { paddingTop: periodBarHeight }]}
+              onLayout={(event) => {
+                scrollLayout.current.viewportHeight = event.nativeEvent.layout.height;
+                restoreScrollPosition();
+              }}
+              onContentSizeChange={(_width, height) => {
+                scrollLayout.current.contentHeight = height;
+                restoreScrollPosition();
+              }}
+              onScroll={onScroll}
+              scrollEventThrottle={16}
             >
               <View
                 style={[
@@ -665,20 +818,19 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
                   {t(isCurrent ? 'summary.progressFootnote' : 'summary.warmCount', { count: summary.count })}
                 </Text>
               </View>
-            </ScrollView>
+            </Animated.ScrollView>
           </View>
         )}
-        {usesNativeGlassHeader && (
-          <>
-            <FixedHeaderBackdrop height={headerHeight} />
-            <View
-              onLayout={(event) => setPeriodBarHeight(event.nativeEvent.layout.height)}
-              style={[styles.fixedControl, { top: headerHeight }]}
-            >
-              {fixedControl}
-            </View>
-          </>
-        )}
+        {usesNativeGlassHeader && <FixedHeaderBackdrop height={headerHeight} />}
+        <Animated.View
+          onLayout={(event) => setPeriodBarHeight(event.nativeEvent.layout.height)}
+          pointerEvents={headerPeriodActive ? 'none' : 'box-none'}
+          accessibilityElementsHidden={headerPeriodActive}
+          importantForAccessibility={headerPeriodActive ? 'no-hide-descendants' : 'auto'}
+          style={[styles.fixedControl, { top: usesNativeGlassHeader ? headerHeight : 0 }, fixedPeriodStyle]}
+        >
+          {renderPeriodControl(false)}
+        </Animated.View>
       </SafeAreaView>
       <TransactionDetailSheet
         visible={!hidden && !!selectedId && !!detailTransaction}
@@ -693,12 +845,17 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
   fixedControl: { position: 'absolute', left: 0, right: 0, zIndex: 1 },
+  navigationTitle: { alignItems: 'center', justifyContent: 'center', maxWidth: '100%', flexShrink: 1 },
+  navigationTitleOverlay: { alignItems: 'center', justifyContent: 'center' },
+  navigationTitleText: { fontSize: 17, fontWeight: '600', textAlign: 'center' },
+  navigationPeriodBar: { marginVertical: 0, maxWidth: '100%' },
+  navigationPeriodLabel: { fontWeight: '600' },
   periodBar: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'center',
     borderRadius: 24,
-    marginVertical: 10,
+    marginVertical: PERIOD_BAR_VERTICAL_MARGIN,
     maxWidth: '90%',
   },
   periodLabel: { fontSize: 17, fontWeight: '500', textAlign: 'center', flexShrink: 1, paddingHorizontal: 6 },

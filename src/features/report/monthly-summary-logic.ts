@@ -13,6 +13,52 @@ export function shiftSummaryPeriod(period: string, delta: -1 | 1): string {
   return `${String(Math.floor(index / 12)).padStart(4, '0')}-${String((index % 12) + 1).padStart(2, '0')}`;
 }
 
+export type SummaryPeriodView = {
+  period: string;
+  scrollDistance: number;
+  keepHeader: boolean;
+};
+
+/** Header controls keep the reading position; the initial control and horizontal swipe start at the top. */
+export function navigateSummaryPeriod(
+  view: SummaryPeriodView,
+  delta: -1 | 1,
+  earliestPeriod: string,
+  currentPeriod: string,
+  headerScrollDistance: number | null,
+): SummaryPeriodView {
+  if ((delta === -1 && view.period <= earliestPeriod) || (delta === 1 && view.period >= currentPeriod)) return view;
+  return {
+    period: shiftSummaryPeriod(view.period, delta),
+    scrollDistance: Math.max(0, headerScrollDistance ?? 0),
+    keepHeader: headerScrollDistance !== null,
+  };
+}
+
+/** Clamp a preserved reading position to the new month's scrollable content. */
+export function summaryRestoredScrollOffset(
+  distance: number,
+  contentHeight: number,
+  viewportHeight: number,
+  topInset: number,
+): number {
+  const maxDistance = Math.max(0, contentHeight + topInset - viewportHeight);
+  return Math.min(Math.max(0, distance), maxDistance) - topInset;
+}
+
+/** Finish when the cover's gap below the navigation bar matches its original gap below the month control. */
+export function summaryHeaderProgress(
+  offset: number,
+  topInset: number,
+  controlHeight: number,
+  coverGap: number,
+): number {
+  'worklet';
+  const transitionDistance = controlHeight - coverGap;
+  if (transitionDistance <= 0) return 0;
+  return Math.min(1, Math.max(0, (offset + topInset) / transitionDistance));
+}
+
 /** Linear selection preserves the existing first-item ordering when ratios tie. */
 export function selectAttentionBudget(
   categories: readonly { category_id: string; amount: number }[],
