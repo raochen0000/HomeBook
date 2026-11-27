@@ -26,7 +26,8 @@ export function SummaryStat({
   fontSize?: number;
 }) {
   return (
-    <Host matchContents={{ vertical: true }} style={{ flex: 1 }}>
+    // The enclosing RN scroll view handles navigation insets; keep the stat's content from shifting as it scrolls.
+    <Host matchContents={{ vertical: true }} ignoreSafeArea="container" style={{ flex: 1 }}>
       <VStack spacing={8} modifiers={[frame({ maxWidth: 9999 })]}>
         <Text modifiers={[font({ textStyle: 'subheadline' }), foregroundColor(labelColor)]}>{label}</Text>
         <Text

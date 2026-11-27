@@ -8,6 +8,7 @@ import { useFamilyCurrency } from '@/features/family/currency-context';
  */
 import { Host, Picker, Text as UIText } from '@expo/ui/swift-ui';
 import { pickerStyle, tag } from '@expo/ui/swift-ui/modifiers';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { Fragment, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -44,6 +45,8 @@ import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cac
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { automaticCategoryColorKey, categoryColorKey, customCategoryColorKey } from '@/lib/category-style';
 import { currentPeriodInTimeZone } from '@/lib/format';
+import { usesNativeGlassHeader } from '@/lib/native-header';
+import { FixedHeaderBackdrop } from '@/components/fixed-header-backdrop';
 import { isNetworkAvailable } from '@/lib/query-network';
 
 type SymbolName = Extract<SymbolViewProps['name'], string>;
@@ -302,6 +305,8 @@ type ViewState =
 
 /** 兜底分类不可隐藏，保证记账时每种类型至少有一个可选分类。 */
 const PROTECTED_SYSTEM_NAMES = new Set(['其他支出', '其他收入']);
+const CATEGORY_SEGMENT_HEIGHT = 34;
+const CATEGORY_FIXED_HEIGHT = CATEGORY_SEGMENT_HEIGHT + Space[4] * 2;
 
 export function CategoryManageScreen() {
   const palette = useSheetPalette();
@@ -332,6 +337,7 @@ export function CategoryManageScreen() {
 
 // ── 列表 ─────────────────────────────────────────────────────────────────────
 function List({ palette, setView }: { palette: ReturnType<typeof usePalette>; setView: (v: ViewState) => void }) {
+  const headerHeight = useHeaderHeight();
   const { formatAmount } = useFamilyCurrency();
   const catColors = useCategoryColors();
   useLocalePreference();
@@ -608,8 +614,9 @@ function List({ palette, setView }: { palette: ReturnType<typeof usePalette>; se
     );
   };
 
-  if (
-    (!catsQ.data || !layoutQ.data || !hiddenQ.data) &&
+  const hasData = !!catsQ.data && !!layoutQ.data && !!hiddenQ.data;
+  const loading =
+    !hasData &&
     !categoriesTimedOut &&
     (catsQ.isLoading ||
       layoutQ.isLoading ||
@@ -617,65 +624,91 @@ function List({ palette, setView }: { palette: ReturnType<typeof usePalette>; se
       (isNetworkAvailable() &&
         !familyQ.isError &&
         !profileQ.isError &&
-        [catsQ, layoutQ, hiddenQ].some((query) => query.fetchStatus === 'paused')))
-  )
-    return <ActivityIndicator />;
-  if (!catsQ.data || !layoutQ.data || !hiddenQ.data)
-    return (
-      <View style={styles.root}>
-        <CategoryLoadError
-          onRetry={() =>
-            Promise.all([familyQ.refetch(), profileQ.refetch(), catsQ.refetch(), layoutQ.refetch(), hiddenQ.refetch()])
-          }
-        />
-      </View>
-    );
+        [catsQ, layoutQ, hiddenQ].some((query) => query.fetchStatus === 'paused')));
+
+  const fixedControl = (
+    <Host style={styles.segmentHost}>
+      <Picker
+        modifiers={[pickerStyle('segmented')]}
+        selection={type}
+        onSelectionChange={(txn) => setType(txn as CategoryType)}
+      >
+        <UIText modifiers={[tag('expense')]}>{t('record.expense')}</UIText>
+        <UIText modifiers={[tag('income')]}>{t('record.income')}</UIText>
+      </Picker>
+    </Host>
+  );
 
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]}>
       <SafeAreaView edges={['left', 'right']} style={styles.flex}>
-        {/* 悬浮磨砂标题区（自动保存型：纯标题，DESIGN §9.9）；关闭靠下滑手势 */}
+        {hasData && !usesNativeGlassHeader && fixedControl}
 
-        {/* 支出 / 收入：iOS 原生分段控件（SwiftUI Picker.segmented） */}
-        <Host style={styles.segmentHost}>
-          <Picker
-            modifiers={[pickerStyle('segmented')]}
-            selection={type}
-            onSelectionChange={(txn) => setType(txn as CategoryType)}
-          >
-            <UIText modifiers={[tag('expense')]}>{t('record.expense')}</UIText>
-            <UIText modifiers={[tag('income')]}>{t('record.income')}</UIText>
-          </Picker>
-        </Host>
-
-        <ScrollView contentContainerStyle={styles.content}>
-          <CacheInlineNotice
-            failed={hasSettledRefreshFailure([catsQ, layoutQ, hiddenQ, familyQ, profileQ])}
-            updatedAt={Math.min(catsQ.dataUpdatedAt, layoutQ.dataUpdatedAt, hiddenQ.dataUpdatedAt)}
-          />
-          {/* 新增 */}
-          <Pressable
-            onPress={() => setView({ mode: 'new', type, isGroup: true })}
-            style={[styles.addRow, { backgroundColor: palette.card }]}
-          >
-            <View style={[styles.iconDot, { backgroundColor: palette.accent }]}>
-              <SymbolView name="plus" tintColor={palette.primaryButton.fg} size={17} weight="semibold" />
-            </View>
-            <Text style={[styles.rowName, { color: palette.link }]}>{t('category.addGroup')}</Text>
-          </Pressable>
-
-          {custom.length > 0 ? (
-            <View style={styles.group}>
-              <Text style={[styles.groupTitle, { color: palette.textSecondary }]}>{t('category.custom')}</Text>
-              <View style={[styles.card, { backgroundColor: palette.card }]}>{custom.map(renderTree)}</View>
-            </View>
-          ) : null}
-
-          <View style={styles.group}>
-            <Text style={[styles.groupTitle, { color: palette.textSecondary }]}>{t('category.systemPreset')}</Text>
-            <View style={[styles.card, { backgroundColor: palette.card }]}>{system.map(renderTree)}</View>
+        {!hasData ? (
+          <View style={[styles.flex, usesNativeGlassHeader && { paddingTop: headerHeight }]}>
+            {loading ? (
+              <View style={styles.loading} accessibilityRole="progressbar" accessibilityLabel={t('common.loading')}>
+                <ActivityIndicator />
+              </View>
+            ) : (
+              <CategoryLoadError
+                onRetry={() =>
+                  Promise.all([
+                    familyQ.refetch(),
+                    profileQ.refetch(),
+                    catsQ.refetch(),
+                    layoutQ.refetch(),
+                    hiddenQ.refetch(),
+                  ])
+                }
+              />
+            )}
           </View>
-        </ScrollView>
+        ) : (
+          <ScrollView
+            contentInsetAdjustmentBehavior={usesNativeGlassHeader ? 'never' : 'automatic'}
+            contentInset={usesNativeGlassHeader ? { top: headerHeight } : undefined}
+            contentOffset={usesNativeGlassHeader ? { x: 0, y: -headerHeight } : undefined}
+            scrollIndicatorInsets={usesNativeGlassHeader ? { top: headerHeight + CATEGORY_FIXED_HEIGHT } : undefined}
+            contentContainerStyle={[
+              styles.content,
+              usesNativeGlassHeader && { paddingTop: CATEGORY_FIXED_HEIGHT + Space[4] },
+            ]}
+          >
+            <CacheInlineNotice
+              failed={hasSettledRefreshFailure([catsQ, layoutQ, hiddenQ, familyQ, profileQ])}
+              updatedAt={Math.min(catsQ.dataUpdatedAt, layoutQ.dataUpdatedAt, hiddenQ.dataUpdatedAt)}
+            />
+            {/* 新增 */}
+            <Pressable
+              onPress={() => setView({ mode: 'new', type, isGroup: true })}
+              style={[styles.addRow, { backgroundColor: palette.card }]}
+            >
+              <View style={[styles.iconDot, { backgroundColor: palette.accent }]}>
+                <SymbolView name="plus" tintColor={palette.primaryButton.fg} size={17} weight="semibold" />
+              </View>
+              <Text style={[styles.rowName, { color: palette.link }]}>{t('category.addGroup')}</Text>
+            </Pressable>
+
+            {custom.length > 0 ? (
+              <View style={styles.group}>
+                <Text style={[styles.groupTitle, { color: palette.textSecondary }]}>{t('category.custom')}</Text>
+                <View style={[styles.card, { backgroundColor: palette.card }]}>{custom.map(renderTree)}</View>
+              </View>
+            ) : null}
+
+            <View style={styles.group}>
+              <Text style={[styles.groupTitle, { color: palette.textSecondary }]}>{t('category.systemPreset')}</Text>
+              <View style={[styles.card, { backgroundColor: palette.card }]}>{system.map(renderTree)}</View>
+            </View>
+          </ScrollView>
+        )}
+        {usesNativeGlassHeader && (
+          <>
+            <FixedHeaderBackdrop height={headerHeight + (hasData ? CATEGORY_FIXED_HEIGHT : 0)} />
+            {hasData && <View style={[styles.fixedControl, { top: headerHeight }]}>{fixedControl}</View>}
+          </>
+        )}
       </SafeAreaView>
     </View>
   );
@@ -987,6 +1020,8 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  fixedControl: { position: 'absolute', left: 0, right: 0, zIndex: 1, paddingBottom: Space[4] },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -997,7 +1032,7 @@ const styles = StyleSheet.create({
   },
   title: { flex: 1, fontSize: 17, fontWeight: '600', textAlign: 'center' },
   action: { fontSize: 16 },
-  segmentHost: { height: 34, marginTop: Space[4], marginHorizontal: Space[4] },
+  segmentHost: { height: CATEGORY_SEGMENT_HEIGHT, marginTop: Space[4], marginHorizontal: Space[4] },
   content: { paddingHorizontal: Space[6], paddingTop: Space[4], paddingBottom: Space[12], gap: Space[5] },
   moveContent: { paddingTop: SHEET_CONTENT_TOP_PADDING },
   addRow: {

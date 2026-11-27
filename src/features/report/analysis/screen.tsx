@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { useMemo, useRef, type ComponentRef } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   useAccountingPrefs,
@@ -49,8 +49,6 @@ function ReportTopicAnalysisScreen({ view }: { view: Exclude<ReportAnalysisView,
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrollY = useRef(0);
-  const [viewportHeight, setViewportHeight] = useState(0);
-  const [contentHeight, setContentHeight] = useState(0);
   const rawParams = useLocalSearchParams<'/report/[view]', RouteParams>();
   const palette = usePalette();
   const router = useRouter();
@@ -172,17 +170,17 @@ function ReportTopicAnalysisScreen({ view }: { view: Exclude<ReportAnalysisView,
         scrollY.current = event.nativeEvent.contentOffset.y;
       }}
       scrollEventThrottle={16}
-      contentInsetAdjustmentBehavior="never"
-      onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
-      onContentSizeChange={(_width, height) => setContentHeight(height)}
-      scrollEnabled={contentHeight > viewportHeight + 1}
+      contentInsetAdjustmentBehavior="automatic"
       showsVerticalScrollIndicator={false}
       bounces={false}
       style={{ flex: 1, backgroundColor: chartPage ? palette.card : palette.base }}
       contentContainerStyle={[
         styles.content,
         chartPage && styles.chartContent,
-        { backgroundColor: chartPage ? palette.card : palette.base, paddingBottom: insets.bottom + Space[3] },
+        {
+          backgroundColor: chartPage ? palette.card : palette.base,
+          paddingBottom: (Platform.OS === 'ios' ? 0 : insets.bottom) + Space[3],
+        },
       ]}
     >
       {!ready ? (

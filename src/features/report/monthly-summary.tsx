@@ -12,6 +12,7 @@ import { useFamilyCurrency } from '@/features/family/currency-context';
 import { SymbolView } from 'expo-symbols';
 import { Image } from 'expo-image';
 import { Stack, useRouter } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -39,6 +40,7 @@ import {
   useTransaction,
 } from '@/api';
 import { Space, usePalette } from '@/constants/design';
+import { FixedHeaderBackdrop } from '@/components/fixed-header-backdrop';
 import { TransactionDetailSheet } from '@/features/home/transaction-detail-sheet';
 import {
   budgetStatus,
@@ -51,7 +53,7 @@ import { StatementProgress, SummaryLoadErrorState } from '@/features/report/mont
 import { SummaryStat } from '@/features/report/summary-stat';
 import { displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { currentPeriodInTimeZone } from '@/lib/format';
-import { pageColoredHeaderOptions } from '@/lib/native-header';
+import { fixedControlHeaderOptions, usesNativeGlassHeader } from '@/lib/native-header';
 import { isNetworkAvailable, requestNetworkRecovery } from '@/lib/query-network';
 
 /** 「YYYY 年 M 月」基础标题；进行中实例在外层追加「· 截至今日」。 */
@@ -67,6 +69,8 @@ export function MonthlySummaryScreen({ initialPeriod }: { initialPeriod?: string
 function Screen({ initialPeriod }: { initialPeriod?: string }) {
   const { formatAmount } = useFamilyCurrency();
   const router = useRouter();
+  const headerHeight = useHeaderHeight();
+  const [periodBarHeight, setPeriodBarHeight] = useState(64);
   const palette = usePalette();
   const { locale } = useLocalePreference();
   const catsQ = useAllCategories();
@@ -235,36 +239,35 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
         ? t(storyQ.isError || storyQ.fetchStatus === 'paused' ? 'common.loadFailed' : 'common.loading')
         : t('summary.noComparison');
 
+  const fixedControl = (
+    <View style={[styles.periodBar, { backgroundColor: colors.tint }]}>
+      <Pressable
+        style={styles.periodButton}
+        accessibilityRole="button"
+        accessibilityLabel={t('summary.previousMonth')}
+        onPress={goPrev}
+        disabled={!canPrev}
+      >
+        <SymbolView name="chevron.left" tintColor={canPrev ? palette.textSecondary : palette.iconMuted} size={18} />
+      </Pressable>
+      <Text style={[styles.periodLabel, { color: colors.ink }]}>{title}</Text>
+      <Pressable
+        style={styles.periodButton}
+        accessibilityRole="button"
+        accessibilityLabel={t('summary.nextMonth')}
+        onPress={goNext}
+        disabled={!canNext}
+      >
+        <SymbolView name="chevron.right" tintColor={canNext ? palette.textSecondary : palette.iconMuted} size={18} />
+      </Pressable>
+    </View>
+  );
+
   return (
     <View style={[styles.root, { backgroundColor: colors.paper }]}>
-      <Stack.Screen options={pageColoredHeaderOptions(colors.paper)} />
+      <Stack.Screen options={fixedControlHeaderOptions(colors.paper)} />
       <SafeAreaView edges={['left', 'right']} style={styles.flex}>
-        {/* 翻月条：‹ 标题 ›（横滑亦可）。返回与页面标题由系统导航栏承担。 */}
-        <View style={[styles.periodBar, { backgroundColor: colors.tint }]}>
-          <Pressable
-            style={styles.periodButton}
-            accessibilityRole="button"
-            accessibilityLabel={t('summary.previousMonth')}
-            onPress={goPrev}
-            disabled={!canPrev}
-          >
-            <SymbolView name="chevron.left" tintColor={canPrev ? palette.textSecondary : palette.iconMuted} size={18} />
-          </Pressable>
-          <Text style={[styles.periodLabel, { color: colors.ink }]}>{title}</Text>
-          <Pressable
-            style={styles.periodButton}
-            accessibilityRole="button"
-            accessibilityLabel={t('summary.nextMonth')}
-            onPress={goNext}
-            disabled={!canNext}
-          >
-            <SymbolView
-              name="chevron.right"
-              tintColor={canNext ? palette.textSecondary : palette.iconMuted}
-              size={18}
-            />
-          </Pressable>
-        </View>
+        {!usesNativeGlassHeader && fixedControl}
 
         {summaryQ.isLoading ||
         (!summaryQ.data && summaryQ.isPending && isNetworkAvailable() && !familyQ.isError && !profileQ.isError) ? (
@@ -302,7 +305,14 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
           </View>
         ) : (
           <View style={styles.flex} {...pan.panHandlers}>
-            <ScrollView key={period} contentContainerStyle={styles.content}>
+            <ScrollView
+              key={period}
+              contentInsetAdjustmentBehavior={usesNativeGlassHeader ? 'never' : 'automatic'}
+              contentInset={usesNativeGlassHeader ? { top: headerHeight } : undefined}
+              contentOffset={usesNativeGlassHeader ? { x: 0, y: -headerHeight } : undefined}
+              scrollIndicatorInsets={usesNativeGlassHeader ? { top: headerHeight + periodBarHeight } : undefined}
+              contentContainerStyle={[styles.content, usesNativeGlassHeader && { paddingTop: periodBarHeight }]}
+            >
               <View
                 style={[
                   styles.coverBox,
@@ -658,6 +668,17 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
             </ScrollView>
           </View>
         )}
+        {usesNativeGlassHeader && (
+          <>
+            <FixedHeaderBackdrop height={headerHeight} />
+            <View
+              onLayout={(event) => setPeriodBarHeight(event.nativeEvent.layout.height)}
+              style={[styles.fixedControl, { top: headerHeight }]}
+            >
+              {fixedControl}
+            </View>
+          </>
+        )}
       </SafeAreaView>
       <TransactionDetailSheet
         visible={!hidden && !!selectedId && !!detailTransaction}
@@ -671,6 +692,7 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
+  fixedControl: { position: 'absolute', left: 0, right: 0, zIndex: 1 },
   periodBar: {
     flexDirection: 'row',
     alignItems: 'center',

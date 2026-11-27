@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type ComponentRef, type RefObject } from 'react';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type Category, type ReportAnalytics } from '@/api';
@@ -7,6 +8,7 @@ import { WaterfallGraph, type WaterfallItem } from '@/features/report/waterfall-
 import { t } from '@/i18n';
 import { signForNet } from '@/lib/format';
 import { localDateKey as dateKey } from '@/lib/local-date';
+import { usesNativeGlassHeader } from '@/lib/native-header';
 import { reportAccountingTotals } from '@/lib/report';
 import type { AnalyticsRange } from './route';
 import { SectionCard, useReportCurrency } from './shared';
@@ -26,6 +28,7 @@ function WaterfallChart({
   const currency = useReportCurrency();
   const palette = usePalette();
   const insets = useSafeAreaInsets();
+  const headerHeight = useHeaderHeight();
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const rowRefs = useRef<(ComponentRef<typeof View> | null)[]>([]);
 
@@ -36,11 +39,17 @@ function WaterfallChart({
     if (!scroll || !row) return;
     scroll.measureInWindow((_x, scrollTop, _width, scrollHeight) => {
       row.measureInWindow((_rowX, rowTop, _rowWidth, rowHeight) => {
+        const visibleTop = scrollTop + (usesNativeGlassHeader ? headerHeight : 0);
         const offset =
-          rowTop < scrollTop
-            ? rowTop - scrollTop
+          rowTop < visibleTop
+            ? rowTop - visibleTop
             : Math.max(0, rowTop + rowHeight - (scrollTop + scrollHeight - insets.bottom - Space[3]));
-        if (offset !== 0) scroll.scrollTo({ y: Math.max(0, scrollY.current + offset), animated: true });
+        if (offset !== 0) {
+          scroll.scrollTo({
+            y: Math.max(usesNativeGlassHeader ? -headerHeight : 0, scrollY.current + offset),
+            animated: true,
+          });
+        }
       });
     });
   };

@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   useAccountingPrefs,
@@ -145,8 +145,11 @@ export function TopExpensesAnalysis() {
         data={rows}
         keyExtractor={(item) => item.id}
         style={{ backgroundColor: palette.base }}
-        contentContainerStyle={[styles.expenseList, { paddingBottom: insets.bottom + Space[3] }]}
-        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={[
+          styles.expenseList,
+          { paddingBottom: (Platform.OS === 'ios' ? 0 : insets.bottom) + Space[3] },
+        ]}
+        contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         bounces={false}
         onEndReached={listing && !rankingQ.isFetchNextPageError ? loadNextPage : undefined}

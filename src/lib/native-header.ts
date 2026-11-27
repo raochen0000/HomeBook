@@ -1,8 +1,17 @@
-/**
- * iOS 26+ 的原生 Stack header 默认透明且内容延伸到其下。滚动区上方有固定内容（翻月条、分段控件等）
- * 的页面无法靠 contentInsetAdjustmentBehavior 避让，改用与页面同色、无分隔线的不透明 header，
- * 静止时观感与透明 header 一致，固定内容从 header 下方开始。
- */
+import { Platform } from 'react-native';
+
+/** iOS 版本可能包含补丁号，例如 26.4.1。 */
+export function supportsNativeGlassHeader(platform: string, version: number | string) {
+  return platform === 'ios' && Number.parseInt(String(version), 10) >= 26;
+}
+
+export const usesNativeGlassHeader = supportsNativeGlassHeader(Platform.OS, Platform.Version);
+
 export function pageColoredHeaderOptions(backgroundColor: string) {
-  return { headerStyle: { backgroundColor }, headerShadowVisible: false };
+  return usesNativeGlassHeader ? {} : { headerStyle: { backgroundColor }, headerShadowVisible: false };
+}
+
+/** These screens draw their own SwiftUI glass behind the navigation bar. */
+export function fixedControlHeaderOptions(backgroundColor: string) {
+  return usesNativeGlassHeader ? { headerBlurEffect: 'none' as const } : pageColoredHeaderOptions(backgroundColor);
 }

@@ -11,12 +11,14 @@ import {
   Image,
   List,
   Section,
+  Spacer,
   TextField,
   VStack,
   useNativeState,
   type TextFieldRef,
 } from '@expo/ui/swift-ui';
 import {
+  accessibilityHidden,
   accessibilityLabel,
   autocorrectionDisabled,
   buttonStyle,
@@ -40,7 +42,7 @@ import {
 import { SymbolView } from 'expo-symbols';
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 
 import {
@@ -56,6 +58,7 @@ import {
   type Transaction,
 } from '@/api';
 import { HeaderGlassButton } from '@/components/header-glass-button';
+import { FixedHeaderBackdrop } from '@/components/fixed-header-backdrop';
 import { toast } from '@/components/toast';
 import { Radius, Space, useCategoryColors, usePalette } from '@/constants/design';
 import { DayGroup, EndOfListHint, type AvatarInfo, type RowData } from '@/features/home/components';
@@ -67,6 +70,7 @@ import { buildCategoryHierarchy, matchingCategoryIds } from '@/lib/category-hier
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { clockTime, dayKey, humanDay, signForType } from '@/lib/format';
 import { memberDisplayName } from '@/lib/member-name';
+import { usesNativeGlassHeader } from '@/lib/native-header';
 import { isNetworkAvailable } from '@/lib/query-network';
 import {
   hasAnyQuery,
@@ -81,7 +85,7 @@ import { ReportFilterSheet } from '@/features/report/filter-sheet';
 import { AmountFilterCard, DateFilterCard, TypeFilterCard } from './filter-extra';
 import { categoriesForType, isValidAmountInput } from './filter-logic';
 
-import { getSearchPresentation, shouldLockFilterControls } from './search-presentation';
+import { getSearchPageState, getSearchPresentation, shouldLockFilterControls } from './search-presentation';
 import { useSearchHistory } from './use-search-history';
 
 type ResultGroup = { key: string; label: string; totalCents: number; rows: RowData[] };
@@ -92,9 +96,12 @@ const SEARCH_LIST_HORIZONTAL_INSET = 16;
 const SEARCH_RESULT_ROW_INSETS = { horizontal: Space[3], vertical: Space[2] };
 /** 关键词停止输入后再检索，避免每个字符都触发全量筛选与列表更新。 */
 const KEYWORD_SEARCH_DEBOUNCE_MS = 300;
+const SEARCH_TOOLBAR_INITIAL_HEIGHT = 40 + Space[2] * 2;
 
 export function SearchScreen({ onClose }: { onClose: () => void }) {
   const palette = usePalette();
+  const insets = useSafeAreaInsets();
+  const [toolbarHeight, setToolbarHeight] = useState(SEARCH_TOOLBAR_INITIAL_HEIGHT);
   const { locale } = useLocalePreference();
   const catColors = useCategoryColors();
 
@@ -417,127 +424,151 @@ export function SearchScreen({ onClose }: { onClose: () => void }) {
     setFilterOpen(true);
   };
 
+  const searchLoading =
+    presentation === 'skeleton' ||
+    searchQ.isLoading ||
+    catsQ.isLoading ||
+    layoutQ.isLoading ||
+    (isNetworkAvailable() &&
+      !familyQ.isError &&
+      !profileQ.isError &&
+      (!catsQ.data || !layoutQ.data || !searchQ.data) &&
+      [catsQ, layoutQ, searchQ].some((query) => query.fetchStatus === 'paused'));
+  const searchError =
+    (!catsQ.data && (catsQ.isError || catsQ.fetchStatus === 'paused' || familyQ.isError)) ||
+    (!layoutQ.data && (layoutQ.isError || layoutQ.fetchStatus === 'paused' || familyQ.isError)) ||
+    (!searchQ.data && (searchQ.isError || searchQ.fetchStatus === 'paused' || familyQ.isError));
+  const pageState = getSearchPageState({
+    presentation,
+    loading: searchLoading,
+    error: searchError,
+    hasResults: groups.length > 0,
+  });
+
+  const searchToolbar = (
+    <View style={styles.topBar} onLayout={(event) => setToolbarHeight(event.nativeEvent.layout.height)}>
+      <HeaderGlassButton
+        icon="chevron.left"
+        label={t('common.back')}
+        tintColor={palette.textPrimary}
+        onPress={onClose}
+        size={40}
+      />
+      <Host style={styles.searchInput}>
+        <HStack
+          spacing={Space[2]}
+          modifiers={[
+            padding({ horizontal: Space[3] }),
+            frame({ height: 40 }),
+            glassEffect({
+              glass: { variant: 'regular', interactive: true },
+              shape: 'roundedRectangle',
+              cornerRadius: Radius.md,
+            }),
+          ]}
+        >
+          <Image systemName="magnifyingglass" size={17} color={palette.iconMuted} />
+          <TextField
+            ref={searchField}
+            text={searchText}
+            autoFocus
+            onTextChange={setKeyword}
+            modifiers={[
+              accessibilityLabel(t('search.placeholder')),
+              autocorrectionDisabled(true),
+              textFieldStyle('plain'),
+              foregroundColor(palette.textPrimary),
+              font({ size: 16 }),
+              submitLabel('search'),
+              // The modifier registers this callback for the native submit event.
+              // eslint-disable-next-line react-hooks/refs
+              onSubmit(submitKeyword),
+            ]}
+          />
+          {keyword.trim() ? (
+            <Button
+              systemImage="xmark.circle.fill"
+              label={t('search.clearKeyword')}
+              onPress={() => {
+                searchText.set('');
+                setKeyword('');
+                setSearchKeyword('');
+              }}
+              modifiers={[
+                labelStyle('iconOnly'),
+                buttonStyle('plain'),
+                foregroundColor(palette.textHint),
+                font({ size: 17 }),
+              ]}
+            />
+          ) : null}
+        </HStack>
+      </Host>
+      <HeaderGlassButton
+        icon="line.3.horizontal.decrease.circle"
+        label={t('search.filters')}
+        tintColor={palette.textPrimary}
+        onPress={openFilters}
+        size={40}
+      >
+        {filtersActive ? <View style={[styles.filterBadge, { backgroundColor: palette.accent }]} /> : null}
+      </HeaderGlassButton>
+    </View>
+  );
+
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]}>
       <SafeAreaView style={styles.flex} edges={['top']}>
-        <View style={styles.topBar}>
-          <HeaderGlassButton
-            icon="chevron.left"
-            label={t('common.back')}
-            tintColor={palette.textPrimary}
-            onPress={onClose}
-            size={40}
-          />
-          <Host style={styles.searchInput}>
-            <HStack
-              spacing={Space[2]}
-              modifiers={[
-                padding({ horizontal: Space[3] }),
-                frame({ height: 40 }),
-                glassEffect({
-                  glass: { variant: 'regular', interactive: true },
-                  shape: 'roundedRectangle',
-                  cornerRadius: Radius.md,
-                }),
-              ]}
-            >
-              <Image systemName="magnifyingglass" size={17} color={palette.iconMuted} />
-              <TextField
-                ref={searchField}
-                text={searchText}
-                autoFocus
-                onTextChange={setKeyword}
-                modifiers={[
-                  accessibilityLabel(t('search.placeholder')),
-                  autocorrectionDisabled(true),
-                  textFieldStyle('plain'),
-                  foregroundColor(palette.textPrimary),
-                  font({ size: 16 }),
-                  submitLabel('search'),
-                  // The modifier registers this callback for the native submit event.
-                  // eslint-disable-next-line react-hooks/refs
-                  onSubmit(submitKeyword),
-                ]}
-              />
-              {keyword.trim() ? (
-                <Button
-                  systemImage="xmark.circle.fill"
-                  label={t('search.clearKeyword')}
-                  onPress={() => {
-                    searchText.set('');
-                    setKeyword('');
-                    setSearchKeyword('');
-                  }}
-                  modifiers={[
-                    labelStyle('iconOnly'),
-                    buttonStyle('plain'),
-                    foregroundColor(palette.textHint),
-                    font({ size: 17 }),
-                  ]}
-                />
-              ) : null}
-            </HStack>
-          </Host>
-          <HeaderGlassButton
-            icon="line.3.horizontal.decrease.circle"
-            label={t('search.filters')}
-            tintColor={palette.textPrimary}
-            onPress={openFilters}
-            size={40}
-          >
-            {filtersActive ? <View style={[styles.filterBadge, { backgroundColor: palette.accent }]} /> : null}
-          </HeaderGlassButton>
+        {!usesNativeGlassHeader && searchToolbar}
+        {/* 结果列表从固定搜索栏下方滚过；其他状态保留顶部避让。 */}
+        <View style={[styles.flex, usesNativeGlassHeader && pageState !== 'results' && { paddingTop: toolbarHeight }]}>
+          {pageState === 'invalid' ? (
+            <InvalidFiltersEmptyState />
+          ) : pageState === 'history' ? (
+            <HistoryCloud history={history} onPick={pickKeyword} />
+          ) : pageState === 'skeleton' ? (
+            <SearchResultsSkeleton />
+          ) : pageState === 'error' ? (
+            <View style={styles.center}>
+              <Text style={{ color: palette.textSecondary }}>
+                {t(isNetworkAvailable() ? 'common.loadFailed' : 'common.noCachedData')}
+              </Text>
+              <Pressable
+                onPress={() => {
+                  void familyQ.refetch();
+                  void profileQ.refetch();
+                  void catsQ.refetch();
+                  void layoutQ.refetch();
+                  void searchQ.refetch();
+                }}
+              >
+                <Text style={{ color: palette.link }}>{t('common.retry')}</Text>
+              </Pressable>
+            </View>
+          ) : pageState === 'empty' ? (
+            <NoResultEmpty filtersActive={filtersActive} onClearFilters={clearFilters} />
+          ) : (
+            <SearchResults
+              topInset={usesNativeGlassHeader ? toolbarHeight : 0}
+              groups={groups}
+              palette={palette}
+              onRowPress={setSelectedTransactionId}
+              onEdit={openEdit}
+              onDelete={confirmDelete}
+              hasNextPage={searchQ.hasNextPage}
+              isFetchingNextPage={searchQ.isFetchingNextPage}
+              isFetchNextPageError={searchQ.isFetchNextPageError}
+              onLoadMore={() => searchQ.fetchNextPage()}
+            />
+          )}
         </View>
-        {/* 主体：搜索历史 / 校验提示 / 结果 / 空结果 */}
-        {presentation === 'invalid' ? (
-          <InvalidFiltersEmptyState />
-        ) : presentation === 'history' ? (
-          <HistoryCloud history={history} onPick={pickKeyword} />
-        ) : presentation === 'skeleton' ||
-          searchQ.isLoading ||
-          catsQ.isLoading ||
-          layoutQ.isLoading ||
-          (isNetworkAvailable() &&
-            !familyQ.isError &&
-            !profileQ.isError &&
-            (!catsQ.data || !layoutQ.data || !searchQ.data) &&
-            [catsQ, layoutQ, searchQ].some((query) => query.fetchStatus === 'paused')) ? (
-          <SearchResultsSkeleton />
-        ) : (!catsQ.data && (catsQ.isError || catsQ.fetchStatus === 'paused' || familyQ.isError)) ||
-          (!layoutQ.data && (layoutQ.isError || layoutQ.fetchStatus === 'paused' || familyQ.isError)) ||
-          (!searchQ.data && (searchQ.isError || searchQ.fetchStatus === 'paused' || familyQ.isError)) ? (
-          <View style={styles.center}>
-            <Text style={{ color: palette.textSecondary }}>
-              {t(isNetworkAvailable() ? 'common.loadFailed' : 'common.noCachedData')}
-            </Text>
-            <Pressable
-              onPress={() => {
-                void familyQ.refetch();
-                void profileQ.refetch();
-                void catsQ.refetch();
-                void layoutQ.refetch();
-                void searchQ.refetch();
-              }}
-            >
-              <Text style={{ color: palette.link }}>{t('common.retry')}</Text>
-            </Pressable>
-          </View>
-        ) : groups.length === 0 ? (
-          <NoResultEmpty filtersActive={filtersActive} onClearFilters={clearFilters} />
-        ) : (
-          <SearchResults
-            groups={groups}
-            palette={palette}
-            onRowPress={setSelectedTransactionId}
-            onEdit={openEdit}
-            onDelete={confirmDelete}
-            hasNextPage={searchQ.hasNextPage}
-            isFetchingNextPage={searchQ.isFetchingNextPage}
-            isFetchNextPageError={searchQ.isFetchNextPageError}
-            onLoadMore={() => searchQ.fetchNextPage()}
-          />
-        )}
       </SafeAreaView>
+      {usesNativeGlassHeader && (
+        <>
+          <FixedHeaderBackdrop height={insets.top + toolbarHeight} />
+          <View style={[styles.floatingToolbar, { top: insets.top }]}>{searchToolbar}</View>
+        </>
+      )}
 
       {draft && (
         <ReportFilterSheet
@@ -662,6 +693,7 @@ export function SearchScreen({ onClose }: { onClose: () => void }) {
 }
 
 const SearchResults = memo(function SearchResults({
+  topInset,
   groups,
   palette,
   onRowPress,
@@ -672,6 +704,7 @@ const SearchResults = memo(function SearchResults({
   isFetchNextPageError,
   onLoadMore,
 }: {
+  topInset: number;
   groups: ResultGroup[];
   palette: ReturnType<typeof usePalette>;
   onRowPress: (id: string) => void;
@@ -685,6 +718,19 @@ const SearchResults = memo(function SearchResults({
   return (
     <Host style={styles.flex}>
       <List modifiers={[listStyle('insetGrouped'), listSectionSpacing(Space[3])]}>
+        {topInset > 0 && (
+          <Section>
+            <Spacer
+              modifiers={[
+                frame({ height: topInset }),
+                listRowInsets({ top: 0, bottom: 0, leading: 0, trailing: 0 }),
+                listRowBackground('transparent'),
+                listRowSeparator('hidden'),
+                accessibilityHidden(true),
+              ]}
+            />
+          </Section>
+        )}
         {groups.map((g) => (
           <DayGroup
             key={g.key}
@@ -885,6 +931,7 @@ function HistoryCloud({
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
+  floatingToolbar: { position: 'absolute', left: 0, right: 0 },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
