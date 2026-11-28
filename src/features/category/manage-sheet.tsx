@@ -707,7 +707,7 @@ function List({
               style={[styles.addRow, { backgroundColor: palette.card }]}
             >
               <View style={[styles.iconDot, { backgroundColor: palette.accent }]}>
-                <SymbolView name="plus" tintColor={palette.primaryButton.fg} size={17} weight="semibold" />
+                <SymbolView name="plus" tintColor={palette.onAccent} size={17} weight="semibold" />
               </View>
               <Text style={[styles.rowName, { color: palette.link }]}>{t('category.addGroup')}</Text>
             </Pressable>

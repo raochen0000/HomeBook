@@ -215,7 +215,16 @@ function GoalList({
               </Pressable>
             );
           })}
-          <Pressable onPress={onNew} style={[styles.addGoal, { borderColor: palette.separator }]}>
+          <Pressable
+            onPress={onNew}
+            style={({ pressed }) => [
+              styles.addGoal,
+              {
+                borderColor: palette.separator,
+                backgroundColor: pressed ? palette.outlineButtonPressed : 'transparent',
+              },
+            ]}
+          >
             <SymbolView name="plus" tintColor={palette.accent} size={18} />
             <Text style={{ color: palette.link, fontSize: 16 }}>{t('savings.create')}</Text>
           </Pressable>

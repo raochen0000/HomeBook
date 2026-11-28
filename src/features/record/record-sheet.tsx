@@ -496,7 +496,7 @@ function RecordForm({
           </View>
           {active ? (
             <View style={[styles.catCheck, { backgroundColor: palette.accent, borderColor: palette.card }]}>
-              <SymbolView name="checkmark" tintColor={palette.primaryButton.fg} size={10} />
+              <SymbolView name="checkmark" tintColor={palette.onAccent} size={10} />
             </View>
           ) : null}
         </View>

@@ -84,9 +84,11 @@ type Palette = {
   separator: string;
   accent: string;
   accentTint: string;
+  onAccent: string;
   tabInactive: string;
   primaryButton: ActionColors;
   secondaryButton: ActionColors;
+  outlineButtonPressed: string;
   disabledButton: ButtonColors;
   destructiveButton: ButtonColors;
   field: string;
@@ -150,9 +152,11 @@ export const palettes = {
     separator: '#DDDFE5',
     accent: '#0066D6',
     accentTint: '#E3EFFF',
+    onAccent: '#FFFFFF',
     tabInactive: '#646570',
     primaryButton: { bg: '#0066D6', fg: '#FFFFFF', pressed: '#0054B3' },
     secondaryButton: { bg: '#EAF3FF', fg: '#0055AD', pressed: '#D8E9FF' },
+    outlineButtonPressed: '#D8E9FF',
     disabledButton: { bg: '#E9EBEF', fg: '#626A76' },
     destructiveButton: { bg: '#A32E4B', fg: '#FFFFFF' },
     field: '#F5F5F8',
@@ -200,9 +204,11 @@ export const palettes = {
     separator: '#3B3D45',
     accent: '#69ACFF',
     accentTint: '#1B3658',
+    onAccent: '#071628',
     tabInactive: '#A2A2AC',
-    primaryButton: { bg: '#0A84FF', fg: '#071628', pressed: '#3398FF' },
+    primaryButton: { bg: '#006DDD', fg: '#FFFFFF', pressed: '#0066D6' },
     secondaryButton: { bg: '#162D4A', fg: '#8CC6FF', pressed: '#214063' },
+    outlineButtonPressed: '#162D4A',
     disabledButton: { bg: '#30343B', fg: '#A2AAB6' },
     destructiveButton: { bg: '#DF6F89', fg: '#271019' },
     field: '#222226',

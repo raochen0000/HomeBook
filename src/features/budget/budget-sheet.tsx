@@ -280,8 +280,16 @@ function BudgetView({
       ) : null}
 
       {isOwner ? (
-        <Pressable onPress={onEdit} style={[styles.secondary, { borderColor: palette.separator }]}>
-          <Text style={{ color: palette.textPrimary, fontSize: 16 }}>{t('budget.adjust')}</Text>
+        <Pressable
+          onPress={onEdit}
+          style={({ pressed }) => [
+            styles.secondary,
+            { borderColor: palette.separator, backgroundColor: pressed ? palette.outlineButtonPressed : 'transparent' },
+          ]}
+          accessibilityRole="button"
+        >
+          <SymbolView name="square.and.pencil" tintColor={palette.accent} size={18} />
+          <Text style={{ color: palette.link, fontSize: 16 }}>{t('budget.adjust')}</Text>
         </Pressable>
       ) : (
         <Text style={{ color: palette.textHint, fontSize: 13, textAlign: 'center', paddingTop: Space[2] }}>
@@ -524,8 +532,10 @@ const styles = StyleSheet.create({
   secondary: {
     height: 48,
     borderRadius: Radius.md,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: Space[2],
     borderWidth: StyleSheet.hairlineWidth,
   },
   content: {

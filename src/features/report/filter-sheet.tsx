@@ -164,7 +164,7 @@ export function ReportFilterSheet({
             </View>
             {selected || partial ? (
               <View style={[styles.categoryCheck, { backgroundColor: palette.accent, borderColor: palette.card }]}>
-                <SymbolView name={partial ? 'minus' : 'checkmark'} size={10} tintColor={palette.primaryButton.fg} />
+                <SymbolView name={partial ? 'minus' : 'checkmark'} size={10} tintColor={palette.onAccent} />
               </View>
             ) : null}
           </View>
@@ -355,7 +355,7 @@ export function ReportFilterSheet({
                         <FilterAvatar member={m} size={40} />
                         {selected ? (
                           <View style={[styles.check, { backgroundColor: palette.accent }]}>
-                            <SymbolView name="checkmark" size={10} tintColor={palette.primaryButton.fg} />
+                            <SymbolView name="checkmark" size={10} tintColor={palette.onAccent} />
                           </View>
                         ) : null}
                       </Pressable>

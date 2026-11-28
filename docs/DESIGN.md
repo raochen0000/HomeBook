@@ -105,10 +105,11 @@ PRD §2.4 的配色仅用于**流程图（Mermaid）绘制**，与界面视觉�
 
 | 令牌 | Light | Night | 用途 |
 | --- | --- | --- | --- |
-| `button.primary.bg` / `fg` | `#0066D6` / `#FFFFFF` | `#0A84FF` / `#071628` | 主动作及前景 |
-| `button.primary.pressed` | `#0054B3` | `#3398FF` | 主按钮按下 |
+| `button.primary.bg` / `fg` | `#0066D6` / `#FFFFFF` | `#006DDD` / `#FFFFFF` | 主动作及前景 |
+| `button.primary.pressed` | `#0054B3` | `#0066D6` | 主按钮按下 |
 | `button.secondary.bg` / `fg` | `#EAF3FF` / `#0055AD` | `#162D4A` / `#8CC6FF` | 次要操作及前景 |
 | `button.secondary.pressed` | `#D8E9FF` | `#214063` | 次按钮按下 |
+| `button.outline.pressed` | `#D8E9FF` | `#162D4A` | 蓝色文字描边按钮按下背景 |
 | `button.disabled.bg` / `fg` | `#E9EBEF` / `#626A76` | `#30343B` / `#A2AAB6` | 自绘按钮禁用 |
 | `button.destructive.bg` / `fg` | `#A32E4B` / `#FFFFFF` | `#DF6F89` / `#271019` | 实底破坏性动作及前景 |
 | `control.active` / `selectedBg` | `#0066D6` / `#E3EFFF` | `#69ACFF` / `#1B3658` | 选中、焦点、勾选、开关开启及选中填充 |
@@ -118,7 +119,8 @@ PRD §2.4 的配色仅用于**流程图（Mermaid）绘制**，与界面视觉�
 | `icon.muted` | `#787F8B` | `#858E9B` | 列表尾箭头、空态图标、装饰 |
 | `icon.action` | `#0066D6` | `#69ACFF` | 记一笔、确认与选中图标，复用交互蓝 |
 | `icon.disabled` | `#A8AFB9` | `#666E7B` | 禁用图标 |
-| `icon.onPrimary` | `#FFFFFF` | `#071628` | 主按钮内图标和加载指示，复用按钮前景 |
+| `icon.onPrimary` | `#FFFFFF` | `#FFFFFF` | 主按钮内图标和加载指示，复用按钮前景 |
+| `icon.onAccent` | `#FFFFFF` | `#071628` | 交互蓝填充上的图标，与主按钮前景分别配对 |
 | `field.bg` / `border.control` | `#F5F5F8` / `#808593` | `#222226` / `#737B89` | 自绘输入区和需要识别的输入边界 |
 | `surface.pressed` | `#E8EAF0` | `#383A42` | 普通列表与辅助表面的按下状态 |
 | `control.track` | `#DADFE7` | `#454D5A` | 自绘滑杆与进度轨道 |
