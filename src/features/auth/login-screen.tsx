@@ -44,7 +44,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SwiftUIPrimaryButton } from '@/components/swift-ui-primary-button';
 import { PasswordVisibilityButton, SwiftUITextField } from '@/components/swift-ui-text-field';
 import { toast } from '@/components/toast';
-import { Radius, Space, usePalette } from '@/constants/design';
+import { palettes, Radius, Space, usePalette } from '@/constants/design';
 import { t, useLocalePreference } from '@/i18n';
 import { isAppleAuthAvailable, resendSignUpConfirmation, signInWithApple, signInWithEmail } from '@/lib/auth';
 
@@ -247,9 +247,8 @@ export function LoginScreen() {
                 </View>
 
                 {appleAvailable ? (
-                  <SecondaryButton
+                  <AppleLoginEntry
                     palette={palette}
-                    icon="apple.logo"
                     label={t('auth.appleLogin')}
                     disabled={busy}
                     onPress={() => {
@@ -631,30 +630,32 @@ function AppleBenefit({
   );
 }
 
-function SecondaryButton({
+function AppleLoginEntry({
   palette,
-  icon,
   label,
   disabled,
   onPress,
 }: {
   palette: ReturnType<typeof usePalette>;
-  icon: SymbolViewProps['name'];
   label: string;
   disabled?: boolean;
   onPress: () => void;
 }) {
-  const colors = disabled ? palette.disabledButton : palette.secondaryButton;
+  const colors = disabled ? palette.disabledButton : { bg: palettes.light.card, fg: palettes.light.accent };
   return (
     <Pressable
+      accessibilityRole="button"
       onPress={onPress}
       disabled={disabled}
       style={({ pressed }) => [
         styles.secondary,
-        { backgroundColor: pressed ? palette.secondaryButton.pressed : colors.bg },
+        {
+          backgroundColor: pressed ? palettes.light.pressed : colors.bg,
+          borderColor: disabled ? colors.bg : palettes.light.separator,
+        },
       ]}
     >
-      <SymbolView name={icon} tintColor={colors.fg} size={18} />
+      <SymbolView name="apple.logo" tintColor={colors.fg} size={18} />
       <Text style={[styles.secondaryText, { color: colors.fg }]}>{label}</Text>
     </Pressable>
   );
@@ -755,6 +756,7 @@ const styles = StyleSheet.create({
     gap: Space[2],
     height: 52,
     borderRadius: Radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 1,
