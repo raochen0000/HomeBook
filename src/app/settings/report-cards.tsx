@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { DEFAULT_ACCOUNTING_PREFS, useAccountingPrefs, useSaveAccountingPrefs } from '@/api';
+import { dangerActionColor } from '@/constants/action-colors';
 import { Space, usePalette } from '@/constants/design';
 import { SettingsList } from '@/features/settings/native-list';
 import { t } from '@/i18n';
@@ -154,8 +155,8 @@ export default function ReportCardsScreen() {
                       <Image
                         systemName={isHidden ? 'plus.circle.fill' : 'minus.circle.fill'}
                         size={22}
-                        color={isHidden ? palette.link : palette.state.danger.foreground}
                         modifiers={[
+                          foregroundColor(isHidden ? palette.link : dangerActionColor),
                           contentShape(shapes.rectangle()),
                           onTapGesture(() => (isHidden ? showCard(scope, id) : hideCard(scope, id))),
                         ]}

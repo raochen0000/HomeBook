@@ -5,6 +5,7 @@
  * 视觉沿用登录页 Apple 说明的好处三条 + Apple 品牌反色按钮（浅色黑底白字 / 深色白底黑字）。
  * 仅 iOS 支持；非 iOS 显示不可用提示。需后端已配置 Apple provider 且开启 Manual Linking。
  */
+import { dangerActionColor } from '@/constants/action-colors';
 import { Stack } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useCallback, useEffect, useState } from 'react';
@@ -183,11 +184,9 @@ export default function AppleScreen() {
               style={[styles.unbind, { borderColor: palette.separator, opacity: busy || !canUnbindApple ? 0.6 : 1 }]}
             >
               {busy ? (
-                <ActivityIndicator color={palette.state.danger.foreground} />
+                <ActivityIndicator color={dangerActionColor} />
               ) : (
-                <Text style={[styles.unbindText, { color: palette.state.danger.foreground }]}>
-                  {t('account.unbindApple')}
-                </Text>
+                <Text style={[styles.unbindText, { color: dangerActionColor }]}>{t('account.unbindApple')}</Text>
               )}
             </Pressable>
             <Text style={[styles.hint, { color: palette.textHint }]}>

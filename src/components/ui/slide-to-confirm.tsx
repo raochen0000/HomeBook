@@ -5,6 +5,7 @@
  * 拖动滑块到轨道右端（≥90%）即触发 onConfirm；未到阈值松手则弹回。
  * 失败重置：父层在出错时通过改 key 强制重挂本组件，内部状态自然归零（见 danger-confirm-sheet）。
  */
+import { dangerActionColor } from '@/constants/action-colors';
 import { useState } from 'react';
 import { ActivityIndicator, Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
 
@@ -68,7 +69,7 @@ export function SlideToConfirm({
     onPanResponderTerminate: () => settle(0),
   });
 
-  const action = danger ? palette.destructiveButton : palette.primaryButton;
+  const action = danger ? { bg: dangerActionColor, fg: palette.destructiveButton.fg } : palette.primaryButton;
 
   return (
     <View
@@ -86,10 +87,7 @@ export function SlideToConfirm({
           },
         ]}
       />
-      <Text
-        style={[styles.label, { color: danger ? palette.state.danger.foreground : palette.textSecondary }]}
-        numberOfLines={1}
-      >
+      <Text style={[styles.label, { color: danger ? dangerActionColor : palette.textSecondary }]} numberOfLines={1}>
         {label}
       </Text>
       <Animated.View

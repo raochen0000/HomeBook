@@ -1,3 +1,4 @@
+import { dangerActionColor } from '@/constants/action-colors';
 import { type FamilyMembership, type SavingsGoal, type Transaction } from '@/api';
 import { ThemedText } from '@/components/themed-text';
 import { UserAvatar } from '@/components/user-avatar';
@@ -501,8 +502,8 @@ export function ManageRow({
 }) {
   const palette = usePalette();
   // 非危险项图标用近黑，与快捷功能瓦片同语言；危险项（解散/退出）保持红。
-  const tint = danger ? palette.state.danger.foreground : palette.textPrimary;
-  const titleColor = danger ? palette.state.danger.foreground : palette.textPrimary;
+  const tint = danger ? dangerActionColor : palette.textPrimary;
+  const titleColor = danger ? dangerActionColor : palette.textPrimary;
   return (
     <Pressable onPress={onPress} disabled={disabled} style={[styles.manageRow, { opacity: disabled ? 0.4 : 1 }]}>
       <SymbolView name={icon} tintColor={tint} size={20} />

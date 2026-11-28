@@ -1,3 +1,4 @@
+import { dangerActionColor } from '@/constants/action-colors';
 import { useFamilyCurrency } from '@/features/family/currency-context';
 /**
  * 分类管理（流程 11）：查看系统/自定义分类，新增、编辑、停用自定义分类，按家庭隐藏系统分类。
@@ -610,7 +611,7 @@ function List({
           )
         ) : (
           <Pressable hitSlop={10} onPress={() => onArchive(c)} style={styles.archiveBtn}>
-            <SymbolView name="minus.circle" tintColor={palette.state.danger.foreground} size={20} />
+            <SymbolView name="minus.circle" tintColor={dangerActionColor} size={20} />
           </Pressable>
         )}
       </View>

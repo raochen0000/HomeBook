@@ -1,3 +1,4 @@
+import { dangerActionColor } from '@/constants/action-colors';
 import { useFamilyCurrency } from '@/features/family/currency-context';
 /**
  * 首页 UI 组件（@expo/ui/swift-ui 原生 SwiftUI 渲染）。
@@ -299,7 +300,7 @@ export function DayGroup({
               systemImage="trash"
               label={t('common.delete')}
               onPress={() => onDelete?.(row.id)}
-              modifiers={[tint(palette.destructiveButton.bg), labelStyle('iconOnly')]}
+              modifiers={[tint(dangerActionColor), labelStyle('iconOnly')]}
             />
           </SwipeActions.Actions>
         </SwipeActions>

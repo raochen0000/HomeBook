@@ -1,3 +1,4 @@
+import { dangerActionColor } from '@/constants/action-colors';
 import { useFamilyCurrency } from '@/features/family/currency-context';
 import { useCurrencyDraft } from '@/features/family/use-currency-draft';
 /**
@@ -396,7 +397,7 @@ function GoalDetail({
 
         {isOwner ? (
           <Pressable onPress={onDelete} style={styles.deleteRow}>
-            <Text style={{ color: palette.state.danger.foreground, fontSize: 16 }}>{t('savings.deleteTitle')}</Text>
+            <Text style={{ color: dangerActionColor, fontSize: 16 }}>{t('savings.deleteTitle')}</Text>
           </Pressable>
         ) : null}
       </ScrollView>

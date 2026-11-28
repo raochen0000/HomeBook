@@ -7,6 +7,7 @@
  * 成功则先关掉本层；等它从呈现栈退出后，再触发 onSuccess。
  * 不能在关掉本层的同一帧里关掉外层 pageSheet，否则 iOS 会把外层停在空白容器上，下滑也无法关闭。
  */
+import { dangerActionColor } from '@/constants/action-colors';
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -107,7 +108,7 @@ export function DangerConfirmSheet({
         style={[styles.scrim, { backgroundColor: FixedColors.dialogScrim }]}
       >
         <View style={[styles.card, { backgroundColor: palette.elevated, borderColor: palette.separator }]}>
-          <Text style={[styles.title, { color: palette.state.danger.foreground }]}>{title}</Text>
+          <Text style={[styles.title, { color: dangerActionColor }]}>{title}</Text>
           <Text style={[styles.message, { color: palette.textSecondary }]}>{message}</Text>
 
           <Text style={[styles.matchLabel, { color: palette.textSecondary }]}>{matchLabel}</Text>

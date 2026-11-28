@@ -20,6 +20,7 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import type { ComponentProps, ReactNode } from 'react';
 
+import { dangerActionColor } from '@/constants/action-colors';
 import { Space, usePalette } from '@/constants/design';
 import { useLocalePreference } from '@/i18n';
 
@@ -57,7 +58,7 @@ export function Row({
   onPress?: () => void;
 }) {
   const palette = usePalette();
-  const primary = danger ? palette.state.danger.foreground : palette.textPrimary;
+  const primary = danger ? dangerActionColor : palette.textPrimary;
   const tapMods = onPress ? [contentShape(shapes.rectangle()), onTapGesture(onPress)] : [];
   return (
     <HStack alignment="center" spacing={Space[3]} modifiers={tapMods}>

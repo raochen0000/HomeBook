@@ -21,7 +21,7 @@ import {
   onTapGesture,
   shapes,
 } from '@expo/ui/swift-ui/modifiers';
-import { Color, useRouter, type Href } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -29,6 +29,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useMyProfile } from '@/api';
 import { ListUserAvatar } from '@/components/list-user-avatar';
+import { dangerActionColor } from '@/constants/action-colors';
 import { Space, usePalette } from '@/constants/design';
 import { useAvatarFiles } from '@/features/home/use-avatar-files';
 import { registerPushDevice } from '@/features/notifications/use-push-registration';
@@ -212,7 +213,7 @@ export default function MineScreen() {
               modifiers={[contentShape(shapes.rectangle()), onTapGesture(onSignOut)]}
             >
               <Spacer />
-              <Text modifiers={[font({ size: 17, weight: 'semibold' }), foregroundColor(Color.ios.systemRed)]}>
+              <Text modifiers={[font({ size: 17, weight: 'semibold' }), foregroundColor(dangerActionColor)]}>
                 {t(signingOut ? 'settings.signingOut' : 'settings.signOut')}
               </Text>
               <Spacer />
