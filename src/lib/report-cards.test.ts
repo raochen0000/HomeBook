@@ -9,6 +9,28 @@ import {
 } from './report-cards';
 
 describe('resolveScopeCardLayout', () => {
+  it('defaults the family income goal to hidden without a family, while retaining explicit choices', () => {
+    const defaults = resolveScopeCardLayout('income', [], [], true);
+    expect(defaults.hidden).toContain('income_target');
+    expect(defaults.visible).not.toContain('income_target');
+    expect(resolveScopeCardLayout('income', [], [], false).visible).toContain('income_target');
+
+    const shown = resolveScopeCardLayout('income', ['income:income_target'], [], true);
+    expect(shown.visible).toContain('income_target');
+    const hidden = resolveScopeCardLayout('income', ['income:income_target'], ['income:income_target'], false);
+    expect(hidden.hidden).toContain('income_target');
+    const layouts = resolveAllScopeCardLayouts([], [], true);
+    const saved = encodeScopeCardLayouts(layouts, true);
+    expect(saved.report_card_order).not.toContain('income:income_target');
+    expect(saved.report_card_hidden).not.toContain('income:income_target');
+    expect(resolveAllScopeCardLayouts(saved.report_card_order, saved.report_card_hidden, true).income.hidden).toContain(
+      'income_target',
+    );
+    expect(
+      resolveAllScopeCardLayouts(saved.report_card_order, saved.report_card_hidden, false).income.visible,
+    ).toContain('income_target');
+  });
+
   it('uses each page default when nothing is saved, and savings goals stay on balance only', () => {
     const layouts = resolveAllScopeCardLayouts([], []);
 

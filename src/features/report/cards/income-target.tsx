@@ -13,6 +13,8 @@ export function IncomeTargetCard({
   palette,
   hidden,
   editable,
+  noFamily,
+  onFamily,
   loading,
   error,
   stale,
@@ -25,6 +27,8 @@ export function IncomeTargetCard({
   palette: ReturnType<typeof usePalette>;
   hidden: boolean;
   editable: boolean;
+  noFamily: boolean;
+  onFamily: () => void;
   loading: boolean;
   error: boolean;
   stale: boolean;
@@ -39,7 +43,11 @@ export function IncomeTargetCard({
         <ReportCardHeader title={t('report.familyIncomeTarget')} />
       </View>
       {stale && <Text style={{ color: palette.textSecondary }}>{t('common.cachedStatus')}</Text>}
-      {!period ? (
+      {noFamily ? (
+        <Pressable onPress={onFamily} accessibilityRole="button">
+          <Text style={{ color: palette.accent }}>{t('category.noFamily')}</Text>
+        </Pressable>
+      ) : !period ? (
         <Text style={{ color: palette.textSecondary }}>{t('report.incomeGoalPeriodHint')}</Text>
       ) : loading ? (
         <ActivityIndicator color={palette.accent} />

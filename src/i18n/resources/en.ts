@@ -296,6 +296,7 @@ const en = {
     deleteTxnBody: 'It will be removed from the ledger and can’t be restored in the app.',
     deleteFailed: 'Couldn’t delete',
     emptyTitle: 'Start with the first entry',
+    emptyTransactions: 'No transactions yet',
     emptyHint: 'Tap + to add an entry',
     recordedTogether: '{{count}} entries this month',
     savedToast: 'Saved',

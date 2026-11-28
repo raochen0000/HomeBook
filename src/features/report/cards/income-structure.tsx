@@ -14,6 +14,8 @@ export function IncomeStructureCard({
   children,
   rows,
   types,
+  noFamily,
+  onFamily,
   loading,
   error,
   stale,
@@ -24,6 +26,8 @@ export function IncomeStructureCard({
   children: (selector: ReactNode) => ReactNode;
   rows: ReportAnalytics['incomeCategoryChildren'];
   types: IncomeCategoryType[];
+  noFamily: boolean;
+  onFamily: () => void;
   loading: boolean;
   error: boolean;
   stale: boolean;
@@ -58,7 +62,11 @@ export function IncomeStructureCard({
           <Text style={[styles.title, { color: palette.textPrimary }]}>{t('report.incomeStructure')}</Text>
           {selector}
           {stale && <Text style={{ color: palette.textSecondary }}>{t('common.cachedStatus')}</Text>}
-          {loading ? (
+          {noFamily ? (
+            <Pressable onPress={onFamily} accessibilityRole="button">
+              <Text style={{ color: palette.accent }}>{t('category.noFamily')}</Text>
+            </Pressable>
+          ) : loading ? (
             <ActivityIndicator color={palette.accent} />
           ) : error ? (
             <Pressable onPress={onRetry}>

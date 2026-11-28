@@ -466,6 +466,12 @@ export default function ReportScreen() {
   const topicUnavailable = scope !== 'balance' && topicFiltersApplied && !reportData;
   const activeFilters = activeFilterCount(filters);
   const identityUnavailable = !isNetworkAvailable() || familyQ.isError || profileQ.isError;
+  const noFamily =
+    networkAvailable &&
+    familyQ.isSuccess &&
+    familyQ.data === null &&
+    profileQ.isSuccess &&
+    profileQ.data?.current_family_id === null;
   const reportLoadFailed =
     (!familyData && (reportQ.isError || (reportQ.fetchStatus === 'paused' && identityUnavailable))) ||
     (!familyQ.data && (familyQ.isError || familyQ.fetchStatus === 'paused')) ||
@@ -857,7 +863,7 @@ export default function ReportScreen() {
     if (!comparisonParams) return;
     openAnalysis('category-change', expenseInput, 'expense', undefined, undefined, comparisonParams);
   };
-  const scopeLayout = resolveScopeCardLayout(scope, prefs.report_card_order, prefs.report_card_hidden);
+  const scopeLayout = resolveScopeCardLayout(scope, prefs.report_card_order, prefs.report_card_hidden, noFamily);
   const cardOrder = scopeLayout.visible;
   const hiddenCards = scopeLayout.hidden;
   const openCardSettings = () => router.push('/settings/report-cards' as Href);
@@ -1140,6 +1146,8 @@ export default function ReportScreen() {
         palette={palette}
         hidden={privacy}
         editable={isCurrent}
+        noFamily={noFamily}
+        onFamily={() => router.navigate('/(tabs)/family')}
         stale={!!incomePlanningQ.data && (!networkAvailable || incomePlanningQ.isError)}
         loading={!incomePlanningQ.data && !incomePlanningQ.isError && incomePlanningQ.fetchStatus !== 'paused'}
         error={!incomePlanningQ.data && (incomePlanningQ.isError || incomePlanningQ.fetchStatus === 'paused')}
@@ -1162,6 +1170,8 @@ export default function ReportScreen() {
       <IncomeStructureCard
         rows={incomeData?.incomeCategoryChildren ?? []}
         types={incomePlanningQ.data?.types ?? []}
+        noFamily={noFamily}
+        onFamily={() => router.navigate('/(tabs)/family')}
         stale={!!incomePlanningQ.data && (!networkAvailable || incomePlanningQ.isError)}
         loading={!incomePlanningQ.data && !incomePlanningQ.isError && incomePlanningQ.fetchStatus !== 'paused'}
         error={!incomePlanningQ.data && (incomePlanningQ.isError || incomePlanningQ.fetchStatus === 'paused')}

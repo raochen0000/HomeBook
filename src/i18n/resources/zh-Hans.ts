@@ -283,6 +283,7 @@ const zhHans = {
     deleteTxnBody: '删除后将从账单中移除，无法在 App 内恢复。',
     deleteFailed: '删除失败',
     emptyTitle: '从第一笔开始',
+    emptyTransactions: '暂无流水',
     emptyHint: '点 + 记一笔',
     recordedTogether: '{{month}} 月家里一起记下了 {{count}} 笔',
     savedToast: '已记一笔',

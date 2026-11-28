@@ -37,7 +37,6 @@ import {
   DEFAULT_ACCOUNTING_PREFS,
   useAccountingPrefs,
   useAllCategories,
-  useCreateFamily,
   useFamilyMembers,
   useHomeDashboard,
   useHomeTransactionFeed,
@@ -252,7 +251,6 @@ export default function HomeScreen() {
   const dashboardQ = useHomeDashboard(period, !!session);
   const previousDashboardQ = useHomeDashboard(prevPeriodStr, !!session && new Date().getDate() <= 7);
   const transactionsQ = useHomeTransactionFeed(familyId);
-  const createFamilyM = useCreateFamily();
 
   // 记账设置偏好（accounting_preferences，个人级）：金额隐私 + 首页月度总结横幅开关等。
   const accountingPrefsQ = useAccountingPrefs();
@@ -415,26 +413,24 @@ export default function HomeScreen() {
     locale,
   ]);
 
-  // 记一笔：若当前用户还没有家庭，先自动建「单人家庭」（M1：登录 + 单人家庭自动创建）。
+  // 记账前需要用户主动创建或加入家庭。
   const openCreate = async () => {
     // 记账人必须是有效用户 id；profile 拉取失败时不进面板，避免把空 id 发给后端。
     if (!profileQ.data?.id) {
       Alert.alert(t('home.cannotRecordTitle'), t('home.cannotRecordBody'), alertOk());
       return;
     }
-    let fid = familyQ.data?.id ?? profileQ.data?.current_family_id ?? null;
+    const fid = familyQ.data?.id ?? profileQ.data?.current_family_id ?? null;
     if (!fid) {
       if (!onlineManager.isOnline() || !familyQ.isSuccess || familyQ.isFetching || profileQ.isError) {
         Alert.alert(t('home.cannotRecordTitle'), t('record.networkRetry'), alertOk());
         return;
       }
-      try {
-        const fam = (await createFamilyM.mutateAsync({ name: t('home.myHome') })) as { id: string };
-        fid = fam.id;
-      } catch (e) {
-        Alert.alert(t('home.createFamilyFailed'), (e as Error).message ?? String(e), alertOk());
-        return;
-      }
+      Alert.alert(t('family.notJoined'), t('category.noFamily'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('tabs.family'), onPress: () => router.navigate('/(tabs)/family') },
+      ]);
+      return;
     }
     setSheet({ open: true, editing: null, familyId: fid });
   };
@@ -465,12 +461,19 @@ export default function HomeScreen() {
     new Date().getDate() >= 25 &&
     (dashboardQ.data?.transaction_count ?? 0) > 0 &&
     !countBannerDismissed;
-  const showEmptyLedger = !!session && transactionsQ.isSuccess && groups.length === 0;
+  const noFamily =
+    isNetworkAvailable() &&
+    familyQ.isSuccess &&
+    familyQ.data === null &&
+    profileQ.isSuccess &&
+    profileQ.data?.current_family_id === null;
+  const showEmptyLedger = !!session && (noFamily || (transactionsQ.isSuccess && groups.length === 0));
   const feedUnavailable =
     !transactionsQ.data &&
     (transactionsQ.isError ||
       (transactionsQ.fetchStatus === 'paused' && identityUnavailable) ||
-      (!familyId && (familyQ.isError || profileQ.isError || familyQ.fetchStatus === 'paused')));
+      (!familyId &&
+        (!isNetworkAvailable() || familyQ.isError || profileQ.isError || familyQ.fetchStatus === 'paused')));
 
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]}>
@@ -579,7 +582,8 @@ export default function HomeScreen() {
                     />
                   </VStack>
                 </Section>
-              ) : (!transactionsQ.data && transactionsQ.isPending) || (!familyId && familyQ.isLoading) ? (
+              ) : noFamily ? null : (!transactionsQ.data && transactionsQ.isPending) ||
+                (!familyId && familyQ.isLoading) ? (
                 <Section modifiers={[listRowBackground(palette.base), listRowSeparator('hidden')]}>
                   <VStack
                     spacing={0}
@@ -646,17 +650,21 @@ export default function HomeScreen() {
           <View
             pointerEvents="none"
             accessible
-            accessibilityLabel={`${t('home.emptyTitle')}，${t('home.emptyHint')}`}
+            accessibilityLabel={
+              noFamily ? t('home.emptyTransactions') : `${t('home.emptyTitle')}，${t('home.emptyHint')}`
+            }
             style={[styles.emptyLedger, { top: headerHeight + EMPTY_HERO_RESERVE, bottom: TabBarInset }]}
           >
             <SymbolView name="tray" tintColor={palette.iconMuted} size={56} />
             <View style={styles.emptyCopy}>
               <ThemedText style={[styles.emptyTitle, { color: palette.textPrimary }]}>
-                {t('home.emptyTitle')}
+                {t(noFamily ? 'home.emptyTransactions' : 'home.emptyTitle')}
               </ThemedText>
-              <ThemedText style={[styles.emptyHint, { color: palette.textSecondary }]}>
-                {t('home.emptyHint')}
-              </ThemedText>
+              {!noFamily && (
+                <ThemedText style={[styles.emptyHint, { color: palette.textSecondary }]}>
+                  {t('home.emptyHint')}
+                </ThemedText>
+              )}
             </View>
           </View>
         ) : null}

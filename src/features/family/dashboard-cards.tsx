@@ -427,7 +427,7 @@ export function InviteGuideCard({
 }) {
   useLocalePreference();
   return (
-    <View style={[styles.card, styles.invite, { backgroundColor: palette.bannerTint }]}>
+    <View style={[styles.card, styles.invite, { backgroundColor: palette.card }]}>
       <View style={[styles.inviteIcon, { backgroundColor: palette.card }]}>
         <SymbolView name="person.2.fill" tintColor={palette.accent} size={26} />
       </View>

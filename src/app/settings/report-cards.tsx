@@ -12,11 +12,12 @@ import type { ComponentProps } from 'react';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
-import { DEFAULT_ACCOUNTING_PREFS, useAccountingPrefs, useSaveAccountingPrefs } from '@/api';
+import { DEFAULT_ACCOUNTING_PREFS, useAccountingPrefs, useMyFamily, useMyProfile, useSaveAccountingPrefs } from '@/api';
 import { dangerActionColor } from '@/constants/action-colors';
 import { Space, usePalette } from '@/constants/design';
 import { SettingsList } from '@/features/settings/native-list';
 import { t } from '@/i18n';
+import { useNetworkAvailable } from '@/lib/query-network';
 import {
   buildScopeCardLayout,
   CARD_SCOPES,
@@ -53,40 +54,62 @@ export default function ReportCardsScreen() {
   const palette = usePalette();
   const { data } = useAccountingPrefs();
   const save = useSaveAccountingPrefs();
+  const family = useMyFamily();
+  const profile = useMyProfile();
+  const networkAvailable = useNetworkAvailable();
+  const noFamily =
+    networkAvailable &&
+    family.isSuccess &&
+    family.data === null &&
+    profile.isSuccess &&
+    profile.data?.current_family_id === null;
 
   const prefs = data ?? DEFAULT_ACCOUNTING_PREFS;
   const order = prefs.report_card_order;
   const hiddenPrefs = prefs.report_card_hidden;
-  const resolved = resolveAllScopeCardLayouts(order, hiddenPrefs);
+  const resolved = resolveAllScopeCardLayouts(order, hiddenPrefs, noFamily);
 
   // 渲染以本地布局为准。SwiftUI onMove 要求回调内同步改数据源；偏好缓存变化时再对齐。
   const [layouts, setLayouts] = useState(resolved);
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- 对齐远端偏好，不是从 render 派生交互态 */
-    setLayouts(resolveAllScopeCardLayouts(order, hiddenPrefs));
+    setLayouts(resolveAllScopeCardLayouts(order, hiddenPrefs, noFamily));
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [order, hiddenPrefs]);
+  }, [order, hiddenPrefs, noFamily]);
 
-  const persist = (next: Record<ReportScope, ScopeCardLayout>) =>
-    save.mutate({ ...prefs, ...encodeScopeCardLayouts(next) });
+  const persist = (next: Record<ReportScope, ScopeCardLayout>, incomeTargetChanged: boolean) =>
+    save.mutate({
+      ...prefs,
+      ...encodeScopeCardLayouts(next, noFamily && !order.includes('income:income_target') && !incomeTargetChanged),
+    });
 
-  const commit = (scope: ReportScope, nextOrder: ReportCardId[], nextHidden: ReportCardId[]) => {
+  const commit = (
+    scope: ReportScope,
+    nextOrder: ReportCardId[],
+    nextHidden: ReportCardId[],
+    incomeTargetChanged = false,
+  ) => {
     const next = { ...layouts, [scope]: buildScopeCardLayout(nextOrder, nextHidden) };
     setLayouts(next);
-    persist(next);
+    persist(next, incomeTargetChanged);
   };
 
   const onMove = (scope: ReportScope, sources: number[], destination: number) => {
     const layout = layouts[scope];
     const locked = layout.order.filter(isLockedCard);
     const movable = layout.order.filter((id) => !isLockedCard(id));
-    commit(scope, [...locked, ...moveItems(movable, sources, destination)], layout.hidden);
+    commit(
+      scope,
+      [...locked, ...moveItems(movable, sources, destination)],
+      layout.hidden,
+      scope === 'income' && sources.some((index) => movable[index] === 'income_target'),
+    );
   };
 
   const hideCard = (scope: ReportScope, id: ReportCardId) => {
     if (isLockedCard(id)) return;
     const layout = layouts[scope];
-    commit(scope, layout.order, [...layout.hidden, id]);
+    commit(scope, layout.order, [...layout.hidden, id], scope === 'income' && id === 'income_target');
   };
 
   const showCard = (scope: ReportScope, id: ReportCardId) => {
@@ -95,6 +118,7 @@ export default function ReportCardsScreen() {
       scope,
       layout.order,
       layout.hidden.filter((hiddenId) => hiddenId !== id),
+      scope === 'income' && id === 'income_target',
     );
   };
 

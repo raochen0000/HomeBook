@@ -99,7 +99,7 @@ const CARD_TITLE_KEY: Record<ReportCardId, string> = {
   overview: 'report.overview',
   budget: 'report.monthBudget',
   insights: 'report.insights',
-  income_target: 'report.incomeTarget',
+  income_target: 'report.familyIncomeTarget',
   income_expense: 'report.incomeExpense',
   expense_trend: 'report.expenseTrend',
   income_trend: 'report.incomeTrend',
@@ -153,6 +153,7 @@ export function resolveScopeCardLayout(
   scope: ReportScope,
   order: readonly string[],
   hidden: readonly string[],
+  noFamily = false,
 ): ScopeCardLayout {
   const allowed = SCOPE_CARD_SET[scope];
   const prefix = `${scope}:`;
@@ -184,22 +185,29 @@ export function resolveScopeCardLayout(
     if (!isKnownCard(id) || !allowed.has(id) || isLockedCard(id)) continue;
     hiddenIds.push(id);
   }
+  if (scope === 'income' && noFamily && !order.includes(scopeCardKey('income', 'income_target'))) {
+    hiddenIds.push('income_target');
+  }
   return buildScopeCardLayout(normalized, hiddenIds);
 }
 
 export function resolveAllScopeCardLayouts(
   order: readonly string[],
   hidden: readonly string[],
+  noFamily = false,
 ): Record<ReportScope, ScopeCardLayout> {
   return {
     expense: resolveScopeCardLayout('expense', order, hidden),
-    income: resolveScopeCardLayout('income', order, hidden),
+    income: resolveScopeCardLayout('income', order, hidden, noFamily),
     balance: resolveScopeCardLayout('balance', order, hidden),
   };
 }
 
 /** 把三页布局写回两个 text[]。隐藏项按该页顺序写出，锁定卡不进入隐藏集。 */
-export function encodeScopeCardLayouts(layouts: Record<ReportScope, Pick<ScopeCardLayout, 'order' | 'hidden'>>): {
+export function encodeScopeCardLayouts(
+  layouts: Record<ReportScope, Pick<ScopeCardLayout, 'order' | 'hidden'>>,
+  omitImplicitIncomeTarget = false,
+): {
   report_card_order: string[];
   report_card_hidden: string[];
 } {
@@ -210,6 +218,7 @@ export function encodeScopeCardLayouts(layouts: Record<ReportScope, Pick<ScopeCa
     const hiddenSet = new Set(layouts[scope].hidden);
     for (const id of layouts[scope].order) {
       if (!allowed.has(id)) continue;
+      if (omitImplicitIncomeTarget && scope === 'income' && id === 'income_target') continue;
       report_card_order.push(scopeCardKey(scope, id));
       if (hiddenSet.has(id) && !isLockedCard(id)) report_card_hidden.push(scopeCardKey(scope, id));
     }
