@@ -8,6 +8,42 @@ export type Database = {
   };
   public: {
     Tables: {
+      family_income_targets: {
+        Row: {
+          family_id: string;
+          period_type: string;
+          period_start: string;
+          continues: boolean;
+          amount: number;
+          revision: number;
+          updated_at: string;
+        };
+        Insert: {
+          family_id: string;
+          period_type: string;
+          period_start: string;
+          continues?: boolean;
+          amount: number;
+          revision?: number;
+          updated_at?: string;
+        };
+        Update: {
+          family_id?: string;
+          period_type?: string;
+          period_start?: string;
+          continues?: boolean;
+          amount?: number;
+          revision?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      family_income_category_types: {
+        Row: { family_id: string; category_id: string; income_type: string; updated_at: string };
+        Insert: { family_id: string; category_id: string; income_type: string; updated_at?: string };
+        Update: { family_id?: string; category_id?: string; income_type?: string; updated_at?: string };
+        Relationships: [];
+      };
       accounting_preferences: {
         Row: {
           after_record_behavior: string;
@@ -1122,6 +1158,31 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      save_family_income_target: {
+        Args: {
+          p_family_id: string;
+          p_period_type: string;
+          p_period_start: string;
+          p_amount: number;
+          p_expected_start: string | null;
+          p_expected_revision: number | null;
+          p_continues: boolean;
+        };
+        Returns: Database['public']['Tables']['family_income_targets']['Row'];
+      };
+      save_income_category: {
+        Args: {
+          p_family_id: string;
+          p_category_id: string | null;
+          p_name: string;
+          p_icon: string;
+          p_color_key: string;
+          p_parent_category_id: string | null;
+          p_is_group: boolean;
+          p_income_type: string;
+        };
+        Returns: Database['public']['Tables']['categories']['Row'];
+      };
       create_hierarchical_category: {
         Args: {
           p_family_id: string;

@@ -20,6 +20,7 @@ export const FAMILY_LIVE_QUERY_KEYS = [
   ['categories'],
   queryKeys.hiddenCategories,
   queryKeys.categoryLayout,
+  ['income_planning'],
   queryKeys.recurringRules,
   queryKeys.notifications,
 ] as const;

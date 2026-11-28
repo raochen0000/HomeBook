@@ -31,6 +31,7 @@ import { FixedColors, Radius, Space, TabBarInset, usePalette } from '@/constants
 import { MAX_FAMILY_MEMBERS } from '@/constants/family';
 import { useFamilyCurrency } from '@/features/family/currency-context';
 import { DangerConfirmSheet } from '@/features/family/danger-confirm-sheet';
+import { FamilyGoalCard } from '@/features/income-goals/family-goal-card';
 import {
   FamilyCollaborationCard,
   FamilyNowCard,
@@ -436,6 +437,13 @@ export default function FamilyScreen() {
                 />
               </>
             )}
+
+            <FamilyGoalCard
+              key={family.id}
+              familyId={family.id}
+              timeZone={family.timezone}
+              onPress={() => router.push('/income-targets')}
+            />
 
             {/* 快捷功能 */}
             <View style={styles.section}>

@@ -17,13 +17,11 @@ function buildFinancialInsights({
   expense,
   expenseTotal,
   projectedExpense,
-  projectedIncome,
   budgetScopeDiffers,
   budgetTotal,
   topCategory,
   topExpense,
   goals,
-  incomeTarget,
   hidden,
   nowMs,
 }: {
@@ -32,13 +30,11 @@ function buildFinancialInsights({
   expense: number;
   expenseTotal: number;
   projectedExpense: number | null;
-  projectedIncome: number | null;
   budgetScopeDiffers: boolean;
   budgetTotal: number | null;
   topCategory: CatSlice | null;
   topExpense: TopItem | null;
   goals: SavingsGoal[];
-  incomeTarget: number;
   hidden: boolean;
   nowMs: number;
 }): FinancialInsight[] {
@@ -70,18 +66,6 @@ function buildFinancialInsights({
       }),
       action: t('report.insightSpikeAction'),
       tone: 'danger',
-    });
-  }
-  if (projectedIncome != null && incomeTarget > 0) {
-    const gap = projectedIncome - incomeTarget;
-    insights.push({
-      title: t('report.insightIncome'),
-      body:
-        gap >= 0
-          ? t('report.insightIncomeOver', { amount: maskAmount(formatAmount(gap, ''), hidden) })
-          : t('report.insightIncomeShort', { amount: maskAmount(formatAmount(Math.abs(gap), ''), hidden) }),
-      action: gap >= 0 ? t('report.insightIncomeOverAction') : t('report.insightIncomeShortAction'),
-      tone: gap >= 0 ? 'ok' : 'warn',
     });
   }
   const urgentGoal = goals
@@ -124,13 +108,11 @@ export function FinancialInsightsCard({
   expense,
   expenseTotal,
   projectedExpense,
-  projectedIncome,
   budgetScopeDiffers,
   budgetTotal,
   topCategory,
   topExpense,
   goals,
-  incomeTarget,
   palette,
   hidden,
   onPress,
@@ -139,13 +121,11 @@ export function FinancialInsightsCard({
   expense: number;
   expenseTotal: number;
   projectedExpense: number | null;
-  projectedIncome: number | null;
   budgetScopeDiffers: boolean;
   budgetTotal: number | null;
   topCategory: CatSlice | null;
   topExpense: TopItem | null;
   goals: SavingsGoal[];
-  incomeTarget: number;
   palette: ReturnType<typeof usePalette>;
   hidden: boolean;
   onPress: (insights: FinancialInsight[]) => void;
@@ -158,13 +138,11 @@ export function FinancialInsightsCard({
     expense,
     expenseTotal,
     projectedExpense,
-    projectedIncome,
     budgetScopeDiffers,
     budgetTotal,
     topCategory,
     topExpense,
     goals,
-    incomeTarget,
     hidden,
     nowMs,
   });

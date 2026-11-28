@@ -11,6 +11,8 @@
 import {
   DEFAULT_ACCOUNTING_PREFS,
   EMPTY_REPORT_ANALYTICS,
+  useIncomePlanning,
+  effectiveIncomeTarget,
   fetchReportAnalytics,
   useAccountingPrefs,
   useAllCategories,
@@ -34,7 +36,8 @@ import type { ReportAnalysisView } from '@/features/report/analysis-pages';
 import { MonthlyBudgetCard } from '@/features/report/cards/budget';
 import { EXPENSE_CATEGORY_OTHER_ID, MonthlyCategoryCard } from '@/features/report/cards/category';
 import { CustomRangeSheet } from '@/features/report/cards/custom-range-sheet';
-import { DEFAULT_INCOME_TARGETS, IncomeTargetCard, IncomeTargetSheet } from '@/features/report/cards/income-target';
+import { IncomeTargetCard } from '@/features/report/cards/income-target';
+import { IncomeStructureCard } from '@/features/report/cards/income-structure';
 import { FinancialInsightsCard } from '@/features/report/cards/insights';
 import { MonthlyMemberCard } from '@/features/report/cards/member';
 import {
@@ -55,7 +58,7 @@ import {
   MonthlyIncomeTrendCard,
   SavingsRateTrendCard,
 } from '@/features/report/cards/trend';
-import type { FamilyComparison, IncomeTargets } from '@/features/report/cards/types';
+import type { FamilyComparison } from '@/features/report/cards/types';
 import { filterRequests, prepareFilterResults } from '@/features/report/filter-logic';
 import { ReportFilterSheet } from '@/features/report/filter-sheet';
 import { useReportInsights } from '@/features/report/insights-context';
@@ -67,9 +70,7 @@ import {
   fullDateLabel,
   intlLocale,
   previousEqualRange,
-  projectionForRange,
   rangeLabel,
-  targetForDimension,
 } from '@/features/report/period-range';
 import {
   ReportCardHeader,
@@ -108,7 +109,6 @@ import { resolveScopeCardLayout, type ReportCardId, type ReportScope } from '@/l
 import { compactReportCards, reportComparisonRangeLabel } from '@/lib/report-presentation';
 import { Host, Picker, Text as UIText } from '@expo/ui/swift-ui';
 import { pickerStyle, tag } from '@expo/ui/swift-ui/modifiers';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { onlineManager, useQueryClient } from '@tanstack/react-query';
 import { useRouter, type Href } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -155,14 +155,9 @@ function periodName(dimension: Dimension): string {
 }
 
 const EMPTY_FILTERS: ReportFilters = { memberIds: [], categoryIds: [] };
-const INCOME_TARGETS_KEY = 'homebook:report-income-targets:v1';
 
 function activeFilterCount(filters: ReportFilters): number {
   return filters.memberIds.length + filters.categoryIds.length;
-}
-
-function isPassiveIncomeName(name: string): boolean {
-  return /利息|理财|投资|股息|分红|租金|被动/.test(name);
 }
 
 export default function ReportScreen() {
@@ -280,8 +275,7 @@ export default function ReportScreen() {
     setFilterError(false);
     setFilterOpen(false);
   };
-  const [incomeTargets, setIncomeTargets] = useState<IncomeTargets>(DEFAULT_INCOME_TARGETS);
-  const [incomeTargetOpen, setIncomeTargetOpen] = useState(false);
+  const incomePlanningQ = useIncomePlanning();
   const [customStartOverride, setCustomStart] = useState<Date | null>(null);
   const [customEndOverride, setCustomEnd] = useState<Date | null>(null);
   const defaultCustomEnd = useMemo(() => startOfLocalDay(todayInFamilyTimeZone), [todayInFamilyTimeZone]);
@@ -616,24 +610,6 @@ export default function ReportScreen() {
     }
   };
 
-  useEffect(() => {
-    let alive = true;
-    AsyncStorage.getItem(INCOME_TARGETS_KEY)
-      .then((raw) => {
-        if (!raw || !alive) return;
-        setIncomeTargets({ ...DEFAULT_INCOME_TARGETS, ...JSON.parse(raw) });
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const saveIncomeTargets = (next: IncomeTargets) => {
-    setIncomeTargets(next);
-    AsyncStorage.setItem(INCOME_TARGETS_KEY, JSON.stringify(next)).catch(() => {});
-  };
-
   const {
     income,
     expense,
@@ -654,14 +630,12 @@ export default function ReportScreen() {
     momItems,
     topItems,
     incomeSlices,
-    passiveIncome,
   } = useMemo(() => {
     void locale;
     const analytics = reportData;
     const family = familyData ?? EMPTY_REPORT_ANALYTICS;
     const cats = catsQ.data ?? [];
     const mem = membersQ.data ?? [];
-    const catById = new Map(cats.map((c) => [c.id, c]));
     const myId = profileQ.data?.id;
     const uncategorized = t('common.uncategorized');
     const otherIncome = t('categories.otherIncome');
@@ -757,15 +731,6 @@ export default function ReportScreen() {
       count: item.count,
     }));
     const totals = reportAccountingTotals(family.summary, family.days, familyInput.start, familyInput.end);
-    const passiveInc = family.incomeCategoryChildren.reduce(
-      (total, item) =>
-        total +
-        (isPassiveIncomeName(catById.get(item.categoryId)?.name ?? '') ||
-        isPassiveIncomeName(catById.get(item.parentId)?.name ?? '')
-          ? item.amount
-          : 0),
-      0,
-    );
 
     return {
       income: totals.income,
@@ -794,7 +759,6 @@ export default function ReportScreen() {
       momItems: mom,
       topItems,
       incomeSlices,
-      passiveIncome: passiveInc,
     };
   }, [
     reportData,
@@ -838,9 +802,13 @@ export default function ReportScreen() {
     totalDays: monthTotalDays,
     isCurrent: selectedMonthIsCurrent,
   });
-  const projectedIncome = projectionForRange(income, range, isCurrent, todayInFamilyTimeZone);
-  const incomeTarget = targetForDimension(incomeTargets, dimension);
-  const activeIncome = Math.max(0, normalIncome - passiveIncome);
+  const incomePeriod = dimension === 'month' || dimension === 'year' ? dimension : null;
+  const incomePeriodStart = incomePeriod ? localDateKey(range.start) : '';
+  const targetRecord =
+    incomePeriod && incomePlanningQ.data
+      ? effectiveIncomeTarget(incomePlanningQ.data.targets, incomePeriod, incomePeriodStart)
+      : null;
+  const incomeTarget = targetRecord?.amount ?? 0;
   const periodText = isCurrent ? periodName(dimension) : range.label;
   const customToolbarEnd = dimension === 'custom' ? addDays(range.end, -1) : range.start;
   const openAnalysis = (
@@ -987,13 +955,11 @@ export default function ReportScreen() {
       expense={expense}
       expenseTotal={familyExpenseTotal}
       projectedExpense={projectedExpense}
-      projectedIncome={projectedIncome}
       budgetScopeDiffers={budgetScopeDiffers}
       budgetTotal={budgetQ.data?.budget?.total_amount ?? null}
       topCategory={familyByCat[0] ?? null}
       topExpense={familyTopItems[0] ?? null}
       goals={savingsQ.data ?? []}
-      incomeTarget={incomeTarget}
       palette={palette}
       hidden={privacy}
       onPress={(insights) => {
@@ -1168,16 +1134,17 @@ export default function ReportScreen() {
     ),
     income_target: (
       <IncomeTargetCard
-        income={income}
-        activeIncome={activeIncome}
-        passiveIncome={passiveIncome}
+        income={normalIncome}
         target={incomeTarget}
-        targets={incomeTargets}
-        dimension={dimension}
-        projected={projectedIncome}
+        period={incomePeriod}
         palette={palette}
         hidden={privacy}
-        onOpen={() => setIncomeTargetOpen(true)}
+        editable={isCurrent}
+        stale={!!incomePlanningQ.data && (!networkAvailable || incomePlanningQ.isError)}
+        loading={!incomePlanningQ.data && !incomePlanningQ.isError && incomePlanningQ.fetchStatus !== 'paused'}
+        error={!incomePlanningQ.data && (incomePlanningQ.isError || incomePlanningQ.fetchStatus === 'paused')}
+        onRetry={() => void incomePlanningQ.refetch()}
+        onOpen={() => router.push('/income-targets')}
       />
     ),
     insights: commonInsightCard,
@@ -1192,21 +1159,35 @@ export default function ReportScreen() {
       />
     ),
     income_structure: (
-      <MonthlyCategoryCard
-        key={topicSelectionKey}
-        categories={incomeSlices}
-        total={incomeSlices.reduce((sum, item) => sum + item.amount, 0)}
+      <IncomeStructureCard
+        rows={incomeData?.incomeCategoryChildren ?? []}
+        types={incomePlanningQ.data?.types ?? []}
+        stale={!!incomePlanningQ.data && (!networkAvailable || incomePlanningQ.isError)}
+        loading={!incomePlanningQ.data && !incomePlanningQ.isError && incomePlanningQ.fetchStatus !== 'paused'}
+        error={!incomePlanningQ.data && (incomePlanningQ.isError || incomePlanningQ.fetchStatus === 'paused')}
         palette={palette}
         hidden={privacy}
-        type="income"
-        onOpenAnalysis={() => openAnalysis('category', incomeInput, 'income')}
-        onOpenDetail={(item) =>
-          item.id === EXPENSE_CATEGORY_OTHER_ID
-            ? openAnalysis('category-detail', incomeInput, 'income', undefined, 'income')
-            : openAnalysis('category-detail', incomeInput, 'income', item.id, 'income')
-        }
-        emptyText={t('report.emptyTopicIncome')}
-      />
+        onRetry={() => void incomePlanningQ.refetch()}
+      >
+        {(selector) => (
+          <MonthlyCategoryCard
+            headerAccessory={selector}
+            key={topicSelectionKey}
+            categories={incomeSlices}
+            total={incomeSlices.reduce((sum, item) => sum + item.amount, 0)}
+            palette={palette}
+            hidden={privacy}
+            type="income"
+            onOpenAnalysis={() => openAnalysis('category', incomeInput, 'income')}
+            onOpenDetail={(item) =>
+              item.id === EXPENSE_CATEGORY_OTHER_ID
+                ? openAnalysis('category-detail', incomeInput, 'income', undefined, 'income')
+                : openAnalysis('category-detail', incomeInput, 'income', item.id, 'income')
+            }
+            emptyText={t('report.emptyTopicIncome')}
+          />
+        )}
+      </IncomeStructureCard>
     ),
     more_stats: null,
   };
@@ -1636,12 +1617,6 @@ export default function ReportScreen() {
         onChange={setFilterDraft}
         onSubmit={(action) => void submitFilter(action)}
         onClose={closeFilter}
-      />
-      <IncomeTargetSheet
-        visible={incomeTargetOpen}
-        targets={incomeTargets}
-        onSave={saveIncomeTargets}
-        onClose={() => setIncomeTargetOpen(false)}
       />
     </View>
   );

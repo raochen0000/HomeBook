@@ -12,7 +12,6 @@ export type Member = {
   amount: number;
   count: number;
 };
-export type IncomeTargets = { annual: number; custom: number; activeRatio: number };
 export type FamilyComparison = {
   label: string;
   shortLabel: string;

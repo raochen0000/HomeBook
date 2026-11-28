@@ -1,27 +1,10 @@
-import type { IncomeTargets } from '@/features/report/cards/types';
 import { i18n } from '@/i18n/instance';
 import { fromI18nLanguage, INTL_LOCALE } from '@/i18n/locale';
 import { addDays, startOfLocalDay } from '@/lib/local-date';
-import { calendarDayDifference, type Dimension } from '@/lib/report';
+import { calendarDayDifference } from '@/lib/report';
 
 export function intlLocale(): string {
   return INTL_LOCALE[fromI18nLanguage(i18n.language)];
-}
-
-export function targetForDimension(targets: IncomeTargets, dimension: Dimension): number {
-  return dimension === 'year' ? targets.annual : targets.custom;
-}
-
-export function projectionForRange(
-  amount: number,
-  range: { start: Date; end: Date },
-  isCurrent: boolean,
-  today: Date,
-): number | null {
-  if (!isCurrent) return null;
-  const elapsed = Math.max(1, calendarDayDifference(range.start, today) + 1);
-  const total = Math.max(1, calendarDayDifference(range.start, range.end));
-  return Math.round((amount / elapsed) * total);
 }
 
 export function fullDateLabel(date: Date): string {

@@ -21,6 +21,7 @@ const CORE_KEYS = new Set([
   'category_layout',
   'hidden_categories',
   'home_dashboard',
+  'income_planning',
 ]);
 const OTHER_KEYS = new Set([
   'transactions',

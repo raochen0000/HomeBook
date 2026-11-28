@@ -202,34 +202,16 @@ export function ReportFilterButton({
   );
 }
 
-export function ReportCardHeader({ title, details }: { title: string; details?: ReactNode }) {
+export function ReportCardHeader({ title }: { title: string }) {
   const palette = usePalette();
-  const [open, setOpen] = useState(false);
   return (
-    <>
-      <View style={styles.header}>
-        <View style={styles.titleGroup}>
-          <Text accessibilityRole="header" style={[styles.title, { color: palette.textPrimary }]}>
-            {title}
-          </Text>
-          {details ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('report.chartInfo', { title })}
-              onPress={() => setOpen(true)}
-              style={({ pressed }) => [styles.info, { opacity: pressed ? 0.6 : 1 }]}
-            >
-              <SymbolView name="info.circle" size={17} tintColor={palette.textSecondary} />
-            </Pressable>
-          ) : null}
-        </View>
+    <View style={styles.header}>
+      <View style={styles.titleGroup}>
+        <Text accessibilityRole="header" style={[styles.title, { color: palette.textPrimary }]}>
+          {title}
+        </Text>
       </View>
-      {details ? (
-        <ReportDetailsSheet visible={open} title={title} onClose={() => setOpen(false)}>
-          {details}
-        </ReportDetailsSheet>
-      ) : null}
-    </>
+    </View>
   );
 }
 

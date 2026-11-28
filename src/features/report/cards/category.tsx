@@ -1,6 +1,6 @@
 import { useFamilyCurrency } from '@/features/family/currency-context';
 import { SymbolView } from 'expo-symbols';
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Polyline } from 'react-native-svg';
 import { ThemedText } from '@/components/themed-text';
@@ -41,6 +41,7 @@ export function MonthlyCategoryCard({
   onOpenAnalysis,
   onOpenDetail,
   emptyText = t('report.emptyMonthExpense'),
+  headerAccessory,
 }: {
   categories: CatSlice[];
   total: number;
@@ -50,6 +51,7 @@ export function MonthlyCategoryCard({
   onOpenAnalysis: () => void;
   onOpenDetail: (detail: CategoryDetail) => void;
   emptyText?: string;
+  headerAccessory?: ReactNode;
 }) {
   const { formatAmount } = useFamilyCurrency();
   const title = t(type === 'income' ? 'report.incomeStructure' : 'report.expenseMix');
@@ -141,15 +143,29 @@ export function MonthlyCategoryCard({
         })}
         accessibilityHint={t('report.viewDetails')}
         onPress={onOpenAnalysis}
-        style={styles.cardHeaderRow}
+        style={[styles.cardHeaderRow, headerAccessory != null ? { marginBottom: Space[4] } : undefined]}
       >
-        <Text accessibilityRole="header" style={[styles.expenseMixTitle, { color: palette.textPrimary }]}>
+        <Text
+          accessibilityRole="header"
+          style={[
+            styles.expenseMixTitle,
+            headerAccessory != null ? { fontSize: 16 } : undefined,
+            { color: palette.textPrimary },
+          ]}
+        >
           {title}
         </Text>
-        <ThemedText style={[styles.expenseMixTotal, { color: palette.textPrimary }]}>
-          {t('report.expenseMixTotal', { amount: maskAmount(formatAmount(total, ''), hidden) })}
-        </ThemedText>
+        {headerAccessory != null ? (
+          <Text style={[styles.expenseMixTotal, { color: palette.textPrimary }]}>
+            {t('report.expenseMixTotal', { amount: maskAmount(formatAmount(total, ''), hidden) })}
+          </Text>
+        ) : (
+          <ThemedText style={[styles.expenseMixTotal, { color: palette.textPrimary }]}>
+            {t('report.expenseMixTotal', { amount: maskAmount(formatAmount(total, ''), hidden) })}
+          </ThemedText>
+        )}
       </Pressable>
+      {headerAccessory}
       {categories.length === 0 ? (
         <Pressable {...pressFeedback} onPress={onOpenAnalysis} style={styles.emptyBox} accessibilityRole="button">
           <SymbolView name="chart.pie" tintColor={palette.iconMuted} size={40} />

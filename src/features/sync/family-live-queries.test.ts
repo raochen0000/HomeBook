@@ -21,6 +21,7 @@ describe('family live query keys', () => {
       ['categories'],
       queryKeys.hiddenCategories,
       queryKeys.categoryLayout,
+      ['income_planning'],
       queryKeys.recurringRules,
       queryKeys.notifications,
     ]);
@@ -32,6 +33,7 @@ describe('family live query keys', () => {
     queryClient.setQueryData([...queryKeys.transactions, 'home-feed', 'fam-1'], { pages: [] });
     queryClient.setQueryData(queryKeys.homeDashboard('2026-09'), { transaction_count: 0 });
     queryClient.setQueryData(queryKeys.familyMembers, []);
+    queryClient.setQueryData(['income_planning', 'user-1', 'fam-1'], { targets: [], types: [] });
 
     await invalidateFamilyLiveQueries(queryClient);
 
@@ -39,5 +41,6 @@ describe('family live query keys', () => {
     expect(queryClient.getQueryState([...queryKeys.transactions, 'home-feed', 'fam-1'])?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(queryKeys.homeDashboard('2026-09'))?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(queryKeys.familyMembers)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(['income_planning', 'user-1', 'fam-1'])?.isInvalidated).toBe(true);
   });
 });

@@ -469,3 +469,12 @@ erDiagram
 | `INVITATION.status`         | `valid` / `revoked` / `expired`                                                              |
 | `NOTIFICATION.type`         | `removed` / `transfer` / `succession` / `goal_achieved` / `budget_alert` / `monthly_summary` |
 | `NOTIFICATION.channel`      | `in_app` / `push`                                                                            |
+
+
+### 家庭收入目标与收入分类类型
+
+`family_income_targets` 以家庭、周期类型和周期开始日为主键；月度行使用 `continues` 区分仅当月与后续沿用，年度行只适用对应年。金额 0 表示未设置；`revision` 用于并发校验。`save_family_income_target` 在家庭范围串行化，比较用户打开编辑时的有效记录版本后写入。历史目标不回填，旧本机测试目标不导入。
+
+家庭页进度复用 `get_report_analytics` 的家庭时区逐日普通收入：从本年初至明日零点的结果分别按当前月和当前年求和，不写入新的进度表。家庭或流水同步时沿用既有的查询失效与离线缓存机制。
+
+`family_income_category_types` 以家庭及分类为主键，保存 `active` / `passive` / `unclassified`；未保存视为未分类。允许家庭自定义分类及系统收入分类的家庭级覆盖，不允许其他家庭分类或支出分类。新建 / 编辑自定义收入分类通过 `save_income_category` 在同一事务保存属性。两张表使用家庭成员 RLS 并触发家庭同步门铃。

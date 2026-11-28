@@ -6,8 +6,18 @@ import { useFamilyCurrency } from '@/features/family/currency-context';
  *   「其他支出 / 其他收入」作兜底不可隐藏；「储蓄·*」走专门入口、从列表过滤。
  * 单 Modal 内以 view 状态在「列表 / 编辑器」间切换，避免嵌套 Modal。
  */
-import { Host, Picker, Text as UIText } from '@expo/ui/swift-ui';
-import { pickerStyle, tag } from '@expo/ui/swift-ui/modifiers';
+import { Button as NativeButton, Host, HStack, Picker, Text as UIText } from '@expo/ui/swift-ui';
+import {
+  accessibilityAddTraits,
+  buttonBorderShape,
+  buttonStyle,
+  controlSize,
+  font,
+  frame,
+  pickerStyle,
+  tag,
+  tint,
+} from '@expo/ui/swift-ui/modifiers';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { Fragment, useMemo, useState } from 'react';
@@ -26,6 +36,9 @@ import {
   useHiddenCategoryIds,
   useHideSystemCategory,
   useMyFamily,
+  useIncomePlanning,
+  useSaveIncomeCategory,
+  type IncomeType,
   useMyProfile,
   useMoveCategory,
   useRecurringRules,
@@ -308,7 +321,7 @@ const PROTECTED_SYSTEM_NAMES = new Set(['其他支出', '其他收入']);
 const CATEGORY_SEGMENT_HEIGHT = 34;
 const CATEGORY_FIXED_HEIGHT = CATEGORY_SEGMENT_HEIGHT + Space[4] * 2;
 
-export function CategoryManageScreen() {
+export function CategoryManageScreen({ initialType = 'expense' }: { initialType?: CategoryType }) {
   const palette = useSheetPalette();
   useLocalePreference();
   const [view, setView] = useState<Exclude<ViewState, { mode: 'list' }> | null>(null);
@@ -317,6 +330,7 @@ export function CategoryManageScreen() {
     <>
       <List
         palette={palette}
+        initialType={initialType}
         setView={(next) => {
           if (next.mode !== 'list') {
             setView(next);
@@ -336,7 +350,15 @@ export function CategoryManageScreen() {
 }
 
 // ── 列表 ─────────────────────────────────────────────────────────────────────
-function List({ palette, setView }: { palette: ReturnType<typeof usePalette>; setView: (v: ViewState) => void }) {
+function List({
+  palette,
+  setView,
+  initialType,
+}: {
+  palette: ReturnType<typeof usePalette>;
+  setView: (v: ViewState) => void;
+  initialType: CategoryType;
+}) {
   const headerHeight = useHeaderHeight();
   const { formatAmount } = useFamilyCurrency();
   const catColors = useCategoryColors();
@@ -362,7 +384,7 @@ function List({ palette, setView }: { palette: ReturnType<typeof usePalette>; se
   const isOwner = !!familyQ.data && familyQ.data.owner_user_id === profileQ.data?.id;
   const familyId = familyQ.data?.id;
   const hidden = hiddenQ.data ?? new Set<string>();
-  const [type, setType] = useState<CategoryType>('expense');
+  const [type, setType] = useState<CategoryType>(initialType);
   const layoutById = useMemo(
     () => new Map((layoutQ.data ?? []).map((item) => [item.category_id, item])),
     [layoutQ.data],
@@ -601,13 +623,13 @@ function List({ palette, setView }: { palette: ReturnType<typeof usePalette>; se
       <Fragment key={category.id}>
         {renderRow(
           category,
-          !category.is_system,
+          !category.is_system || type === 'income',
           false,
           !!layoutById.get(category.id)?.is_group && children.length === 0,
         )}
         {children.map((child) => (
           <View key={child.id} style={{ paddingLeft: Space[5] }}>
-            {renderRow(child, !child.is_system, true)}
+            {renderRow(child, !child.is_system || type === 'income', true)}
           </View>
         ))}
       </Fragment>
@@ -815,10 +837,18 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
   const layoutQ = useCategoryLayout();
   const createM = useCreateCategory();
   const updateM = useUpdateCategory();
+  const planningQ = useIncomePlanning();
+  const saveIncomeM = useSaveIncomeCategory();
+  const [incomeDraft, setIncomeDraft] = useState<IncomeType | null>(null);
 
   const isEdit = view.mode === 'edit';
   const type: CategoryType = isEdit ? (view.category.type as CategoryType) : view.type;
 
+  const systemIncome = isEdit && view.category.is_system && type === 'income';
+  const inheritedId = isEdit ? view.category.id : view.parentId;
+  const configuredType = planningQ.data?.types.find((item) => item.category_id === inheritedId)?.income_type;
+  const incomeType: IncomeType =
+    incomeDraft ?? (configuredType === 'active' || configuredType === 'passive' ? configuredType : 'unclassified');
   const [name, setName] = useState(isEdit ? view.category.name : '');
   const defaultIcon = type === 'expense' ? DEFAULT_EXPENSE_ICON : DEFAULT_INCOME_ICON;
   const [icon, setIcon] = useState(isEdit ? (view.category.icon ?? defaultIcon) : defaultIcon);
@@ -827,7 +857,7 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
   );
   const colorKey = isEdit ? customCategoryColorKey(view.category.color_key) : automaticCategoryColorKey(name);
 
-  const saving = createM.isPending || updateM.isPending;
+  const saving = createM.isPending || updateM.isPending || saveIncomeM.isPending;
   const trimmed = name.trim();
   const color = catColors[colorKey];
 
@@ -851,9 +881,31 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
       Alert.alert(t('category.existsTitle'), t('category.exists', { name: trimmed }), alertOk());
       return;
     }
-    const persist = async () => {
+    const persist = async (confirmed = false) => {
+      if (isEdit && type === 'income' && !confirmed && incomeType !== (configuredType ?? 'unclassified')) {
+        Alert.alert(t('category.incomeClassification'), t('category.incomeClassificationHistory'), [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('common.confirm'), onPress: () => void persist(true) },
+        ]);
+        return;
+      }
       try {
-        if (isEdit) {
+        if (type === 'income') {
+          const familyId = familyQ.data?.id;
+          if (!familyId || !planningQ.data) throw new Error('Income configuration unavailable');
+          if (!isNetworkAvailable()) throw new Error('Offline');
+          await saveIncomeM.mutateAsync({
+            familyId,
+            categoryId: isEdit ? view.category.id : null,
+            name: trimmed,
+            icon,
+            colorKey,
+            parentId: parentId ?? null,
+            isGroup: !isEdit && !!view.isGroup,
+            incomeType,
+            system: systemIncome,
+          });
+        } else if (isEdit) {
           await updateM.mutateAsync({ id: view.category.id, name: trimmed, icon });
         } else {
           const fid = familyQ.data?.id;
@@ -966,7 +1018,7 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
           }
           onClose={onBack}
           onConfirm={handleSave}
-          confirmDisabled={!trimmed || saving || !layoutQ.isSuccess}
+          confirmDisabled={!trimmed || saving || !layoutQ.isSuccess || (type === 'income' && !planningQ.data)}
         />
 
         <View style={styles.editorContent}>
@@ -986,31 +1038,83 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
             </Text>
           </View>
 
-          <SwiftUITextField
-            style={[styles.nameInput, { backgroundColor: palette.card }]}
-            fontSize={17}
-            color={palette.textPrimary}
-            placeholder={t('category.namePlaceholder')}
-            value={name}
-            onChangeText={setName}
-            autoFocus={!isEdit}
-          />
-
-          <ScrollView
-            style={styles.iconScroll}
-            contentContainerStyle={styles.iconScrollContent}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            <View style={styles.iconGroupList}>
-              {CATEGORY_ICON_GROUPS.map((group) => (
-                <View key={group.title} style={styles.iconPickerGroup}>
-                  <Text style={[styles.iconGroupTitle, { color: palette.textSecondary }]}>{t(group.title)}</Text>
-                  {renderIconGrid(group.icons, group.title)}
-                </View>
-              ))}
+          {systemIncome ? (
+            <Text
+              style={[styles.nameInput, { backgroundColor: palette.card, color: palette.textPrimary, paddingTop: 14 }]}
+            >
+              {displayCategoryName(name, true)}
+            </Text>
+          ) : (
+            <SwiftUITextField
+              style={[styles.nameInput, { backgroundColor: palette.card }]}
+              fontSize={17}
+              color={palette.textPrimary}
+              placeholder={t('category.namePlaceholder')}
+              value={name}
+              onChangeText={setName}
+              autoFocus={!isEdit}
+            />
+          )}
+          {type === 'income' ? (
+            <View
+              style={{
+                backgroundColor: palette.card,
+                borderRadius: Radius.md,
+                padding: Space[3],
+                flexDirection: 'row',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: Space[2],
+              }}
+            >
+              <Text style={{ color: palette.textSecondary }}>{t('category.incomeClassification')}</Text>
+              <Host style={{ height: 36, flexGrow: 1, minWidth: 220 }}>
+                <HStack spacing={4} modifiers={[frame({ height: 36, alignment: 'center' })]}>
+                  {(['active', 'passive', 'unclassified'] as const).map((kind) => (
+                    <NativeButton
+                      key={kind}
+                      onPress={() => setIncomeDraft(kind)}
+                      modifiers={[
+                        buttonStyle('bordered'),
+                        controlSize('small'),
+                        buttonBorderShape('capsule'),
+                        tint(kind === incomeType ? palette.accent : palette.textSecondary),
+                        ...(kind === incomeType ? [accessibilityAddTraits(['isSelected'])] : []),
+                      ]}
+                    >
+                      <UIText
+                        modifiers={[font({ size: 13 })]}
+                      >{`${t(kind === 'active' ? 'category.incomeActive' : kind === 'passive' ? 'category.incomePassive' : 'category.incomeUnclassified')}${kind === incomeType ? ' ✓' : ''}`}</UIText>
+                    </NativeButton>
+                  ))}
+                </HStack>
+              </Host>
+              {!planningQ.data && (planningQ.isError || planningQ.fetchStatus === 'paused') ? (
+                <Pressable onPress={() => void planningQ.refetch()}>
+                  <Text style={{ color: palette.accent }}>
+                    {t('common.loadFailed')} · {t('common.retry')}
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
-          </ScrollView>
+          ) : null}
+          {!systemIncome && (
+            <ScrollView
+              style={styles.iconScroll}
+              contentContainerStyle={styles.iconScrollContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={styles.iconGroupList}>
+                {CATEGORY_ICON_GROUPS.map((group) => (
+                  <View key={group.title} style={styles.iconPickerGroup}>
+                    <Text style={[styles.iconGroupTitle, { color: palette.textSecondary }]}>{t(group.title)}</Text>
+                    {renderIconGrid(group.icons, group.title)}
+                  </View>
+                ))}
+              </View>
+            </ScrollView>
+          )}
         </View>
       </SafeAreaView>
     </View>

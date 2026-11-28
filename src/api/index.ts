@@ -8,6 +8,7 @@ export * from './device-tokens';
 export * from './families';
 export * from './feedback';
 export * from './keys';
+export * from './income-planning';
 export * from './notification-prefs';
 export * from './notifications';
 export * from './recurring';

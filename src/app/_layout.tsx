@@ -110,6 +110,7 @@ function AppShell() {
               <Stack.Screen name="family-settings" />
               <Stack.Screen name="categories" />
               <Stack.Screen name="budget" />
+              <Stack.Screen name="income-targets" />
               <Stack.Screen name="savings" />
               <Stack.Screen name="summary" />
               <Stack.Screen name="report/[view]" />
