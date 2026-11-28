@@ -1,5 +1,7 @@
 # HomeBook · 视觉设计规范 & 设计系统（DESIGN）
 
+> 官网的页面结构、宣传素材、响应式设计及检查说明见 [官网维护说明](website.md)。
+
 > 文档版本：v0.6.15（统一蓝色主题）
 > 最后更新：2026-11-25
 > 关联文档：PRD.md、IA.md、DATAMODEL.md、TECH.md
