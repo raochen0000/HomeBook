@@ -537,7 +537,7 @@ export default function HomeScreen() {
                 )}
               </Section>
               {showLastMonthReminder ? (
-                <Section modifiers={[listRowBackground(palette.bannerTint), listRowSeparator('hidden')]}>
+                <Section modifiers={[listRowBackground(palette.state.info.surface), listRowSeparator('hidden')]}>
                   <InsightBanner
                     title={t('home.lastMonthBanner')}
                     subtitle={t('home.lastMonthBannerSub')}
@@ -547,7 +547,7 @@ export default function HomeScreen() {
                   />
                 </Section>
               ) : showCountBanner ? (
-                <Section modifiers={[listRowBackground(palette.bannerTint), listRowSeparator('hidden')]}>
+                <Section modifiers={[listRowBackground(palette.state.info.surface), listRowSeparator('hidden')]}>
                   <InsightBanner
                     title={t('home.recordedTogether', {
                       month,

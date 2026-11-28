@@ -681,7 +681,7 @@ export function InsightBanner({
   /** 横幅内容相对卡片边缘的内边距；与 Hero 保持一致。 */
   contentInsets?: ContentInsets;
 }) {
-  const palette = usePalette();
+  const { foreground, body } = usePalette().state.info;
   const contentMods = [
     frame({ maxWidth: 9999 }),
     ...(onPress ? [contentShape(shapes.rectangle()), onTapGesture(() => onPress())] : []),
@@ -693,12 +693,12 @@ export function InsightBanner({
       modifiers={[padding({ horizontal: contentInsets.horizontal, vertical: contentInsets.vertical })]}
     >
       <HStack spacing={Space[3]} alignment="center" modifiers={contentMods}>
-        <Image systemName="calendar" size={28} color={palette.textSecondary} />
+        <Image systemName="calendar" size={28} color={foreground} />
         <VStack alignment="leading" spacing={2} modifiers={[frame({ maxWidth: 9999, alignment: 'leading' })]}>
           <Text
             modifiers={[
               font({ size: 15, weight: 'medium' }),
-              foregroundColor(palette.textPrimary),
+              foregroundColor(foreground),
               multilineTextAlignment('leading'),
               lineLimit(2),
               truncationMode('tail'),
@@ -709,7 +709,7 @@ export function InsightBanner({
           <Text
             modifiers={[
               font({ size: 11 }),
-              foregroundColor(palette.textSecondary),
+              foregroundColor(body),
               multilineTextAlignment('leading'),
               lineLimit(2),
               truncationMode('tail'),
@@ -719,13 +719,13 @@ export function InsightBanner({
           </Text>
         </VStack>
         <Spacer />
-        {onPress ? <Image systemName="chevron.right" size={13} color={palette.iconMuted} /> : null}
+        {onPress ? <Image systemName="chevron.right" size={13} color={foreground} /> : null}
       </HStack>
       {onDismiss ? (
         <Image
           systemName="xmark.circle.fill"
           size={18}
-          color={palette.textHint}
+          color={foreground}
           modifiers={[
             padding({ leading: Space[1], vertical: Space[1] }),
             contentShape(shapes.rectangle()),
