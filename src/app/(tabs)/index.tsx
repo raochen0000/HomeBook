@@ -76,10 +76,11 @@ import {
   clockTime,
   currentPeriod,
   dayKey,
-  greetingForHour,
+  greetingPeriodForHour,
   humanDay,
   msUntilNextGreeting,
   previousPeriod,
+  randomGreetingVariant,
   signForType,
 } from '@/lib/format';
 
@@ -221,8 +222,12 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   // 问候语按当前时刻计算。从后台回到前台，或跨过清晨 / 中午 / 下午 / 晚上的切换点时刷新。
   const [now, setNow] = useState(() => new Date());
+  const [greetingVariant, setGreetingVariant] = useState(() => randomGreetingVariant());
   useEffect(() => {
-    const refresh = () => setNow(new Date());
+    const refresh = () => {
+      setNow(new Date());
+      setGreetingVariant(randomGreetingVariant());
+    };
     const appSub = AppState.addEventListener('change', (state) => {
       if (state === 'active') refresh();
     });
@@ -665,9 +670,10 @@ export default function HomeScreen() {
             <View style={styles.headerText}>
               <ThemedText style={[styles.title, { color: palette.textPrimary }]}>{t('tabs.home')}</ThemedText>
               <ThemedText style={[styles.subtitle, { color: palette.textSecondary }]} numberOfLines={1}>
-                {profileQ.data?.nickname
-                  ? t('home.greetingWithName', { greeting: greetingForHour(now), name: profileQ.data.nickname })
-                  : t('home.greetingSolo', { greeting: greetingForHour(now) })}
+                {t(
+                  `home.greetingVariants.${greetingPeriodForHour(now)}.${profileQ.data?.nickname ? 'withName' : 'solo'}.${greetingVariant}`,
+                  profileQ.data?.nickname ? { name: profileQ.data.nickname } : undefined,
+                )}
               </ThemedText>
             </View>
             <HeaderSearchButton />

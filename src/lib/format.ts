@@ -119,14 +119,28 @@ export function previousPeriod(period: string): string {
 /** 问候语切换的整点：凌晨、早晨、中午、下午、晚上。 */
 const GREETING_BOUNDARY_HOURS = [0, 6, 12, 14, 18] as const;
 
-/** 按小时取问候语（顶栏副标题前半句）。 */
-export function greetingForHour(date = new Date()): string {
+export type GreetingPeriod = 'lateNight' | 'morning' | 'noon' | 'afternoon' | 'evening';
+
+/** 按本地小时取问候语时段，用于首页选择对应的文案组。 */
+export function greetingPeriodForHour(date = new Date()): GreetingPeriod {
   const h = date.getHours();
-  if (h < 6) return t('dates.greetingLateNight');
-  if (h < 12) return t('dates.greetingMorning');
-  if (h < 14) return t('dates.greetingNoon');
-  if (h < 18) return t('dates.greetingAfternoon');
-  return t('dates.greetingEvening');
+  if (h < 6) return 'lateNight';
+  if (h < 12) return 'morning';
+  if (h < 14) return 'noon';
+  if (h < 18) return 'afternoon';
+  return 'evening';
+}
+
+/** 每个时段当前提供三条问候语；只在首页进入、时段切换或回到前台时抽取。 */
+export function randomGreetingVariant(): number {
+  return Math.floor(Math.random() * 3) + 1;
+}
+
+/** 按小时取基础时段问候语。 */
+export function greetingForHour(date = new Date()): string {
+  const period = greetingPeriodForHour(date);
+  const key = `${period[0].toUpperCase()}${period.slice(1)}`;
+  return t(`dates.greeting${key}`);
 }
 
 /** 下一个问候语切换时刻。正好卡在整点上时取再下一个，避免定时器立刻重入。 */

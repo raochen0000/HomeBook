@@ -243,8 +243,28 @@ const zhHans = {
     reauthEmailUnavailable: '当前账号无法使用邮箱重新认证，请使用 Apple 重新登录后再试',
   },
   home: {
-    greetingWithName: '{{greeting}}，{{name}}',
-    greetingSolo: '{{greeting}}',
+    greetingVariants: {
+      lateNight: {
+        withName: { 1: '夜深了，早点休息，{{name}}', 2: '还没睡呀，{{name}}', 3: '忙完啦？{{name}}' },
+        solo: { 1: '夜深了，早点休息', 2: '还没睡呀', 3: '忙完啦？' },
+      },
+      morning: {
+        withName: { 1: '早上好，{{name}}', 2: '新的一天，慢慢来，{{name}}', 3: '昨晚睡得好吗，{{name}}' },
+        solo: { 1: '早上好', 2: '新的一天，慢慢来', 3: '昨晚睡得好吗' },
+      },
+      noon: {
+        withName: { 1: '中午好，{{name}}', 2: '忙了一上午，辛苦啦，{{name}}', 3: '午饭吃好了吗，{{name}}' },
+        solo: { 1: '中午好', 2: '忙了一上午，辛苦啦', 3: '午饭吃好了吗' },
+      },
+      afternoon: {
+        withName: { 1: '下午好，{{name}}', 2: '歇一会儿吧，{{name}}', 3: '今天还顺利吗，{{name}}' },
+        solo: { 1: '下午好', 2: '歇一会儿吧', 3: '今天还顺利吗' },
+      },
+      evening: {
+        withName: { 1: '晚上好，{{name}}', 2: '今天辛苦啦，{{name}}', 3: '回来啦，{{name}}' },
+        solo: { 1: '晚上好', 2: '今天辛苦啦', 3: '回来啦' },
+      },
+    },
     lastMonthBanner: '上月总结来啦 🎉',
     lastMonthBannerSub: '看看上个月家里的开销与变化',
     emptyToday: '今天还没有记账',
