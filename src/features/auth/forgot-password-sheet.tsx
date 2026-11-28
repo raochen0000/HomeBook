@@ -8,7 +8,7 @@
  * 以 pageSheet 呈现于登录页之上（专注小任务，完成即回登录页），键盘避让、走设计令牌、适配 Light/Night。
  */
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -16,7 +16,7 @@ import { SwiftUIPrimaryButton } from '@/components/swift-ui-primary-button';
 import { PasswordVisibilityButton, SwiftUITextField } from '@/components/swift-ui-text-field';
 import { PageSheet } from '@/components/page-sheet';
 import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
-import { toast } from '@/components/toast';
+import { playToastHaptic, ToastNotice, type ToastItem, type ToastKind } from '@/components/toast';
 import { Radius, Space, useSheetPalette } from '@/constants/design';
 import { t, useLocalePreference } from '@/i18n';
 import { normalizeEmail, sendPasswordResetOtp, updatePassword, verifyPasswordResetOtp } from '@/lib/auth';
@@ -75,6 +75,13 @@ export function ForgotPasswordSheet({
   const [showPassword, setShowPassword] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<ToastItem | null>(null);
+  const noticeSequence = useRef(0);
+
+  const showNotice = (kind: ToastKind, text: string) => {
+    playToastHaptic(kind);
+    setNotice({ id: ++noticeSequence.current, kind, text, duration: 3000 });
+  };
 
   // 打开时的表单重置放在 Modal onShow 里（见下），避免在 effect 中同步 setState。
 
@@ -91,16 +98,16 @@ export function ForgotPasswordSheet({
 
   const onSend = async () => {
     if (!canSend) {
-      if (!normalized) toast.error(t('auth.invalidEmail'));
+      if (!normalized) showNotice('error', t('auth.invalidEmail'));
       return;
     }
     setBusy(true);
     try {
       await sendPasswordResetOtp(email);
       setCooldown(60);
-      toast.success(t('auth.recoverSent'));
+      showNotice('success', t('auth.recoverSent'));
     } catch (err) {
-      toast.error(resetErrorText(err));
+      showNotice('error', resetErrorText(err));
     } finally {
       setBusy(false);
     }
@@ -108,9 +115,9 @@ export function ForgotPasswordSheet({
 
   const onSubmit = async () => {
     if (!canSubmit) {
-      if (!normalized) toast.error(t('auth.invalidEmail'));
-      else if (code.length !== OTP_LEN) toast.error(t('auth.recoverCodeLen'));
-      else if (password.length < 6) toast.error(t('auth.newPasswordMin'));
+      if (!normalized) showNotice('error', t('auth.invalidEmail'));
+      else if (code.length !== OTP_LEN) showNotice('error', t('auth.recoverCodeLen'));
+      else if (password.length < 6) showNotice('error', t('auth.newPasswordMin'));
       return;
     }
     setBusy(true);
@@ -121,7 +128,7 @@ export function ForgotPasswordSheet({
       // 兜底关闭（正常情况下父层随 session 卸载，这里防止极端时序下残留）。
       onClose();
     } catch (err) {
-      toast.error(resetErrorText(err));
+      showNotice('error', resetErrorText(err));
     } finally {
       setBusy(false);
     }
@@ -137,6 +144,7 @@ export function ForgotPasswordSheet({
         setCode('');
         setPassword('');
         setCooldown(0);
+        setNotice(null);
       }}
     >
       <View style={[styles.root, { backgroundColor: palette.base }]}>
@@ -236,6 +244,7 @@ export function ForgotPasswordSheet({
           </KeyboardAvoidingView>
           <SheetHeader title={t('auth.recoverTitle')} onClose={onClose} closeDisabled={busy} />
         </SafeAreaView>
+        {notice ? <ToastNotice key={notice.id} item={notice} top={Space[8]} onHide={() => setNotice(null)} /> : null}
       </View>
     </PageSheet>
   );
