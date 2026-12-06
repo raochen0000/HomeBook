@@ -211,11 +211,15 @@ erDiagram
 | --------------- | ------ | ------------ | ----------------- |
 | `id`            | UUID   | PK           |                   |
 | `family_id`     | UUID   | FK           |                   |
-| `period`        | string | `YYYY-MM`    | 按自然月，不结转  |
-| `total_amount`  | bigint | > 0          | 总预算（分）      |
-| `alert_enabled` | bool   | default true | 是否启用 80% 预警 |
+| `period`        | string  | `YYYY-MM`    | 生效月                                      |
+| `continues`     | bool    | default true | 从生效月起每月沿用；false 时只作用于该月    |
+| `revision`      | integer | > 0          | 该行保存版本，打开编辑时带回，防止互相覆盖  |
+| `total_amount`  | bigint  | > 0          | 总预算（分）                                |
+| `alert_enabled` | bool    | default true | 是否启用 80% 预警                           |
 
-> 「已用」金额为实时聚合，= 当期 `type=expense AND source=normal AND is_deleted=false` 流水合计（排除储蓄类流水）。
+> 某月生效的预算是不晚于该月、且 `continues` 或正好等于该月的最后一条。已有记录在迁移时视为从该月起沿用。设预算之前的月份没有生效额度。沿用保存会去掉生效月之后的旧记录；只改一个月时，若该月原来向后沿用，旧额度会锚到之后第一个空月。
+
+> 「已用」金额为实时聚合，= 当期 `type=expense AND source=normal AND is_deleted=false` 流水合计（排除储蓄类流水）。剩余不滚入下月。
 
 > 预算总额和分类预算执行均使用上述完整账期聚合；分类执行条由服务端按当前家庭一级分类聚合其下二级及未细分流水，不得由最近流水列表在客户端累加。
 
@@ -267,13 +271,14 @@ erDiagram
 | `type`                 | enum      |                     | `removed` / `transfer` / `succession` / `goal_achieved` / `budget_alert` / `monthly_summary` |
 | `channel`              | enum      |                     | `in_app` / `push`                                                                            |
 | `payload`              | json      | null                | 事件附加数据                                                                                 |
+| `read_at`              | timestamp | null                | 接收者标成已读的时间；空表示未读。客户端只能写入此字段，不能改回未读                         |
 | `pushed_at`            | timestamp | null                | Expo 已接受系统推送或该消息被明确跳过后的终态时间；不代表手机已展示                          |
 | `push_attempts`        | smallint  | not null, default 0 | Expo/API 临时失败次数（迁移 0042）                                                           |
 | `push_claim_token`     | UUID      | null                | Edge Function 原子领取批次的 claim；终态或释放后清空                                         |
 | `push_claimed_at`      | timestamp | null                | Edge Function 领取时间；用于回收超时 claim                                                   |
 | `push_next_attempt_at` | timestamp | null                | 下次允许 Edge Function 重试的时间；指数退避最长 1 小时                                       |
 
-> 第一版通知中心只查询最新 100 条 `in_app` 消息；用户阅读或确认后，客户端物理删除该消息。没有已读状态、分页、归档或保留策略。
+> 通知中心查询本人最新 100 条 `in_app` 消息，包含已读和未读。点按或「一键已读」只写入 `read_at`。「全部清除」删除当前这 100 条。家庭页红点和被移出全屏只看 `read_at is null`。没有分页或归档。
 > 事件去重键保存在仅服务端可访问的 `private.notification_event_keys`：预算每账期的 80% / 超支各一次，月度总结每家庭每月一次；它不保存用户可见消息内容。
 
 ### 5.4 MONTHLY_SUMMARY（月度总结，快照存储）

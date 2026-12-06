@@ -133,28 +133,34 @@ export type Database = {
       budgets: {
         Row: {
           alert_enabled: boolean;
+          continues: boolean;
           created_at: string;
           family_id: string;
           id: string;
           period: string;
+          revision: number;
           total_amount: number;
           updated_at: string;
         };
         Insert: {
           alert_enabled?: boolean;
+          continues?: boolean;
           created_at?: string;
           family_id: string;
           id?: string;
           period: string;
+          revision?: number;
           total_amount: number;
           updated_at?: string;
         };
         Update: {
           alert_enabled?: boolean;
+          continues?: boolean;
           created_at?: string;
           family_id?: string;
           id?: string;
           period?: string;
+          revision?: number;
           total_amount?: number;
           updated_at?: string;
         };
@@ -1206,6 +1212,9 @@ export type Database = {
           p_total_amount: number;
           p_alert_enabled: boolean;
           p_categories: Json;
+          p_continues?: boolean;
+          p_expected_period?: string | null;
+          p_expected_revision?: number | null;
         };
         Returns: undefined;
       };

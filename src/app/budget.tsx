@@ -6,7 +6,7 @@ export default function Screen() {
   useLocalePreference();
   return (
     <>
-      <Stack.Screen options={{ headerShown: true, title: t('budget.title') }} />
+      <Stack.Screen options={{ headerShown: true, title: t('budget.screen') }} />
       <BudgetScreen />
     </>
   );

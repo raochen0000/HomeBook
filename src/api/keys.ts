@@ -17,7 +17,7 @@ export const queryKeys = {
   hasTransactions: (familyId: string) => ['transactions', 'has-any', familyId] as const,
   savingsGoals: ['savings_goals'] as const,
   savingsEntries: (goalId: string) => ['savings_entries', goalId] as const,
-  budget: (period: string) => ['budget', period] as const,
+  budgetPlan: ['budget', 'plan'] as const,
   homeDashboard: (period: string) => ['home_dashboard', period] as const,
   analytics: ['analytics'] as const,
   budgetProgress: (period: string) => ['analytics', 'budget-progress', period] as const,

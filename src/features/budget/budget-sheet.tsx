@@ -1,14 +1,14 @@
-import { Host, Toggle } from '@expo/ui/swift-ui';
-import { accessibilityLabel, labelsHidden, tint } from '@expo/ui/swift-ui/modifiers';
 import { useFamilyCurrency } from '@/features/family/currency-context';
 import { useCurrencyDraft } from '@/features/family/use-currency-draft';
+import { Host, Picker, Toggle, Text as UIText } from '@expo/ui/swift-ui';
+import { accessibilityLabel, disabled, labelsHidden, pickerStyle, tag, tint } from '@expo/ui/swift-ui/modifiers';
 /**
  * 预算（流程 8）：查看本月总预算/已用/剩余 + 分类预算执行条；仅户主可设置/调整。
  * 「已用」口径排除储蓄类流水（与报表一致）。预警一律按总预算计算；分类超支单独高亮。
  * 单 Modal 内在「查看 / 编辑」间切换。
  */
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -51,7 +51,15 @@ import {
 } from '@/constants/design';
 import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
-import { budgetLevel, daysToMonthEnd } from '@/lib/budget';
+import {
+  budgetLevel,
+  daysToMonthEnd,
+  effectiveBudget,
+  onceFallbackAmount,
+  periodMonthLabel,
+  resumeBudgetAmount,
+  shiftPeriod,
+} from '@/lib/budget';
 import { categoryColorKey } from '@/lib/category-style';
 import { currentPeriodInTimeZone } from '@/lib/format';
 import { isNetworkAvailable } from '@/lib/query-network';
@@ -148,12 +156,16 @@ export function BudgetScreen() {
             usedByCat={used.byCategory}
             categories={cats}
             isOwner={isOwner}
+            repeats={budget.continues || budget.period < period}
+            monthLabel={periodMonthLabel(period)}
+            resumeMonthLabel={periodMonthLabel(shiftPeriod(period, 1))}
+            resumeAmount={resumeBudgetAmount(budgetQ.data?.rows ?? [], period)}
             onEdit={() => setEditing(true)}
           />
         )}
       </SafeAreaView>
       <PageSheet visible={editing} onClose={() => setEditing(false)} allowSwipeDismissal>
-        <Editor period={period} onBack={() => setEditing(false)} />
+        <Editor period={period} active={editing} onBack={() => setEditing(false)} />
       </PageSheet>
     </View>
   );
@@ -167,6 +179,10 @@ function BudgetView({
   usedByCat,
   categories,
   isOwner,
+  repeats,
+  monthLabel,
+  resumeMonthLabel,
+  resumeAmount,
   onEdit,
 }: {
   notice: ReactNode;
@@ -176,9 +192,19 @@ function BudgetView({
   usedByCat: Map<string, number>;
   categories: { category_id: string; amount: number }[];
   isOwner: boolean;
+  repeats: boolean;
+  monthLabel: string;
+  resumeMonthLabel: string;
+  resumeAmount: number | null;
   onEdit: () => void;
 }) {
   const { formatAmount } = useFamilyCurrency();
+  const ruleMode = repeats ? t('budget.repeats') : t('budget.once', { month: monthLabel });
+  const ruleDetail = repeats
+    ? t('budget.remainder')
+    : resumeAmount == null
+      ? t('budget.returnsNone')
+      : t('budget.returns', { month: resumeMonthLabel, amount: formatAmount(resumeAmount, '') });
   const catColors = useCategoryColors();
   useLocalePreference();
   const catsQ = useCategories('expense');
@@ -218,6 +244,17 @@ function BudgetView({
             {t('budget.pctDays', { pct, days: daysLeft })}
           </Text>
         </View>
+      </View>
+
+      <View
+        accessibilityLabel={t('budget.ruleA11y', { mode: ruleMode, detail: ruleDetail })}
+        style={[styles.rule, { backgroundColor: palette.card }]}
+      >
+        <View style={styles.flex}>
+          <Text style={{ color: palette.textPrimary, fontSize: 15 }}>{t('budget.rule')}</Text>
+          <Text style={{ color: palette.textSecondary, fontSize: 13 }}>{ruleDetail}</Text>
+        </View>
+        <Text style={{ color: palette.textSecondary, fontSize: 15, flexShrink: 0 }}>{ruleMode}</Text>
       </View>
 
       {/* 分类预算执行 */}
@@ -301,8 +338,14 @@ function BudgetView({
 }
 
 // ── 设置 / 调整预算（户主）──────────────────────────────────────────────────
-function Editor({ period, onBack }: { period: string; onBack: () => void }) {
-  const { code, symbol } = useFamilyCurrency();
+function isBudgetConflict(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const record = error as { code?: string; message?: string };
+  return record.code === '40001' && (record.message ?? '').includes('预算已更新');
+}
+
+function Editor({ period, active, onBack }: { period: string; active: boolean; onBack: () => void }) {
+  const { code, symbol, formatAmount } = useFamilyCurrency();
   const palette = useSheetPalette();
   useLocalePreference();
   const catColors = useCategoryColors();
@@ -329,15 +372,39 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
     );
   }, [catsQ.data, hiddenQ.data, budgetQ.data, layoutQ.data]);
 
-  const [total, setTotal] = useState(
-    budgetQ.data?.budget?.total_amount ? (budgetQ.data.budget.total_amount / 100).toString() : '',
-  );
-  const [alertEnabled, setAlertEnabled] = useState(budgetQ.data?.budget?.alert_enabled ?? true);
-  const [catAmounts, setCatAmounts] = useState<Record<string, string>>(() => {
+  const [total, setTotal] = useState('');
+  const [alertEnabled, setAlertEnabled] = useState(true);
+  const [once, setOnce] = useState(false);
+  const [catAmounts, setCatAmounts] = useState<Record<string, string>>({});
+  const [conflictAmount, setConflictAmount] = useState<number | null>(null);
+  const wasActive = useRef(false);
+  const baselineRef = useRef(budgetQ.data?.rows ?? []);
+  const fallbackAmount = onceFallbackAmount(budgetQ.data?.rows ?? [], period);
+  const amountLabel = once
+    ? fallbackAmount == null
+      ? t('budget.hintOnceNone')
+      : t('budget.hintOnce', { amount: formatAmount(fallbackAmount, '') })
+    : t('budget.hintForward');
+
+  useEffect(() => {
+    if (!active) {
+      wasActive.current = false;
+      return;
+    }
+    if (wasActive.current || !budgetQ.isSuccess) return;
+    wasActive.current = true;
+    const current = budgetQ.data?.budget ?? null;
+    baselineRef.current = budgetQ.data?.rows ?? [];
+    setTotal(current?.total_amount ? (current.total_amount / 100).toString() : '');
+    setAlertEnabled(current?.alert_enabled ?? true);
+    setOnce(!!current && current.period === period && !current.continues);
+    setConflictAmount(null);
     const init: Record<string, string> = {};
-    for (const bc of budgetQ.data?.categories ?? []) init[bc.category_id] = (bc.amount / 100).toString();
-    return init;
-  });
+    for (const category of budgetQ.data?.categories ?? []) {
+      init[category.category_id] = (category.amount / 100).toString();
+    }
+    setCatAmounts(init);
+  }, [active, budgetQ.data, budgetQ.isSuccess, period]);
 
   const totalCents = toCents(total);
   const validCategoryIds = new Set(expenseCats.map((category) => category.id));
@@ -377,17 +444,36 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
       try {
         const expectedCurrency = await currencyDraft.verify();
         if (!expectedCurrency) return;
+        const expected = effectiveBudget(baselineRef.current, period);
         await saveM.mutateAsync({
           familyId: fid,
           expectedCurrency,
           period,
           totalAmount: totalCents,
           alertEnabled,
+          continues: !once,
+          expectedPeriod: expected?.period ?? null,
+          expectedRevision: expected?.revision ?? 0,
           categories: validAmounts.map(([category_id, v]) => ({ category_id, amount: toCents(v) })),
         });
         onBack();
       } catch (e) {
         if (await currencyDraft.handleConflict(e)) return;
+        if (isBudgetConflict(e)) {
+          const refreshed = await budgetQ.refetch();
+          const rows = refreshed.data && 'rows' in refreshed.data ? refreshed.data.rows : [];
+          baselineRef.current = rows;
+          const latest = effectiveBudget(rows, period);
+          setConflictAmount(latest?.total_amount ?? null);
+          Alert.alert(
+            t('budget.conflictTitle'),
+            latest
+              ? t('budget.conflictLatest', { amount: formatAmount(latest.total_amount, '') })
+              : t('budget.conflict'),
+            alertOk(),
+          );
+          return;
+        }
         Alert.alert(t('account.saveFailed'), (e as Error).message ?? String(e), alertOk());
       }
     };
@@ -427,7 +513,6 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
                 <Text style={{ color: palette.link }}>{t('common.retry')}</Text>
               </Pressable>
             ) : null}
-            <Text style={[styles.groupTitle, { color: palette.textSecondary }]}>{t('budget.monthTotal')}</Text>
             <Text style={{ color: palette.textSecondary }}>
               {t('currency.inputHint', { code: code ?? '—', symbol })}
             </Text>
@@ -443,6 +528,24 @@ function Editor({ period, onBack }: { period: string; onBack: () => void }) {
               keyboardType="decimal-pad"
               autoFocus
             />
+            <Text style={{ color: palette.textSecondary }}>{amountLabel}</Text>
+            {conflictAmount != null ? (
+              <Text accessibilityLiveRegion="polite" style={{ color: palette.state.danger.foreground }}>
+                {t('budget.conflictLatest', { amount: formatAmount(conflictAmount, '') })}
+              </Text>
+            ) : null}
+            <Host style={styles.segment}>
+              <Picker
+                modifiers={[pickerStyle('segmented'), disabled(saveM.isPending)]}
+                selection={once ? 'once' : 'forward'}
+                onSelectionChange={(selected) => {
+                  if (selected === 'once' || selected === 'forward') setOnce(selected === 'once');
+                }}
+              >
+                <UIText modifiers={[tag('once')]}>{t('budget.scopeOnce')}</UIText>
+                <UIText modifiers={[tag('forward')]}>{t('budget.scopeForward')}</UIText>
+              </Picker>
+            </Host>
 
             <View style={[styles.switchRow, { backgroundColor: palette.card }]}>
               <Text style={{ color: palette.textPrimary, fontSize: 15 }}>{t('budget.alert80')}</Text>
@@ -588,4 +691,14 @@ const styles = StyleSheet.create({
     fontSize: 15,
     textAlign: 'right',
   },
+  rule: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Space[3],
+    paddingHorizontal: Space[4],
+    paddingVertical: Space[3],
+    borderRadius: Radius.lg,
+  },
+  segment: { height: 36 },
 });

@@ -96,6 +96,9 @@ describe('currency guard request boundary', () => {
       totalAmount: 10000,
       alertEnabled: true,
       categories: [],
+      continues: true,
+      expectedPeriod: null,
+      expectedRevision: 0,
       expectedCurrency: 'AUD',
     });
     await createGoal({ family_id: 'family', name: 'Goal', target_amount: 10000, expectedCurrency: 'CAD' });
