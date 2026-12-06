@@ -1,7 +1,7 @@
-import { dangerActionColor } from '@/constants/action-colors';
 import { type FamilyMembership, type SavingsGoal, type Transaction } from '@/api';
 import { ThemedText } from '@/components/themed-text';
 import { UserAvatar } from '@/components/user-avatar';
+import { dangerActionColor } from '@/constants/action-colors';
 import { budgetProgressColor, Radius, Space, usePalette } from '@/constants/design';
 import { MAX_FAMILY_MEMBERS } from '@/constants/family';
 import { useFamilyCurrency } from '@/features/family/currency-context';
@@ -301,6 +301,7 @@ export function FamilyNowCard({
   const level = budgetLevel(budgetPct);
   useLocalePreference();
   const budgetColor = budgetProgressColor(palette, level);
+  const budgetTextColor = level === 'warning' ? palette.state.warning.foreground : budgetColor;
   const goalPct =
     goal && goal.target_amount > 0 ? Math.min(100, Math.round((goal.saved_amount / goal.target_amount) * 100)) : 0;
   const goalRemain = goal ? Math.max(0, goal.target_amount - goal.saved_amount) : 0;
@@ -339,7 +340,7 @@ export function FamilyNowCard({
                     {formatAmount(budgetTotal)}
                   </ThemedText>
                 </View>
-                <ThemedText style={[styles.nowPct, { color: budgetColor }]}>{budgetPct}%</ThemedText>
+                <ThemedText style={[styles.nowPct, { color: budgetTextColor }]}>{budgetPct}%</ThemedText>
               </View>
               <View style={[styles.nowTrack, { backgroundColor: palette.controlTrack }]}>
                 <View

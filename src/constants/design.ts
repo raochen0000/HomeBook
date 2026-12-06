@@ -4,8 +4,8 @@
  * 收支语义色按 DESIGN §2.6：收入=绿、支出=红。
  * theme.ts 的导航与通用组件颜色从这里映射。
  */
-import { useColorScheme } from 'react-native';
 import type { BudgetLevel } from '@/lib/budget';
+import { useColorScheme } from 'react-native';
 
 export const Radius = {
   sm: 8,
@@ -56,6 +56,9 @@ type StatusColors = {
   body: string;
 };
 
+/** 预算预警填充用 iOS systemOrange：浅色 `#FF9500`，深色 `#FF9F0A`。浅色文字仍用 foreground。 */
+type WarningColors = StatusColors & { fill: string };
+
 type ButtonColors = {
   bg: string;
   fg: string;
@@ -69,7 +72,12 @@ type Palette = {
   amountIncome: string;
   amountExpense: string;
   overBudget: { fill: string; label: string };
-  state: Record<'info' | 'success' | 'warning' | 'danger', StatusColors>;
+  state: {
+    info: StatusColors;
+    success: StatusColors;
+    warning: WarningColors;
+    danger: StatusColors;
+  };
   base: string;
   sheet: string;
   card: string;
@@ -135,7 +143,7 @@ export const palettes = {
     state: {
       info: { surface: '#D6E6FA', iconBg: '#BCD6F6', foreground: '#24558F', body: '#3B5C80' },
       success: { surface: '#D3EBDD', iconBg: '#B5DDCA', foreground: '#1B5D42', body: '#37644F' },
-      warning: { surface: '#F5E3BC', iconBg: '#EDD19B', foreground: '#754708', body: '#775B30' },
+      warning: { surface: '#F5E3BC', iconBg: '#EDD19B', foreground: '#754708', body: '#775B30', fill: '#FF9500' },
       danger: { surface: '#F7DDE5', iconBg: '#EEB8C8', foreground: '#8C2341', body: '#85485C' },
     },
     base: '#F2F1F5',
@@ -187,7 +195,7 @@ export const palettes = {
     state: {
       info: { surface: '#1C3048', iconBg: '#294A70', foreground: '#ABD1FF', body: '#A1B9D5' },
       success: { surface: '#18362B', iconBg: '#285242', foreground: '#A0DDBF', body: '#8DBAA4' },
-      warning: { surface: '#392C16', iconBg: '#563F1B', foreground: '#FFD28C', body: '#D2BB92' },
+      warning: { surface: '#392C16', iconBg: '#563F1B', foreground: '#FF9F0A', body: '#FF9F0A', fill: '#FF9F0A' },
       danger: { surface: '#452332', iconBg: '#652E45', foreground: '#FFB8CC', body: '#D8A1B2' },
     },
     base: '#000000',
@@ -237,7 +245,7 @@ export function budgetProgressColor(palette: Palette, level: BudgetLevel): strin
     case 'danger':
       return palette.overBudget.fill;
     case 'warning':
-      return palette.state.warning.foreground;
+      return palette.state.warning.fill;
     case 'normal':
       return palette.accent;
   }

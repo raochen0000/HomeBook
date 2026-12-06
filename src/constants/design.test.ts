@@ -41,6 +41,18 @@ describe.each(Object.entries(palettes))('%s theme color contrast', (_, palette) 
     expect(contrast(palette.overBudget.label, fill)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('uses iOS systemOrange for the budget warning fill', () => {
+    const fill = budgetProgressColor(palette, 'warning');
+    const systemOrange = palette === palettes.dark ? '#FF9F0A' : '#FF9500';
+    expect(fill).toBe(systemOrange);
+    // 浅色 systemOrange 在白卡片上约 2.2:1，按系统色保留；深色仍要达到进度条和强调文字的对比度。
+    if (palette === palettes.dark) {
+      expect(contrast(fill, palette.card)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(fill, palette.controlTrack)).toBeGreaterThanOrEqual(3);
+      expect(contrast(fill, palette.base)).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it('keeps short links, amount text and controls visible on their intended surfaces', () => {
     for (const surface of [palette.base, palette.card, palette.sheetCard]) {
       for (const color of [palette.link, palette.textHint, palette.amountIncome, palette.amountExpense]) {
