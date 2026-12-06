@@ -47,6 +47,7 @@ import { toast } from '@/components/toast';
 import { palettes, Radius, Space, usePalette } from '@/constants/design';
 import { t, useLocalePreference } from '@/i18n';
 import { isAppleAuthAvailable, resendSignUpConfirmation, signInWithApple, signInWithEmail } from '@/lib/auth';
+import { EMAIL_CHANGE_RESEND_SECONDS, emailSendRetryAfterSeconds } from '@/lib/email-auth-flow';
 
 import { LegalSheet, type LegalKind } from '@/features/settings/legal-sheet';
 
@@ -351,6 +352,9 @@ function EmailForm({
       const result = await signInWithEmail(email, password);
       if (result !== 'signed-in') {
         setConfirmationRequired(true);
+        if (result === 'sign-up-confirmation-required') {
+          setConfirmationCooldown(EMAIL_CHANGE_RESEND_SECONDS);
+        }
         toast[result === 'sign-up-confirmation-required' ? 'success' : 'warning'](
           t(result === 'sign-up-confirmation-required' ? 'auth.confirmEmail' : 'auth.emailNotConfirmed'),
         );
@@ -370,10 +374,16 @@ function EmailForm({
     setBusy(true);
     try {
       await resendSignUpConfirmation(email);
-      setConfirmationCooldown(60);
+      setConfirmationCooldown(EMAIL_CHANGE_RESEND_SECONDS);
       toast.success(t('auth.confirmationResent'));
     } catch (err) {
-      toast.error((err as Error).message ?? String(err));
+      const seconds = emailSendRetryAfterSeconds(err);
+      if (seconds != null) {
+        setConfirmationCooldown(seconds);
+        toast.error(t('auth.resendIn', { seconds }));
+      } else {
+        toast.error((err as Error).message ?? String(err));
+      }
     } finally {
       setBusy(false);
     }
@@ -446,7 +456,12 @@ function EmailForm({
           <Text style={[styles.confirmationHint, { color: palette.textSecondary }]}>{t('auth.emailNotConfirmed')}</Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={t('auth.resendConfirmation')}
+            accessibilityLabel={
+              confirmationCooldown > 0
+                ? t('auth.resendIn', { seconds: confirmationCooldown })
+                : t('auth.resendConfirmation')
+            }
+            accessibilityState={{ disabled: !canResendConfirmation }}
             disabled={!canResendConfirmation}
             onPress={onResendConfirmation}
             style={styles.resendConfirmation}

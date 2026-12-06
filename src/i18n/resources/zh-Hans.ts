@@ -184,7 +184,7 @@ const zhHans = {
     appleLogin: '通过 Apple 登录',
     appleContinue: '通过 Apple 继续',
     getCode: '获取验证码',
-    resendIn: '{{seconds}}s 后重发',
+    resendIn: '请在 {{seconds}} 秒后再试',
     codePlaceholder: '请输入验证码',
     emailPlaceholder: '请输入邮箱地址',
     passwordPlaceholder: '请输入密码',

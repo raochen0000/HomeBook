@@ -23,7 +23,7 @@ import { Radius, Space, usePalette } from '@/constants/design';
 import { requireSensitiveReauthentication } from '@/features/auth/sensitive-reauth';
 import { t, useLocalePreference } from '@/i18n';
 import { bindEmail, normalizeEmail, resendEmailChange, useSession, verifyEmailChange } from '@/lib/auth';
-import { EMAIL_CHANGE_CODE_LENGTH, emailChangeResendCooldown } from '@/lib/email-auth-flow';
+import { EMAIL_CHANGE_CODE_LENGTH, emailChangeResendCooldown, emailSendRetryAfterSeconds } from '@/lib/email-auth-flow';
 import { supabase } from '@/lib/supabase';
 
 type EmailChangeResult = { email: string; kind: 'bind' | 'change' };
@@ -40,12 +40,9 @@ function emailChangeErrorText(err: unknown): string {
   const msg = (e?.message ?? '').toLowerCase();
   if (e?.code === 'email_change_incomplete') return t('account.emailChangeNotApplied');
   if (msg.includes('daily email verification code limit')) return t('auth.emailDailyLimit');
-  if (
-    e?.status === 429 ||
-    msg.includes('only request this after') ||
-    msg.includes('security purposes') ||
-    msg.includes('rate limit')
-  ) {
+  const retryAfterSeconds = emailSendRetryAfterSeconds(err);
+  if (retryAfterSeconds != null) return t('auth.resendIn', { seconds: retryAfterSeconds });
+  if (e?.status === 429 || msg.includes('rate limit')) {
     return t('account.emailCodeTooSoon');
   }
   if (e?.code === 'email_exists' || msg.includes('already registered') || msg.includes('already been registered')) {
@@ -83,6 +80,7 @@ export default function EmailScreen() {
   const [busy, setBusy] = useState(false);
   const [awaitingEmail, setAwaitingEmail] = useState<string | null>(null);
   const [localSentAt, setLocalSentAt] = useState<string | null>(null);
+  const [retryUntil, setRetryUntil] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [result, setResult] = useState<EmailChangeResult | null>(null);
   // undefined：会话还没准备好；null：打开页面时没有邮箱（首次绑定）。
@@ -101,8 +99,9 @@ export default function EmailScreen() {
       ? { email: normalized, kind: openedWithEmail ? 'change' : 'bind' }
       : null);
   const sentAt = success || !verifying ? null : (localSentAt ?? session?.user.email_change_sent_at ?? null);
-  const cooldown = emailChangeResendCooldown(sentAt, now);
-  const canRequest = !!normalized && !verifying && !busy;
+  const serverCooldown = retryUntil == null ? 0 : Math.max(0, Math.ceil((retryUntil - now) / 1000));
+  const cooldown = Math.max(emailChangeResendCooldown(sentAt, now), serverCooldown);
+  const canRequest = !!normalized && !verifying && !busy && serverCooldown === 0;
   const canConfirm = verifying && code.length === EMAIL_CHANGE_CODE_LENGTH && !busy;
   const canProceed = verifying ? canConfirm : canRequest;
   const proceedColors = canProceed || busy ? palette.primaryButton : palette.disabledButton;
@@ -120,11 +119,22 @@ export default function EmailScreen() {
     }, []),
   );
 
+  const lockEmailSend = (err: unknown): boolean => {
+    const seconds = emailSendRetryAfterSeconds(err);
+    if (seconds == null) return false;
+    const at = Date.now();
+    setRetryUntil(at + seconds * 1000);
+    setNow(at);
+    toast.error(emailChangeErrorText(err));
+    return true;
+  };
+
   const markSent = (address: string) => {
     setDraft(address);
     setAwaitingEmail(address);
     setCode('');
     setLocalSentAt(new Date().toISOString());
+    setRetryUntil(null);
     setNow(Date.now());
     toast.success(t('auth.codeSent'));
   };
@@ -144,7 +154,7 @@ export default function EmailScreen() {
       await bindEmail(normalized);
       markSent(normalized);
     } catch (err) {
-      toast.error(emailChangeErrorText(err));
+      if (!lockEmailSend(err)) toast.error(emailChangeErrorText(err));
     } finally {
       setBusy(false);
     }
@@ -157,7 +167,7 @@ export default function EmailScreen() {
       await resendEmailChange(normalized);
       markSent(normalized);
     } catch (err) {
-      toast.error(emailChangeErrorText(err));
+      if (!lockEmailSend(err)) toast.error(emailChangeErrorText(err));
     } finally {
       setBusy(false);
     }

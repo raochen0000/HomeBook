@@ -185,7 +185,7 @@ const en = {
     appleLogin: 'Sign in with Apple',
     appleContinue: 'Continue with Apple',
     getCode: 'Get code',
-    resendIn: 'Resend in {{seconds}}s',
+    resendIn: 'Please try again in {{seconds}} seconds',
     codePlaceholder: 'Verification code',
     emailPlaceholder: 'Email',
     passwordPlaceholder: 'Password',

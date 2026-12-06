@@ -29,8 +29,27 @@ export function isObfuscatedExistingSignUpUser(user: { identities?: unknown[] } 
 /** 绑定 / 更换邮箱的验证码位数，与 Cloud Email OTP Length 一致。 */
 export const EMAIL_CHANGE_CODE_LENGTH = 6;
 
-/** 同一地址重新发送验证码的间隔，与找回密码一致。 */
+/** 同一地址重新发送邮件的最短间隔，与找回密码、注册确认邮件一致。 */
 export const EMAIL_CHANGE_RESEND_SECONDS = 60;
+
+const EMAIL_SEND_RATE_LIMIT_MESSAGE = /only request this after (\d+) seconds?/i;
+
+/**
+ * Supabase 邮件发送频率限制还要等待的秒数。
+ * 文案形如 “For security purposes, you can only request this after 17 seconds.”
+ * 不是这类错误时返回 null；确认是频率限制但解析不到秒数时，用本地默认间隔。
+ */
+export function emailSendRetryAfterSeconds(error: unknown): number | null {
+  if (!error || typeof error !== 'object') return null;
+  const rateLimit = error as { code?: unknown; message?: unknown };
+  const message = typeof rateLimit.message === 'string' ? rateLimit.message : '';
+  const matched = message.match(EMAIL_SEND_RATE_LIMIT_MESSAGE);
+  const isEmailSendRateLimit = rateLimit.code === 'over_email_send_rate_limit' || matched !== null;
+  if (!isEmailSendRateLimit) return null;
+  const seconds = matched ? Number(matched[1]) : EMAIL_CHANGE_RESEND_SECONDS;
+  if (!Number.isSafeInteger(seconds) || seconds <= 0) return EMAIL_CHANGE_RESEND_SECONDS;
+  return seconds;
+}
 
 /**
  * 距离可以再次发送还要等的秒数。

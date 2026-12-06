@@ -4,6 +4,7 @@ import {
   classifyEmailSignInFailure,
   EMAIL_CHANGE_RESEND_SECONDS,
   emailChangeResendCooldown,
+  emailSendRetryAfterSeconds,
   isObfuscatedExistingSignUpUser,
 } from './email-auth-flow';
 
@@ -41,5 +42,38 @@ describe('email change resend cooldown', () => {
 
   it('waits a full interval when the device clock is behind the send time', () => {
     expect(emailChangeResendCooldown(sentAt, sent - 5_000)).toBe(EMAIL_CHANGE_RESEND_SECONDS);
+  });
+});
+
+describe('email send rate limit', () => {
+  it('reads the remaining seconds from the Supabase security message', () => {
+    expect(
+      emailSendRetryAfterSeconds({
+        status: 429,
+        code: 'over_email_send_rate_limit',
+        message: 'For security purposes, you can only request this after 17 seconds.',
+      }),
+    ).toBe(17);
+    expect(
+      emailSendRetryAfterSeconds({
+        message: 'For security purposes, you can only request this after 1 second.',
+      }),
+    ).toBe(1);
+  });
+
+  it('uses the local interval when the rate-limit message has no seconds', () => {
+    expect(
+      emailSendRetryAfterSeconds({
+        code: 'over_email_send_rate_limit',
+        message: 'For security purposes, you can only request this later.',
+      }),
+    ).toBe(EMAIL_CHANGE_RESEND_SECONDS);
+  });
+
+  it('ignores unrelated auth errors', () => {
+    expect(emailSendRetryAfterSeconds({ status: 429, message: 'Email rate limit exceeded' })).toBeNull();
+    expect(emailSendRetryAfterSeconds({ message: 'For security purposes, this action is blocked.' })).toBeNull();
+    expect(emailSendRetryAfterSeconds(new Error('network'))).toBeNull();
+    expect(emailSendRetryAfterSeconds(null)).toBeNull();
   });
 });

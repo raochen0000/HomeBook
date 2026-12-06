@@ -12,14 +12,15 @@ import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { SwiftUIPrimaryButton } from '@/components/swift-ui-primary-button';
-import { PasswordVisibilityButton, SwiftUITextField } from '@/components/swift-ui-text-field';
 import { PageSheet } from '@/components/page-sheet';
 import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
+import { SwiftUIPrimaryButton } from '@/components/swift-ui-primary-button';
+import { PasswordVisibilityButton, SwiftUITextField } from '@/components/swift-ui-text-field';
 import { playToastHaptic, ToastNotice, type ToastItem, type ToastKind } from '@/components/toast';
 import { Radius, Space, useSheetPalette } from '@/constants/design';
 import { t, useLocalePreference } from '@/i18n';
 import { normalizeEmail, sendPasswordResetOtp, updatePassword, verifyPasswordResetOtp } from '@/lib/auth';
+import { EMAIL_CHANGE_RESEND_SECONDS, emailSendRetryAfterSeconds } from '@/lib/email-auth-flow';
 
 /** OTP 位数（与 Studio Email provider 的 Email OTP Length 一致）。 */
 const OTP_LEN = 6;
@@ -104,10 +105,16 @@ export function ForgotPasswordSheet({
     setBusy(true);
     try {
       await sendPasswordResetOtp(email);
-      setCooldown(60);
+      setCooldown(EMAIL_CHANGE_RESEND_SECONDS);
       showNotice('success', t('auth.recoverSent'));
     } catch (err) {
-      showNotice('error', resetErrorText(err));
+      const seconds = emailSendRetryAfterSeconds(err);
+      if (seconds != null) {
+        setCooldown(seconds);
+        showNotice('error', t('auth.resendIn', { seconds }));
+      } else {
+        showNotice('error', resetErrorText(err));
+      }
     } finally {
       setBusy(false);
     }
