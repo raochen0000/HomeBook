@@ -39,6 +39,20 @@ export function classifyEmailSignInFailure(error: EmailSignInFailure): EmailSign
 }
 
 /**
+ * 服务端拒绝的是密码规则（长度、已泄露等），不是「这组凭据不对」。
+ * 登录页必须把它和凭据错误显示成同一句，避免把策略原文透出。
+ */
+const PASSWORD_POLICY_MESSAGE =
+  /password should be at least \d+|password is known to be weak|weak and easy to guess|password is too short|signup requires a valid password/i;
+
+export function isPasswordPolicyFailure(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const failure = error as { code?: unknown; message?: unknown };
+  if (failure.code === 'weak_password') return true;
+  return typeof failure.message === 'string' && PASSWORD_POLICY_MESSAGE.test(failure.message);
+}
+
+/**
  * 开启邮箱确认时，对已存在账号调用 signUp 会返回防枚举的伪用户，且没有 identity。
  * 新建的邮箱账号则会带有 email identity；不要把前者再提示为“注册成功”。
  */

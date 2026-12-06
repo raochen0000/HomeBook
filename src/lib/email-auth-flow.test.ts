@@ -6,6 +6,7 @@ import {
   emailChangeResendCooldown,
   emailSendRetryAfterSeconds,
   isObfuscatedExistingSignUpUser,
+  isPasswordPolicyFailure,
 } from './email-auth-flow';
 
 describe('email password auth fallback', () => {
@@ -28,6 +29,24 @@ describe('email password auth fallback', () => {
   it('recognizes Supabase obfuscated existing users', () => {
     expect(isObfuscatedExistingSignUpUser({ identities: [] })).toBe(true);
     expect(isObfuscatedExistingSignUpUser({ identities: [{}] })).toBe(false);
+  });
+
+  it('treats password-policy rejections as policy failures, not bad credentials', () => {
+    expect(
+      isPasswordPolicyFailure({
+        code: 'weak_password',
+        status: 422,
+        message: 'Password should be at least 6 characters',
+      }),
+    ).toBe(true);
+    expect(
+      isPasswordPolicyFailure({
+        message: 'Password is known to be weak and easy to guess, please choose a different one.',
+      }),
+    ).toBe(true);
+    expect(isPasswordPolicyFailure({ code: 'invalid_credentials', message: 'Invalid login credentials' })).toBe(false);
+    expect(isPasswordPolicyFailure({ message: 'Network request failed' })).toBe(false);
+    expect(isPasswordPolicyFailure(null)).toBe(false);
   });
 });
 

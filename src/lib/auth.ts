@@ -13,7 +13,12 @@ import { unregisterCurrentDevice } from '@/api/device-tokens';
 import { t } from '@/i18n/instance';
 
 import { findObsoleteAuthStorageKeys, isSupabaseAuthStorageKey, parseOfflineDisplaySession } from './auth-storage';
-import { classifyEmailSignInFailure, isAuthTransportFailure, isObfuscatedExistingSignUpUser } from './email-auth-flow';
+import {
+  classifyEmailSignInFailure,
+  isAuthTransportFailure,
+  isObfuscatedExistingSignUpUser,
+  isPasswordPolicyFailure,
+} from './email-auth-flow';
 import { beginLoginIdentityRead, rememberLoginIdentities } from './login-identity-cache';
 import { normalizeDefaultNickname } from './profile';
 import { isNetworkAvailable, subscribeNetworkAvailability } from './query-network';
@@ -257,8 +262,10 @@ export async function signInWithEmail(email: string, password: string): Promise<
       throw new Error(t('auth.tooManyAttempts'));
     case 'stop':
       if (isAuthTransportFailure(signIn.error)) throw new Error(t('auth.networkRetry'));
+      if (isPasswordPolicyFailure(signIn.error)) throw new Error(t('auth.emailOrPasswordWrong'));
       throw new Error(signIn.error.message || t('auth.loginFailed'));
     case 'try-sign-up':
+      if (isPasswordPolicyFailure(signIn.error)) throw new Error(t('auth.emailOrPasswordWrong'));
       break;
   }
 
@@ -269,9 +276,9 @@ export async function signInWithEmail(email: string, password: string): Promise<
   });
   if (signUp.error) {
     if (isAuthTransportFailure(signUp.error)) throw new Error(t('auth.networkRetry'));
-    // 邮箱已注册时不区分账号存在/密码错误，避免通过登录文案枚举邮箱。
+    // 已注册，或密码不符合策略：统一成凭据错误。不展示长度/强度规则，也不用文案区分账号是否存在。
     const code = (signUp.error as { code?: string }).code;
-    if (code === 'user_already_exists') {
+    if (code === 'user_already_exists' || isPasswordPolicyFailure(signUp.error)) {
       throw new Error(t('auth.emailOrPasswordWrong'));
     }
     throw new Error(signUp.error.message || t('auth.signUpFailed'));

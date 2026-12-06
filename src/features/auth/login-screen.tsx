@@ -333,7 +333,8 @@ function EmailForm({
   const [confirmationCooldown, setConfirmationCooldown] = useState(0);
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-  const canLogin = emailValid && password.length >= 6 && !busy;
+  // 按钮只看「有没有填写」，不按最短长度点亮，避免从禁用态读出密码规则。
+  const canLogin = emailValid && password.length > 0 && !busy;
   const canResendConfirmation = emailValid && confirmationCooldown === 0 && !busy;
 
   useEffect(() => {
@@ -344,8 +345,14 @@ function EmailForm({
 
   const onLogin = async () => {
     if (!ensureAgreed()) return;
-    if (!canLogin) {
-      toast.error(emailValid ? t('auth.passwordMin') : t('auth.invalidEmail'));
+    if (busy) return;
+    if (!emailValid) {
+      toast.error(t('auth.invalidEmail'));
+      return;
+    }
+    // 过短时不要说明最少几位，和凭据错误使用同一句。
+    if (password.length < 6) {
+      toast.error(t('auth.emailOrPasswordWrong'));
       return;
     }
     setBusy(true);
