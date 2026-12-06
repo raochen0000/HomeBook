@@ -10,9 +10,8 @@
 
 import {
   DEFAULT_ACCOUNTING_PREFS,
-  EMPTY_REPORT_ANALYTICS,
-  useIncomePlanning,
   effectiveIncomeTarget,
+  EMPTY_REPORT_ANALYTICS,
   fetchReportAnalytics,
   useAccountingPrefs,
   useAllCategories,
@@ -20,6 +19,7 @@ import {
   useBudgetProgress,
   useCategoryLayout,
   useFamilyMembers,
+  useIncomePlanning,
   useMyFamily,
   useMyProfile,
   useReportAnalytics,
@@ -36,8 +36,8 @@ import type { ReportAnalysisView } from '@/features/report/analysis-pages';
 import { MonthlyBudgetCard } from '@/features/report/cards/budget';
 import { EXPENSE_CATEGORY_OTHER_ID, MonthlyCategoryCard } from '@/features/report/cards/category';
 import { CustomRangeSheet } from '@/features/report/cards/custom-range-sheet';
-import { IncomeTargetCard } from '@/features/report/cards/income-target';
 import { IncomeStructureCard } from '@/features/report/cards/income-structure';
+import { IncomeTargetCard } from '@/features/report/cards/income-target';
 import { FinancialInsightsCard } from '@/features/report/cards/insights';
 import { MonthlyMemberCard } from '@/features/report/cards/member';
 import {
@@ -48,6 +48,7 @@ import {
 import { SavingsGoalsCard } from '@/features/report/cards/savings';
 import {
   AddReportCardButton,
+  ReportCardsSkeleton,
   ReportDataReadinessCard,
   ReportInlineStatus,
   ReportLoadErrorState,
@@ -1495,15 +1496,7 @@ export default function ReportScreen() {
               </View>
             ) : null}
             {loading ? (
-              <View
-                style={styles.reportSkeleton}
-                accessibilityLabel={t('common.loading')}
-                accessibilityRole="progressbar"
-              >
-                {[150, 110, 210].map((height, index) => (
-                  <View key={index} style={{ height, borderRadius: Radius.lg, backgroundColor: palette.card }} />
-                ))}
-              </View>
+              <ReportCardsSkeleton />
             ) : (
               <View>
                 <View
@@ -1638,7 +1631,6 @@ export default function ReportScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  reportSkeleton: { gap: Space[4] },
   switchOverlay: { zIndex: 9, alignItems: 'center', paddingTop: Space[6] },
   switchStatus: {
     flexDirection: 'row',

@@ -1,9 +1,18 @@
-import { SymbolView } from 'expo-symbols';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Space, usePalette } from '@/constants/design';
 import { t } from '@/i18n';
+import { SymbolView } from 'expo-symbols';
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, ActivityIndicator, Animated, Pressable, StyleSheet, View } from 'react-native';
+
+/** 初次加载的占位张数。布局数据尚未返回，不跟用户的卡片顺序绑定。 */
+const REPORT_SKELETON_KINDS = ['overview', 'chart', 'list', 'progress'] as const;
+
+type ReportSkeletonKind = (typeof REPORT_SKELETON_KINDS)[number];
+
+/** DESIGN `opacity/skeleton` 的上限：填充在 1 与 0.84 之间轻呼吸。 */
+const SKELETON_PULSE_OPACITY = 0.84;
+const SKELETON_PULSE_MS = 900;
 
 export function ReportDataReadinessCard({ count, palette }: { count: number; palette: ReturnType<typeof usePalette> }) {
   return (
@@ -117,6 +126,128 @@ export function ReportInlineStatus({
   );
 }
 
+export function ReportCardsSkeleton() {
+  const palette = usePalette();
+  const opacity = useSkeletonPulse();
+
+  return (
+    <View style={styles.skeletonStack} accessibilityRole="progressbar" accessibilityLabel={t('common.loading')}>
+      {REPORT_SKELETON_KINDS.map((kind) => (
+        <View key={kind} style={[styles.card, { backgroundColor: palette.card }]}>
+          <Animated.View style={[styles.skeletonBody, { opacity }]}>
+            <SkeletonBody kind={kind} color={palette.skeleton} />
+          </Animated.View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function SkeletonBody({ kind, color }: { kind: ReportSkeletonKind; color: string }) {
+  if (kind === 'overview') {
+    return (
+      <>
+        <View style={[styles.block, styles.overviewTitle, { backgroundColor: color }]} />
+        <View style={styles.metricRow}>
+          {[0, 1, 2].map((index) => (
+            <View key={index} style={styles.metric}>
+              <View style={[styles.block, styles.metricLabel, { backgroundColor: color }]} />
+              <View style={[styles.block, styles.metricValue, { backgroundColor: color }]} />
+            </View>
+          ))}
+        </View>
+      </>
+    );
+  }
+
+  if (kind === 'chart') {
+    return (
+      <>
+        <View style={[styles.block, styles.chartTitle, { backgroundColor: color }]} />
+        <View style={[styles.block, styles.chartBlock, { backgroundColor: color }]} />
+      </>
+    );
+  }
+
+  if (kind === 'list') {
+    return (
+      <>
+        <View style={[styles.block, styles.listTitle, { backgroundColor: color }]} />
+        {[0, 1, 2].map((index) => (
+          <View key={index} style={styles.listRow}>
+            <View style={[styles.block, styles.listIcon, { backgroundColor: color }]} />
+            <View style={styles.listText}>
+              <View style={[styles.block, styles.listPrimary, { backgroundColor: color }]} />
+              <View style={[styles.block, styles.listSecondary, { backgroundColor: color }]} />
+            </View>
+            <View style={[styles.block, styles.listAmount, { backgroundColor: color }]} />
+          </View>
+        ))}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <View style={[styles.block, styles.progressTitle, { backgroundColor: color }]} />
+      <View style={[styles.block, styles.progressValue, { backgroundColor: color }]} />
+      <View style={[styles.block, styles.progressTrack, { backgroundColor: color }]} />
+      <View style={styles.progressCaptionRow}>
+        <View style={[styles.block, styles.progressCaption, { backgroundColor: color }]} />
+        <View style={[styles.block, styles.progressCaption, { backgroundColor: color }]} />
+      </View>
+    </>
+  );
+}
+
+function useReducedMotion(): boolean | null {
+  const [reduced, setReduced] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
+      if (active) setReduced(enabled);
+    });
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
+
+  return reduced;
+}
+
+function useSkeletonPulse(): Animated.Value {
+  const [opacity] = useState(() => new Animated.Value(1));
+  const reducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (reducedMotion !== false) {
+      opacity.setValue(1);
+      return;
+    }
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, {
+          toValue: SKELETON_PULSE_OPACITY,
+          duration: SKELETON_PULSE_MS,
+          useNativeDriver: true,
+        }),
+        Animated.timing(opacity, {
+          toValue: 1,
+          duration: SKELETON_PULSE_MS,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [opacity, reducedMotion]);
+
+  return opacity;
+}
+
 export function AddReportCardButton({
   hiddenCount,
   palette,
@@ -192,4 +323,26 @@ const styles = StyleSheet.create({
   },
   addCardText: { fontSize: 15, fontWeight: '600' },
   addCardCount: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  skeletonStack: { gap: Space[4] },
+  skeletonBody: { gap: Space[3] },
+  block: { borderRadius: Radius.sm },
+  overviewTitle: { width: '36%', height: 14 },
+  metricRow: { flexDirection: 'row', gap: Space[4] },
+  metric: { flex: 1, gap: Space[2] },
+  metricLabel: { width: '62%', height: 10 },
+  metricValue: { width: '84%', height: 18 },
+  chartTitle: { width: '42%', height: 14 },
+  chartBlock: { height: 96, borderRadius: Radius.md },
+  listTitle: { width: '34%', height: 14 },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: Space[3] },
+  listIcon: { width: 28, height: 28, borderRadius: Radius.full },
+  listText: { flex: 1, gap: Space[2] },
+  listPrimary: { width: '58%', height: 12 },
+  listSecondary: { width: '36%', height: 10 },
+  listAmount: { width: 44, height: 12 },
+  progressTitle: { width: '40%', height: 14 },
+  progressValue: { width: '48%', height: 22 },
+  progressTrack: { height: 8, borderRadius: Radius.full },
+  progressCaptionRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  progressCaption: { width: 72, height: 10 },
 });
