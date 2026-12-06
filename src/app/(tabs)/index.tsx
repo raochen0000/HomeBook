@@ -689,10 +689,9 @@ export default function HomeScreen() {
             <View style={styles.headerText}>
               <ThemedText style={[styles.title, { color: palette.textPrimary }]}>{t('tabs.home')}</ThemedText>
               <ThemedText style={[styles.subtitle, { color: palette.textSecondary }]} numberOfLines={1}>
-                {t(
-                  `home.greetingVariants.${greetingPeriodForHour(now)}.${profileQ.data?.nickname ? 'withName' : 'solo'}.${greetingVariant}`,
-                  profileQ.data?.nickname ? { name: profileQ.data.nickname } : undefined,
-                )}
+                {t(`home.greetingVariants.${greetingPeriodForHour(now)}.withName.${greetingVariant}`, {
+                  name: profileQ.data?.nickname ?? t('common.user'),
+                })}
               </ThemedText>
             </View>
             <HeaderSearchButton />

@@ -251,7 +251,6 @@ const en = {
           2: 'Still up, {{name}}?',
           3: 'All done for today, {{name}}?',
         },
-        solo: { 1: 'It’s late, get some rest', 2: 'Still up?', 3: 'All done for today?' },
       },
       morning: {
         withName: {
@@ -259,11 +258,9 @@ const en = {
           2: 'Take today one step at a time, {{name}}',
           3: 'Did you sleep well, {{name}}?',
         },
-        solo: { 1: 'Good morning', 2: 'Take today one step at a time', 3: 'Did you sleep well?' },
       },
       noon: {
         withName: { 1: 'Hi, {{name}}', 2: 'Taking a lunch break, {{name}}?', 3: 'Had a good lunch, {{name}}?' },
-        solo: { 1: 'Hi there', 2: 'Taking a lunch break?', 3: 'Had a good lunch?' },
       },
       afternoon: {
         withName: {
@@ -271,11 +268,9 @@ const en = {
           2: 'Take a little break, {{name}}',
           3: 'How is your day going, {{name}}?',
         },
-        solo: { 1: 'Good afternoon', 2: 'Take a little break', 3: 'How is your day going?' },
       },
       evening: {
         withName: { 1: 'Good evening, {{name}}', 2: 'You worked hard today, {{name}}', 3: 'Welcome back, {{name}}' },
-        solo: { 1: 'Good evening', 2: 'You worked hard today', 3: 'Welcome back' },
       },
     },
     lastMonthBanner: 'Last month’s recap is ready 🎉',
