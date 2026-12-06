@@ -13,6 +13,7 @@ import { Alert, View } from 'react-native';
 
 import {
   useAllCategories,
+  useCategoryLayout,
   useDeleteRecurringRule,
   useGenerateDueRecurring,
   useMyFamily,
@@ -25,7 +26,8 @@ import { Space, useCategoryColors, usePalette } from '@/constants/design';
 import { RecurringSheet } from '@/features/record/recurring-sheet';
 import { Caption, SettingsList } from '@/features/settings/native-list';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
-import { categoryColorKey, categorySymbol } from '@/lib/category-style';
+import { buildCategoryHierarchy, displayedCategoryColorKey } from '@/lib/category-hierarchy';
+import { categorySymbol } from '@/lib/category-style';
 
 type IconName = ComponentProps<typeof Image>['systemName'];
 
@@ -36,6 +38,11 @@ export default function RecurringScreen() {
   const catColors = useCategoryColors();
   const rulesQ = useRecurringRules();
   const catsQ = useAllCategories();
+  const layoutQ = useCategoryLayout();
+  const hierarchy = useMemo(
+    () => buildCategoryHierarchy(catsQ.data ?? [], layoutQ.data ?? []),
+    [catsQ.data, layoutQ.data],
+  );
   const profileQ = useMyProfile();
   const familyQ = useMyFamily();
   const updateM = useUpdateRecurringRule();
@@ -89,7 +96,8 @@ export default function RecurringScreen() {
                     ? t('categories.otherIncome')
                     : t('common.uncategorized');
                 const icon = categorySymbol(cat?.icon ?? null, rtype) as IconName;
-                const color = catColors[categoryColorKey(catName, rtype, cat?.color_key)];
+                const color =
+                  catColors[displayedCategoryColorKey(cat?.id, hierarchy, { name: cat?.name ?? '', type: rtype })];
                 const title = rule.note?.trim() ? rule.note : catName;
                 const amount = formatAmount(rule.amount, rtype === 'income' ? '+' : '-');
                 const amountColor = rtype === 'income' ? palette.amountIncome : palette.amountExpense;

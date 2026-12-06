@@ -65,8 +65,13 @@ import { SwiftUITextField } from '@/components/swift-ui-text-field';
 import { FixedColors, Radius, Space, useCategoryColors, useSheetPalette } from '@/constants/design';
 import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
-import { buildCategoryHierarchy, categoryPath, selectableRecordCategories } from '@/lib/category-hierarchy';
-import { categoryColorKey, categorySymbol } from '@/lib/category-style';
+import {
+  buildCategoryHierarchy,
+  categoryPath,
+  displayedCategoryColorKey,
+  selectableRecordCategories,
+} from '@/lib/category-hierarchy';
+import { categorySymbol } from '@/lib/category-style';
 import { currentPeriodInTimeZone } from '@/lib/format';
 import { isNetworkAvailable } from '@/lib/query-network';
 
@@ -301,7 +306,7 @@ function RecurringForm({ familyId, recorderId, editing, onClose, onSaved }: Omit
 
   const renderCat = (c: Category) => {
     const active = c.id === effectiveCategoryId;
-    const color = catColors[categoryColorKey(c.name, type, c.color_key)];
+    const color = catColors[displayedCategoryColorKey(c.id, hierarchy, { name: c.name, type })];
     return (
       <Pressable
         key={c.id}

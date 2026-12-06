@@ -19,8 +19,8 @@ import {
 import { Radius, Space, useCategoryColors, usePalette } from '@/constants/design';
 import { TransactionDetailSheet } from '@/features/home/transaction-detail-sheet';
 import { displayCategoryName, i18n, t, useLocalePreference } from '@/i18n';
-import { categoryColorKey, categorySymbol } from '@/lib/category-style';
-import { buildCategoryHierarchy } from '@/lib/category-hierarchy';
+import { categorySymbol } from '@/lib/category-style';
+import { buildCategoryHierarchy, displayedCategoryColorKey } from '@/lib/category-hierarchy';
 import { maskAmount } from '@/lib/format';
 import { RouteParams, firstParam, routeInput } from './route';
 import { PageState, SectionCard, useReportCurrency } from './shared';
@@ -215,6 +215,7 @@ export function TopExpensesAnalysis() {
                 <ReportTransactionRow
                   item={item}
                   category={category}
+                  hierarchy={hierarchy}
                   categoryName={rowCategoryName}
                   member={member}
                   type="expense"
@@ -237,7 +238,7 @@ export function TopExpensesAnalysis() {
                 ]}
               >
                 {group ? null : <Text style={[styles.topRank, { color: palette.textSecondary }]}>{index + 1}</Text>}
-                <ExpenseRankingCategoryIcon category={category} />
+                <ExpenseRankingCategoryIcon category={category} hierarchy={hierarchy} />
                 <View style={styles.expenseRankingRowHeader}>
                   <View style={styles.expenseRankingName}>
                     <Text style={[styles.expenseRankingTitle, { color: palette.textPrimary }]}>{title}</Text>
@@ -273,7 +274,7 @@ export function TopExpensesAnalysis() {
                           { borderBottomColor: palette.separator, opacity: pressed ? 0.68 : 1 },
                         ]}
                       >
-                        <ExpenseRankingCategoryIcon category={category} />
+                        <ExpenseRankingCategoryIcon category={category} hierarchy={hierarchy} />
                         <View style={styles.expenseRankingRowHeader}>
                           <View style={styles.expenseRankingName}>
                             <Text style={[styles.expenseRankingTitle, { color: palette.textPrimary }]}>
@@ -376,9 +377,16 @@ function ExpenseRankingSummary({
   );
 }
 
-function ExpenseRankingCategoryIcon({ category }: { category: Category | undefined }) {
+function ExpenseRankingCategoryIcon({
+  category,
+  hierarchy,
+}: {
+  category: Category | undefined;
+  hierarchy: ReturnType<typeof buildCategoryHierarchy>;
+}) {
   const colors = useCategoryColors();
-  const color = colors[categoryColorKey(category?.name ?? '', 'expense', category?.color_key)];
+  const color =
+    colors[displayedCategoryColorKey(category?.id, hierarchy, { name: category?.name ?? '', type: 'expense' })];
   return (
     <View style={[styles.expenseRankingIcon, { backgroundColor: `${color}20` }]}>
       <Image

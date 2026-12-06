@@ -37,6 +37,7 @@ import {
   DEFAULT_ACCOUNTING_PREFS,
   useAccountingPrefs,
   useAllCategories,
+  useCategoryLayout,
   useFamilyMembers,
   useHomeDashboard,
   useHomeTransactionFeed,
@@ -70,7 +71,8 @@ import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { useSession } from '@/lib/auth';
 import { daysToMonthEnd } from '@/lib/budget';
 import { isNetworkAvailable } from '@/lib/query-network';
-import { categoryColorKey, categorySymbol } from '@/lib/category-style';
+import { buildCategoryHierarchy, displayedCategoryColorKey } from '@/lib/category-hierarchy';
+import { categorySymbol } from '@/lib/category-style';
 import {
   clockTime,
   currentPeriod,
@@ -245,6 +247,11 @@ export default function HomeScreen() {
   const familyQ = useMyFamily();
   const membersQ = useFamilyMembers();
   const categoriesQ = useAllCategories();
+  const layoutQ = useCategoryLayout();
+  const categoryHierarchy = useMemo(
+    () => buildCategoryHierarchy(categoriesQ.data ?? [], layoutQ.data ?? []),
+    [categoriesQ.data, layoutQ.data],
+  );
   const period = currentPeriod();
   const prevPeriodStr = previousPeriod(period);
   const familyId = familyQ.data?.id ?? profileQ.data?.current_family_id ?? null;
@@ -387,7 +394,10 @@ export default function HomeScreen() {
         id: txn.id,
         title: categoryNameById.get(txn.category_id) ?? uncategorized,
         symbol: categorySymbol(cat?.icon ?? null, ttype),
-        iconColor: catColors[categoryColorKey(cat?.name ?? '', ttype, cat?.color_key)],
+        iconColor:
+          catColors[
+            displayedCategoryColorKey(txn.category_id, categoryHierarchy, { name: cat?.name ?? '', type: ttype })
+          ],
         amountCents: txn.amount,
         sign: signForType(ttype),
         amountColor: ttype === 'income' ? palette.amountIncome : palette.amountExpense,
@@ -404,6 +414,7 @@ export default function HomeScreen() {
   }, [
     transactions,
     categoriesQ.data,
+    categoryHierarchy,
     membersQ.data,
     profileQ.data,
     avatarFiles,

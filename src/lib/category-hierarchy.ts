@@ -1,5 +1,7 @@
 import type { Category, CategoryLayout } from '@/api/categories';
 
+import { categoryColorKey } from './category-style';
+
 export type CategoryHierarchy = {
   categories: Category[];
   byId: Map<string, Category>;
@@ -23,6 +25,19 @@ export function buildCategoryHierarchy(categories: Category[], layout: CategoryL
 
 export function categoryRootId(id: string, hierarchy: CategoryHierarchy): string {
   return hierarchy.layoutById.get(id)?.parent_category_id ?? id;
+}
+
+/** 流水、网格和报表图标使用一级分类的颜色。找不到分类时按收支类型兜底。 */
+export function displayedCategoryColorKey(
+  categoryId: string | null | undefined,
+  hierarchy: CategoryHierarchy,
+  fallback: { name: string; type: 'income' | 'expense' },
+) {
+  const rootId = categoryId ? categoryRootId(categoryId, hierarchy) : undefined;
+  const subject =
+    (rootId ? hierarchy.byId.get(rootId) : undefined) ?? (categoryId ? hierarchy.byId.get(categoryId) : undefined);
+  if (!subject) return categoryColorKey(fallback.name, fallback.type, null);
+  return categoryColorKey(subject.name, subject.type === 'income' ? 'income' : 'expense', subject.color_key);
 }
 
 /** A group ID also represents old, directly recorded transactions. */

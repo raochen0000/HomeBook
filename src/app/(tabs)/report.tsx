@@ -82,7 +82,7 @@ import {
 import { TAB_HEADER_ESTIMATED_HEIGHT, useCollapsibleHeader } from '@/features/shared/use-collapsible-header';
 import { hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { displayCategoryName, t, useLocalePreference } from '@/i18n';
-import { buildCategoryHierarchy } from '@/lib/category-hierarchy';
+import { buildCategoryHierarchy, displayedCategoryColorKey } from '@/lib/category-hierarchy';
 import { categoryColorKey, categorySymbol } from '@/lib/category-style';
 import { calendarDateInTimeZone, currentPeriod, maskAmount } from '@/lib/format';
 import { addDays, localDateKey, startOfLocalDay } from '@/lib/local-date';
@@ -660,7 +660,10 @@ export default function ReportScreen() {
           name: displayCategoryName(category.name, category.is_system),
           color:
             catColors[
-              categoryColorKey(category.name, category.type === 'income' ? 'income' : 'expense', category.color_key)
+              displayedCategoryColorKey(category.id, hierarchy, {
+                name: category.name,
+                type: category.type === 'income' ? 'income' : 'expense',
+              })
             ],
           symbol: categorySymbol(category.icon, category.type === 'income' ? 'income' : 'expense'),
         },
@@ -778,6 +781,7 @@ export default function ReportScreen() {
     currentComparisonQ.data,
     previousComparisonQ.data,
     catsQ.data,
+    hierarchy,
     membersQ.data,
     profileQ.data,
     range,

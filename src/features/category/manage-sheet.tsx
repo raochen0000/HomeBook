@@ -57,7 +57,8 @@ import { FixedColors, Radius, Space, useCategoryColors, usePalette, useSheetPale
 import { isLikelyNetworkError } from '@/features/record/save-attempt';
 import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
-import { automaticCategoryColorKey, categoryColorKey, customCategoryColorKey } from '@/lib/category-style';
+import { buildCategoryHierarchy, displayedCategoryColorKey } from '@/lib/category-hierarchy';
+import { categoryColorKey, persistedCategoryColorKey, placementCategoryColorKey } from '@/lib/category-style';
 import { currentPeriodInTimeZone } from '@/lib/format';
 import { usesNativeGlassHeader } from '@/lib/native-header';
 import { FixedHeaderBackdrop } from '@/components/fixed-header-backdrop';
@@ -390,6 +391,10 @@ function List({
     () => new Map((layoutQ.data ?? []).map((item) => [item.category_id, item])),
     [layoutQ.data],
   );
+  const hierarchy = useMemo(
+    () => buildCategoryHierarchy(catsQ.data ?? [], layoutQ.data ?? []),
+    [catsQ.data, layoutQ.data],
+  );
 
   const { system, custom } = useMemo(() => {
     const list = (catsQ.data ?? []).filter(
@@ -548,7 +553,7 @@ function List({
   };
 
   const renderRow = (c: Category, editable: boolean, child = false, emptyGroup = false) => {
-    const color = catColors[categoryColorKey(c.name, type, c.color_key)];
+    const color = catColors[displayedCategoryColorKey(c.id, hierarchy, { name: c.name, type })];
     const isHidden = c.is_system && hidden.has(c.id);
     const isProtected = c.is_system && PROTECTED_SYSTEM_NAMES.has(c.name);
     return (
@@ -746,6 +751,7 @@ function MoveCategory({ category, onBack }: { category: Category; onBack: () => 
   const layoutQ = useCategoryLayout();
   const hiddenQ = useHiddenCategoryIds();
   const moveM = useMoveCategory();
+  const updateM = useUpdateCategory();
   const [checking, setChecking] = useState(false);
   const currentParent =
     (layoutQ.data ?? []).find((item) => item.category_id === category.id)?.parent_category_id ?? null;
@@ -792,6 +798,37 @@ function MoveCategory({ category, onBack }: { category: Category; onBack: () => 
         onPress: async () => {
           try {
             await moveM.mutateAsync({ familyId, categoryId: category.id, parentId });
+            if (!category.is_system) {
+              const parent = parentId ? (catsQ.data ?? []).find((item) => item.id === parentId) : null;
+              const hierarchy = buildCategoryHierarchy(catsQ.data ?? [], layoutQ.data ?? []);
+              const roots = (catsQ.data ?? [])
+                .filter(
+                  (item) =>
+                    item.type === 'expense' &&
+                    item.id !== category.id &&
+                    item.status === 'active' &&
+                    !hierarchy.layoutById.get(item.id)?.parent_category_id,
+                )
+                .map((item) => ({
+                  name: item.name,
+                  type: 'expense' as const,
+                  color_key: item.color_key,
+                }));
+              await updateM.mutateAsync({
+                id: category.id,
+                color_key: placementCategoryColorKey({
+                  type: category.type === 'income' ? 'income' : 'expense',
+                  parent: parent
+                    ? {
+                        name: parent.name,
+                        type: parent.type === 'income' ? 'income' : 'expense',
+                        color_key: parent.color_key,
+                      }
+                    : null,
+                  roots,
+                }),
+              });
+            }
             onBack();
           } catch (error) {
             Alert.alert(t('account.saveFailed'), error instanceof Error ? error.message : String(error), alertOk());
@@ -856,7 +893,38 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
   const [iconGroup, setIconGroup] = useState(
     () => CATEGORY_ICON_GROUPS.find((group) => group.icons.some((item) => item === icon))?.title,
   );
-  const colorKey = isEdit ? customCategoryColorKey(view.category.color_key) : automaticCategoryColorKey(name);
+  const colorKey = useMemo(() => {
+    const hierarchy = buildCategoryHierarchy(catsQ.data ?? [], layoutQ.data ?? []);
+    const parentId =
+      view.mode === 'edit'
+        ? (hierarchy.layoutById.get(view.category.id)?.parent_category_id ?? null)
+        : (view.parentId ?? null);
+    const parentCategory = parentId ? hierarchy.byId.get(parentId) : undefined;
+    const parent = parentCategory
+      ? {
+          name: parentCategory.name,
+          type: (parentCategory.type === 'income' ? 'income' : 'expense') as CategoryType,
+          color_key: parentCategory.color_key,
+        }
+      : null;
+    if (parent) return placementCategoryColorKey({ type, parent, roots: [] });
+    if (view.mode === 'edit') {
+      return persistedCategoryColorKey(categoryColorKey(view.category.name, type, view.category.color_key));
+    }
+    const roots = (catsQ.data ?? [])
+      .filter(
+        (category) =>
+          category.type === 'expense' &&
+          category.status === 'active' &&
+          !hierarchy.layoutById.get(category.id)?.parent_category_id,
+      )
+      .map((category) => ({
+        name: category.name,
+        type: 'expense' as const,
+        color_key: category.color_key,
+      }));
+    return placementCategoryColorKey({ type, parent: null, roots });
+  }, [catsQ.data, layoutQ.data, type, view]);
 
   const saving = createM.isPending || updateM.isPending || saveIncomeM.isPending;
   const trimmed = name.trim();
@@ -1019,7 +1087,9 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
           }
           onClose={onBack}
           onConfirm={handleSave}
-          confirmDisabled={!trimmed || saving || !layoutQ.isSuccess || (type === 'income' && !planningQ.data)}
+          confirmDisabled={
+            !trimmed || saving || !layoutQ.isSuccess || !catsQ.isSuccess || (type === 'income' && !planningQ.data)
+          }
         />
 
         <View style={styles.editorContent}>

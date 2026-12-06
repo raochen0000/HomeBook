@@ -66,8 +66,8 @@ import { TransactionDetailSheet } from '@/features/home/transaction-detail-sheet
 import { useAvatarFiles } from '@/features/home/use-avatar-files';
 import { RecordSheet } from '@/features/record/record-sheet';
 import { alertOk, categorySearchNames, displayCategoryName, t, useLocalePreference } from '@/i18n';
-import { buildCategoryHierarchy, matchingCategoryIds } from '@/lib/category-hierarchy';
-import { categoryColorKey, categorySymbol } from '@/lib/category-style';
+import { buildCategoryHierarchy, displayedCategoryColorKey, matchingCategoryIds } from '@/lib/category-hierarchy';
+import { categorySymbol } from '@/lib/category-style';
 import { clockTime, dayKey, humanDay, signForType } from '@/lib/format';
 import { memberDisplayName } from '@/lib/member-name';
 import { usesNativeGlassHeader } from '@/lib/native-header';
@@ -299,7 +299,8 @@ export function SearchScreen({ onClose }: { onClose: () => void }) {
         categoryParent: parent ? displayCategoryName(parent.name, parent.is_system) : undefined,
         note,
         symbol: categorySymbol(cat?.icon ?? null, ttype),
-        iconColor: catColors[categoryColorKey(cat?.name ?? '', ttype, cat?.color_key)],
+        iconColor:
+          catColors[displayedCategoryColorKey(txn.categoryId, hierarchy, { name: cat?.name ?? '', type: ttype })],
         amountCents: txn.amount,
         sign: signForType(ttype),
         amountColor: ttype === 'income' ? palette.amountIncome : palette.amountExpense,

@@ -73,8 +73,13 @@ import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cac
 import { playToastHaptic, toast, ToastNotice, type ToastItem } from '@/components/toast';
 import { FixedColors, Radius, Space, useCategoryColors, useSheetPalette } from '@/constants/design';
 import { alertOk, displayCategoryName, INTL_LOCALE, NATIVE_LOCALE, t, useLocalePreference } from '@/i18n';
-import { categoryColorKey, categorySymbol } from '@/lib/category-style';
-import { buildCategoryHierarchy, categoryPath, selectableRecordCategories } from '@/lib/category-hierarchy';
+import {
+  buildCategoryHierarchy,
+  categoryPath,
+  displayedCategoryColorKey,
+  selectableRecordCategories,
+} from '@/lib/category-hierarchy';
+import { categorySymbol } from '@/lib/category-style';
 import { isNetworkAvailable } from '@/lib/query-network';
 
 import {
@@ -456,7 +461,7 @@ function RecordForm({
   /** 单个分类圆底项（横滑与网格两种布局复用）。 */
   const renderCat = (c: Category, itemWidth: DimensionValue) => {
     const active = c.id === effectiveCategoryId;
-    const color = catColors[categoryColorKey(c.name, type, c.color_key)];
+    const color = catColors[displayedCategoryColorKey(c.id, hierarchy, { name: c.name, type })];
     const name = displayCategoryName(c.name, c.is_system);
     const path =
       categoryPath(

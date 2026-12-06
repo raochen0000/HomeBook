@@ -4,7 +4,8 @@ import { useTransaction, type Category, type FamilyMember } from '@/api';
 import { UserAvatar } from '@/components/user-avatar';
 import { FixedColors, Space, useCategoryColors, usePalette } from '@/constants/design';
 import { i18n, t } from '@/i18n';
-import { categoryColorKey, categorySymbol } from '@/lib/category-style';
+import { displayedCategoryColorKey, type CategoryHierarchy } from '@/lib/category-hierarchy';
+import { categorySymbol } from '@/lib/category-style';
 import { memberDisplayName } from '@/lib/member-name';
 import { useReportCurrency } from './shared';
 
@@ -30,6 +31,7 @@ export function TransactionLoadState({ query }: { query: ReturnType<typeof useTr
 export function ReportTransactionRow({
   item,
   category,
+  hierarchy,
   categoryName,
   member,
   type,
@@ -40,6 +42,7 @@ export function ReportTransactionRow({
 }: {
   item: { note: string | null; occurredAt: string; amount: number };
   category: Category | null | undefined;
+  hierarchy: CategoryHierarchy;
   categoryName: string;
   member: FamilyMember | undefined;
   type: 'expense' | 'income';
@@ -51,7 +54,8 @@ export function ReportTransactionRow({
   const currency = useReportCurrency();
   const palette = usePalette();
   const colors = useCategoryColors();
-  const categoryColor = colors[categoryColorKey(category?.name ?? '', type, category?.color_key)];
+  const categoryColor =
+    colors[displayedCategoryColorKey(category?.id, hierarchy, { name: category?.name ?? '', type })];
   const memberName = member?.nickname ? memberDisplayName(member.nickname, member.departed) : t('common.member');
   const dateLabel = new Intl.DateTimeFormat(i18n.language, {
     year: 'numeric',

@@ -237,6 +237,7 @@ export function CategoryDetail({
                 <ReportTransactionRow
                   item={row}
                   category={rowCategory}
+                  hierarchy={hierarchy}
                   categoryName={categoryName}
                   member={member}
                   type={type}

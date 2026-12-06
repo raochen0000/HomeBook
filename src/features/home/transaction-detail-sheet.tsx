@@ -11,8 +11,8 @@ import { useFamilyCurrency } from '@/features/family/currency-context';
 import { displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { i18n } from '@/i18n/instance';
 import { fromI18nLanguage, INTL_LOCALE } from '@/i18n/locale';
-import { buildCategoryHierarchy, categoryPath } from '@/lib/category-hierarchy';
-import { categoryColorKey, categorySymbol } from '@/lib/category-style';
+import { buildCategoryHierarchy, categoryPath, displayedCategoryColorKey } from '@/lib/category-hierarchy';
+import { categorySymbol } from '@/lib/category-style';
 import { clockTime, maskAmount, signForType } from '@/lib/format';
 import { memberDisplayName } from '@/lib/member-name';
 
@@ -153,7 +153,8 @@ function Body({ transaction: txn, hidden }: { transaction: Transaction; hidden: 
   const avatarOf = (id: string) =>
     members.find((m) => m.id === id)?.avatar_url ?? (id === myId ? (profileQ.data?.avatar_url ?? null) : null);
 
-  const iconColor = catColors[categoryColorKey(cat?.name ?? '', ttype, cat?.color_key)];
+  const iconColor =
+    catColors[displayedCategoryColorKey(txn.category_id, hierarchy, { name: cat?.name ?? '', type: ttype })];
   const amountColor = ttype === 'income' ? palette.amountIncome : palette.amountExpense;
   const editorId = txn.last_editor_user_id !== txn.recorder_user_id ? txn.last_editor_user_id : null;
 

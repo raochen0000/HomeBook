@@ -1,11 +1,13 @@
 /**
- * 分类 → 识别色 + SF Symbol。
- * SF Symbol 直接取分类记录里存的 icon（见种子迁移 0010）；
- * 识别色按分类名映射到 DESIGN §9.1 的功能色，未命中按收支类型兜底。
+ * 分类识别色。
+ * 颜色属于一级分类；二级展示时继承一级。收入分类共用一色，且不给支出使用。
+ * 系统分类按中文原名映射；自定义一级保存颜色令牌。旧的 24 色令牌在读取时并入家族色。
  */
 import type { CategoryColorKey } from '@/constants/design';
 
-/** 分类名 → 识别色 key。 */
+const SAVING_NAMES = new Set(['储蓄·目标存入', '储蓄·目标取出']);
+
+/** 系统分类原名 → 识别色。自定义分类即使同名，也以已保存的 color_key 为准。 */
 const NAME_TO_COLOR: Record<string, CategoryColorKey> = {
   餐饮: 'food',
   交通: 'transit',
@@ -15,71 +17,126 @@ const NAME_TO_COLOR: Record<string, CategoryColorKey> = {
   医疗: 'medical',
   教育: 'education',
   人情: 'social',
+  其他支出: 'other',
+  未分类: 'other',
   '储蓄·目标存入': 'saving',
   '储蓄·目标取出': 'saving',
   工资: 'incomeGeneric',
   奖金: 'incomeGeneric',
   理财: 'incomeGeneric',
+  其他收入: 'incomeGeneric',
 };
 
-/** 自定义分类的系统配色；同时保留已有分类使用的颜色令牌。 */
-export const CUSTOM_CATEGORY_COLORS = [
-  { key: 'food' },
-  { key: 'transit' },
-  { key: 'shopping' },
-  { key: 'home' },
-  { key: 'entertainment' },
-  { key: 'medical' },
-  { key: 'apricot' },
-  { key: 'sky' },
-  { key: 'rose' },
-  { key: 'mint' },
-  { key: 'plum' },
-  { key: 'ochre' },
-  { key: 'coral' },
-  { key: 'periwinkle' },
-  { key: 'social' },
-  { key: 'olive' },
-  { key: 'amber' },
-  { key: 'aqua' },
-  { key: 'lavender' },
-  { key: 'incomeGeneric' },
-  { key: 'saving' },
-  { key: 'education' },
-  { key: 'sand' },
-  { key: 'slate' },
-] as const satisfies readonly { key: CategoryColorKey }[];
+/** 支出一级可分配的家族色。用完后按此顺序重复，不再发明相近色。 */
+export const EXPENSE_FAMILY_COLORS = [
+  'food',
+  'transit',
+  'shopping',
+  'home',
+  'entertainment',
+  'medical',
+  'education',
+  'social',
+] as const satisfies readonly CategoryColorKey[];
 
-export type CustomCategoryColorKey = (typeof CUSTOM_CATEGORY_COLORS)[number]['key'];
+export type ExpenseFamilyColorKey = (typeof EXPENSE_FAMILY_COLORS)[number];
 
-export const DEFAULT_CUSTOM_CATEGORY_COLOR: CustomCategoryColorKey = 'entertainment';
+/** 自定义分类可以写入数据库的颜色令牌。旧令牌仍可留在库里，读取时再折叠。 */
+export const PERSISTED_CATEGORY_COLORS = [
+  ...EXPENSE_FAMILY_COLORS,
+  'incomeGeneric',
+  'saving',
+  'other',
+] as const satisfies readonly CategoryColorKey[];
 
-/** 新分类按名称稳定分配预设色，保存后名称变更不再影响颜色。 */
-export function automaticCategoryColorKey(name: string): CustomCategoryColorKey {
-  const normalized = name.trim();
-  if (!normalized) return DEFAULT_CUSTOM_CATEGORY_COLOR;
-  let hash = 0;
-  for (const character of normalized) hash = (Math.imul(hash, 31) + (character.codePointAt(0) ?? 0)) >>> 0;
-  return CUSTOM_CATEGORY_COLORS[hash % CUSTOM_CATEGORY_COLORS.length].key;
-}
+export type CustomCategoryColorKey = (typeof PERSISTED_CATEGORY_COLORS)[number];
 
-const CUSTOM_CATEGORY_COLOR_KEY_SET = new Set<string>(CUSTOM_CATEGORY_COLORS.map(({ key }) => key));
+const PERSISTED_CATEGORY_COLOR_SET = new Set<string>(PERSISTED_CATEGORY_COLORS);
 
-/** 为旧自定义分类提供可保存的颜色回退，绝不将灰色兜底写回 color_key。 */
-export function customCategoryColorKey(colorKey?: string | null): CustomCategoryColorKey {
-  return colorKey && CUSTOM_CATEGORY_COLOR_KEY_SET.has(colorKey)
-    ? (colorKey as CustomCategoryColorKey)
-    : DEFAULT_CUSTOM_CATEGORY_COLOR;
-}
+/** 支出分类上的旧令牌 → 家族色。收入绿若出现在支出上，改记到居家，避免和收入图标撞色。 */
+const LEGACY_EXPENSE_COLOR: Record<string, ExpenseFamilyColorKey | 'saving'> = {
+  food: 'food',
+  apricot: 'food',
+  amber: 'food',
+  coral: 'food',
+  shopping: 'shopping',
+  rose: 'shopping',
+  social: 'social',
+  entertainment: 'entertainment',
+  plum: 'entertainment',
+  lavender: 'entertainment',
+  periwinkle: 'medical',
+  medical: 'medical',
+  transit: 'transit',
+  slate: 'transit',
+  sky: 'education',
+  aqua: 'education',
+  education: 'education',
+  mint: 'home',
+  home: 'home',
+  olive: 'home',
+  ochre: 'saving',
+  sand: 'saving',
+  saving: 'saving',
+  incomeGeneric: 'home',
+};
 
-const CATEGORY_COLOR_KEYS = new Set<string>(
-  Object.keys(NAME_TO_COLOR).concat(CUSTOM_CATEGORY_COLORS.map(({ key }) => key)),
-);
+type ColorSource = {
+  name: string;
+  type: 'income' | 'expense';
+  color_key?: string | null;
+};
 
-/** color_key 有效时优先使用；系统分类及旧数据仍按名称映射兜底。 */
+/** 把一个分类自身当作一级来解析。二级应先找到一级，再调用本函数。 */
 export function categoryColorKey(name: string, type: 'income' | 'expense', colorKey?: string | null): CategoryColorKey {
-  if (colorKey && CATEGORY_COLOR_KEYS.has(colorKey)) return colorKey as CategoryColorKey;
-  return NAME_TO_COLOR[name] ?? (type === 'income' ? 'incomeGeneric' : 'other');
+  if (SAVING_NAMES.has(name)) return 'saving';
+  if (type === 'income') return 'incomeGeneric';
+  if (name === '其他支出' || name === '未分类') return 'other';
+  if (!colorKey && NAME_TO_COLOR[name]) return NAME_TO_COLOR[name];
+  if (colorKey && LEGACY_EXPENSE_COLOR[colorKey]) return LEGACY_EXPENSE_COLOR[colorKey];
+  return NAME_TO_COLOR[name] ?? 'other';
+}
+
+export function persistedCategoryColorKey(colorKey: CategoryColorKey): CustomCategoryColorKey {
+  if (PERSISTED_CATEGORY_COLOR_SET.has(colorKey)) return colorKey as CustomCategoryColorKey;
+  const mapped = LEGACY_EXPENSE_COLOR[colorKey];
+  if (mapped && PERSISTED_CATEGORY_COLOR_SET.has(mapped)) return mapped;
+  return 'food';
+}
+
+/** 在当前家庭的支出一级里选用得最少的家族色；次数相同则按调色板顺序。 */
+export function assignExpenseFamilyColor(roots: readonly ColorSource[]): ExpenseFamilyColorKey {
+  const counts = new Map<ExpenseFamilyColorKey, number>(EXPENSE_FAMILY_COLORS.map((key) => [key, 0]));
+  for (const root of roots) {
+    if (root.type !== 'expense') continue;
+    const key = categoryColorKey(root.name, 'expense', root.color_key);
+    if (!counts.has(key as ExpenseFamilyColorKey)) continue;
+    const familyKey = key as ExpenseFamilyColorKey;
+    counts.set(familyKey, (counts.get(familyKey) ?? 0) + 1);
+  }
+  let best: ExpenseFamilyColorKey = EXPENSE_FAMILY_COLORS[0];
+  let bestCount = Number.POSITIVE_INFINITY;
+  for (const key of EXPENSE_FAMILY_COLORS) {
+    const count = counts.get(key) ?? 0;
+    if (count < bestCount) {
+      best = key;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+/** 新建或移动分类时要保存的颜色：二级跟随一级，收入固定一色，新的支出一级取最少使用色。 */
+export function placementCategoryColorKey(input: {
+  type: 'income' | 'expense';
+  parent?: ColorSource | null;
+  roots: readonly ColorSource[];
+}): CustomCategoryColorKey {
+  if (input.parent) {
+    return persistedCategoryColorKey(categoryColorKey(input.parent.name, input.parent.type, input.parent.color_key));
+  }
+  if (input.type === 'income') return 'incomeGeneric';
+  return assignExpenseFamilyColor(input.roots);
 }
 
 /** 兜底 SF Symbol（分类无 icon 时）。 */
