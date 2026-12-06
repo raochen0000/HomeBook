@@ -49,6 +49,7 @@ import { t, useLocalePreference } from '@/i18n';
 import { isAppleAuthAvailable, resendSignUpConfirmation, signInWithApple, signInWithEmail } from '@/lib/auth';
 import { EMAIL_CHANGE_RESEND_SECONDS, emailSendRetryAfterSeconds } from '@/lib/email-auth-flow';
 
+import { isSaveAttemptTimeout, SAVE_NETWORK_TIMEOUT_MS, withDeadline } from '@/features/record/save-attempt';
 import { LegalSheet, type LegalKind } from '@/features/settings/legal-sheet';
 
 import { ForgotPasswordSheet } from './forgot-password-sheet';
@@ -349,7 +350,8 @@ function EmailForm({
     }
     setBusy(true);
     try {
-      const result = await signInWithEmail(email, password);
+      // 弱网时登录请求可能一直不返回。8 秒后结束按钮等待并提示重试；请求本身不取消，随后成功仍会进入登录态。
+      const result = await withDeadline(signInWithEmail(email, password), SAVE_NETWORK_TIMEOUT_MS);
       if (result !== 'signed-in') {
         setConfirmationRequired(true);
         if (result === 'sign-up-confirmation-required') {
@@ -363,7 +365,7 @@ function EmailForm({
       onRememberLogin({ email });
       // 成功后 session 变化会卸载本页。
     } catch (err) {
-      toast.error((err as Error).message ?? String(err));
+      toast.error(isSaveAttemptTimeout(err) ? t('auth.networkRetry') : ((err as Error).message ?? String(err)));
     } finally {
       setBusy(false);
     }

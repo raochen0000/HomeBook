@@ -214,7 +214,7 @@ git --version
 ### 7.3 鉴权与认证邮件
 
 - **用户模型**：`auth.users` 托管邮箱、Apple identity、密码与 session；`public.profiles` 只存业务资料，不冗余登录凭据。新用户由 `handle_new_user()` 创建 profile。
-- **邮箱密码**：登录页保持“登录即注册、无独立注册页”，但 Cloud 生产项目必须完成邮箱确认；找回密码、换绑和确认邮件均走自定义 SMTP。
+- **邮箱密码**：登录页保持“登录即注册、无独立注册页”，但 Cloud 生产项目必须完成邮箱确认；找回密码、换绑和确认邮件均走自定义 SMTP。邮箱登录整次尝试最多等待 8 秒；断网、可重试的 fetch 失败或超时提示「网络异常，请稍后重试」，并且不把传输失败当成未注册邮箱继续 `signUp`。等待结束后不取消已发出的请求，会话随后建立时仍进入已登录状态。
 - **Apple**：iOS 原生 `identityToken` → `signInWithIdToken`；账号绑定使用 manual linking。Apple provider、Bundle ID 与密钥轮换必须在 Cloud 测试项目真机验证。
 - **手机号**：首版关闭 Cloud phone provider；客户端不含手机号登录或管理代码，原阿里云短信 Hook（`services/sms-hook-fc`）已移除。
 - **密码防爆破**：`…0036_password_login_lockout.sql` 的函数/表可暂时保留为未启用兼容代码。Free/Pro 无法启用 Password Verification Attempt Hook，因此首版只使用 Cloud 基础限流与风控，不声称精确“五次锁定 24 小时”已生效；恢复该规则前先升级 Team 并回归。

@@ -19,6 +19,12 @@ describe('email password auth fallback', () => {
     expect(classifyEmailSignInFailure({ status: 429 })).toBe('rate-limited');
   });
 
+  it('does not treat a transport failure as a new account', () => {
+    expect(classifyEmailSignInFailure({ status: 0, name: 'AuthRetryableFetchError' })).toBe('stop');
+    expect(classifyEmailSignInFailure({ message: 'Network request failed' })).toBe('stop');
+    expect(classifyEmailSignInFailure({ message: 'The request timed out.' })).toBe('stop');
+  });
+
   it('recognizes Supabase obfuscated existing users', () => {
     expect(isObfuscatedExistingSignUpUser({ identities: [] })).toBe(true);
     expect(isObfuscatedExistingSignUpUser({ identities: [{}] })).toBe(false);

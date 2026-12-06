@@ -7,13 +7,33 @@
 export type EmailSignInFailure = {
   code?: string;
   status?: number;
+  name?: string;
+  message?: string;
 };
 
 export type EmailSignInNextStep = 'confirm-email' | 'rate-limited' | 'stop' | 'try-sign-up';
 
+/** 请求没有到达可判断凭据的那一步：断网、超时或 Supabase 的可重试 fetch 失败。 */
+export function isAuthTransportFailure(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const failure = error as { status?: unknown; name?: unknown; message?: unknown };
+  const message = typeof failure.message === 'string' ? failure.message.toLowerCase() : '';
+  return (
+    failure.status === 0 ||
+    failure.name === 'AuthRetryableFetchError' ||
+    message.includes('network request failed') ||
+    message.includes('failed to fetch') ||
+    message.includes('network error') ||
+    message.includes('internet connection appears to be offline') ||
+    message.includes('timed out') ||
+    message.includes('timeout')
+  );
+}
+
 export function classifyEmailSignInFailure(error: EmailSignInFailure): EmailSignInNextStep {
   if (error.code === 'email_not_confirmed') return 'confirm-email';
   if (error.status === 429) return 'rate-limited';
+  if (isAuthTransportFailure(error)) return 'stop';
   if (error.status && ![400, 401].includes(error.status)) return 'stop';
   return 'try-sign-up';
 }

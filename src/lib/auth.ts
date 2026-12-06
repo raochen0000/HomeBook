@@ -13,7 +13,7 @@ import { unregisterCurrentDevice } from '@/api/device-tokens';
 import { t } from '@/i18n/instance';
 
 import { findObsoleteAuthStorageKeys, isSupabaseAuthStorageKey, parseOfflineDisplaySession } from './auth-storage';
-import { classifyEmailSignInFailure, isObfuscatedExistingSignUpUser } from './email-auth-flow';
+import { classifyEmailSignInFailure, isAuthTransportFailure, isObfuscatedExistingSignUpUser } from './email-auth-flow';
 import { beginLoginIdentityRead, rememberLoginIdentities } from './login-identity-cache';
 import { normalizeDefaultNickname } from './profile';
 import { isNetworkAvailable, subscribeNetworkAvailability } from './query-network';
@@ -256,6 +256,7 @@ export async function signInWithEmail(email: string, password: string): Promise<
     case 'rate-limited':
       throw new Error(t('auth.tooManyAttempts'));
     case 'stop':
+      if (isAuthTransportFailure(signIn.error)) throw new Error(t('auth.networkRetry'));
       throw new Error(signIn.error.message || t('auth.loginFailed'));
     case 'try-sign-up':
       break;
@@ -267,6 +268,7 @@ export async function signInWithEmail(email: string, password: string): Promise<
     options: { data: { nickname: normalizeDefaultNickname(trimmed.split('@')[0]) } },
   });
   if (signUp.error) {
+    if (isAuthTransportFailure(signUp.error)) throw new Error(t('auth.networkRetry'));
     // 邮箱已注册时不区分账号存在/密码错误，避免通过登录文案枚举邮箱。
     const code = (signUp.error as { code?: string }).code;
     if (code === 'user_already_exists') {
