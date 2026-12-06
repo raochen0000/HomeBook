@@ -391,6 +391,7 @@ function EmailForm({
 
   const onEmailChange = (value: string) => {
     setEmail(value);
+    if (value.length === 0) setPassword('');
     setConfirmationRequired(false);
     setConfirmationCooldown(0);
   };
