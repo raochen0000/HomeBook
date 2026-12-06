@@ -552,6 +552,7 @@ export function PulseCard({
             <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textSecondary)]}>{t('record.expense')}</Text>
             <MaskOrAmount
               cents={expenseCents}
+              sign={expenseCents < 0 ? '-' : ''}
               color={palette.amountExpense}
               integerSize={22}
               decimalSize={13}
@@ -622,7 +623,7 @@ export function PulseCard({
         />
         <ProgressCaption hidden={hidden} usedCents={usedCents} totalCents={totalCents} daysLeft={daysLeft} />
       </VStack>
-      {/* 分隔线 + 现金流结余行（对账口径，无环比） */}
+      {/* 分隔线 + 本月结余（概览口径，无环比） */}
       <HStack spacing={0} modifiers={[padding({ top: Space[2] })]}>
         <HStack
           spacing={0}

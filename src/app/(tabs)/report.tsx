@@ -3,9 +3,9 @@
  * 各页卡片可显隐排序（见 PRD §11.5.1 / §18.3.1.1）；趋势为发生额柱图 + 均线，
  * 同期比较由概览比较行进入分析页；结余率在结余页卡片内点按查看，无独立仪表卡。
  * 月度总结入口在首页 hero「本月脉搏卡」（全屏可翻月），报表内不再设入口。
- * 口径（PRD §11）：收支结余 / 结余率统计全部流水（含储蓄类，对账）；分类占比 / 趋势
- * / 分类环比 / 成员贡献 / 大额 Top N 仅算「支出 + source=normal」；收入结构仅算 source=normal 收入
- * （均排除储蓄类）。
+ * 口径（PRD §11）：概览收入不含目标取出，支出含存入减取出的净额，结余＝收入－支出；
+ * 分类占比 / 趋势 / 分类环比 / 成员贡献 / 大额 Top N 仅算「支出 + source=normal」；
+ * 收入结构仅算 source=normal 收入。
  */
 
 import {
@@ -753,7 +753,7 @@ export default function ReportScreen() {
       goalDeposits: totals.goalDeposits,
       members: memberRows,
       balRate: balanceRate(totals.income, totals.balance),
-      // 近 6 期收支（对账口径，含储蓄类）：区间跨度超出本期/上期，传全量流水单独分桶。
+      // 近 6 期收支（概览口径：收入不含取出，支出含存取净额）。
       incomeExpense:
         dimension === 'custom'
           ? equalPeriodIncomeExpenseSeries(range, dailyFlows)

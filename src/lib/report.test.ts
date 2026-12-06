@@ -10,6 +10,8 @@ import {
   incomeExpenseChartScale,
   incomeExpenseSeries,
   periodRange,
+  netSavingsWaterfallStep,
+  overviewCashFlow,
   reportAccountingTotals,
   reportBudgetForecast,
   reportCalendarDayTimestamp,
@@ -278,7 +280,7 @@ describe('report analysis scope', () => {
     ]);
   });
 
-  it('separates ordinary income and consumption from goal transfers in daily trends', () => {
+  it('keeps daily consumption separate and folds savings into the overview net', () => {
     const days = [
       {
         date: '2026-11-08',
@@ -289,14 +291,34 @@ describe('report analysis scope', () => {
       },
     ];
     expect(reportDayFlows(days, true).map((flow) => flow.amount)).toEqual([10000, 4800]);
-    expect(reportDayFlows(days, false).map((flow) => flow.amount)).toEqual([12000, 6800]);
+    expect(reportDayFlows(days, false).map((flow) => flow.amount)).toEqual([10000, 4800]);
+    expect(
+      reportDayFlows(
+        [
+          {
+            date: '2026-11-09',
+            incomeAmount: 0,
+            expenseAmount: 1000,
+            incomeNormalAmount: 0,
+            expenseNormalAmount: 0,
+          },
+        ],
+        false,
+      ).map((flow) => flow.amount),
+    ).toEqual([0, 1000]);
+    expect(overviewCashFlow({ normalIncome: 500000, normalExpense: 500000, deposits: 0, withdrawals: 300000 })).toEqual(
+      { income: 500000, expense: 200000, balance: 300000 },
+    );
+    expect(netSavingsWaterfallStep(100000, 0)).toEqual({ direction: 'deposit', delta: -100000 });
+    expect(netSavingsWaterfallStep(0, 100000)).toEqual({ direction: 'withdrawal', delta: 100000 });
+    expect(netSavingsWaterfallStep(100000, 100000)).toBeNull();
     expect(reportDayFlows([{ ...days[0], date: '2026-02-30' }], true)).toEqual([]);
     const localDay = reportCalendarDayTimestamp('2026-11-08');
     expect(localDay).not.toBeNull();
     expect(new Date(localDay ?? '').getDate()).toBe(8);
   });
 
-  it('reconciles the whole-family cash balance while keeping goal transfers out of spending', () => {
+  it('records savings as the net of deposits and withdrawals on the overview', () => {
     const totals = reportAccountingTotals(
       { incomeAmount: 1200000, expenseAmount: 680000, expenseNormalAmount: 480000 },
       [
@@ -307,33 +329,73 @@ describe('report analysis scope', () => {
       '2026-12-01',
     );
     expect(totals).toEqual({
-      income: 1200000,
-      expense: 680000,
+      income: 1000000,
+      expense: 480000,
       balance: 520000,
       normalIncome: 1000000,
       normalExpense: 480000,
       goalWithdrawals: 200000,
       goalDeposits: 200000,
     });
+    expect(
+      reportAccountingTotals(
+        { incomeAmount: 1000000, expenseAmount: 580000, expenseNormalAmount: 480000 },
+        [{ date: '2026-11-08', incomeNormalAmount: 1000000 }],
+        '2026-11-01',
+        '2026-12-01',
+      ),
+    ).toMatchObject({ income: 1000000, expense: 580000, balance: 420000 });
+    expect(
+      reportAccountingTotals(
+        { incomeAmount: 1300000, expenseAmount: 480000, expenseNormalAmount: 480000 },
+        [{ date: '2026-11-08', incomeNormalAmount: 1000000 }],
+        '2026-11-01',
+        '2026-12-01',
+      ),
+    ).toMatchObject({ income: 1000000, expense: 180000, balance: 820000 });
   });
 
-  it('compares family cash flow through the end of yesterday, including goal transfers', () => {
+  it('compares household cash flow through the end of yesterday using the savings net', () => {
     const days = [
-      { date: '2026-10-07', incomeAmount: 5000, expenseAmount: 3000 },
-      { date: '2026-10-08', incomeAmount: 9000, expenseAmount: 9000 },
-      { date: '2026-11-07', incomeAmount: 7000, expenseAmount: 5000 },
-      { date: '2026-11-08', incomeAmount: 10000, expenseAmount: 10000 },
+      {
+        date: '2026-10-07',
+        incomeAmount: 5000,
+        expenseAmount: 4000,
+        incomeNormalAmount: 5000,
+        expenseNormalAmount: 3000,
+      },
+      {
+        date: '2026-10-08',
+        incomeAmount: 9000,
+        expenseAmount: 9000,
+        incomeNormalAmount: 9000,
+        expenseNormalAmount: 9000,
+      },
+      {
+        date: '2026-11-07',
+        incomeAmount: 8000,
+        expenseAmount: 5000,
+        incomeNormalAmount: 7000,
+        expenseNormalAmount: 5000,
+      },
+      {
+        date: '2026-11-08',
+        incomeAmount: 10000,
+        expenseAmount: 10000,
+        incomeNormalAmount: 10000,
+        expenseNormalAmount: 10000,
+      },
     ];
     expect(reportPeriodCashFlow(days, '2026-10-01', '2026-10-08')).toEqual({
       income: 5000,
-      expense: 3000,
-      balance: 2000,
+      expense: 4000,
+      balance: 1000,
       hasRecords: true,
     });
     expect(reportPeriodCashFlow(days, '2026-11-01', '2026-11-08')).toEqual({
       income: 7000,
-      expense: 5000,
-      balance: 2000,
+      expense: 4000,
+      balance: 3000,
       hasRecords: true,
     });
     expect(reportPeriodCashFlow(days, '2026-09-01', '2026-09-08').hasRecords).toBe(false);

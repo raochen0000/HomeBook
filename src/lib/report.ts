@@ -1,7 +1,7 @@
 /**
  * 报表时间维度与趋势分桶（流程 9 完整版）。周（周一起）/ 月 / 年三档。
- * 趋势与分类占比口径排除储蓄类流水（source != normal），与 PRD §11 一致；
- * 收支总额口径包含储蓄类（资金对账），由调用方分别传入。
+ * 趋势与分类占比只计日常流水（source = normal）。
+ * 概览收入不含目标取出；概览支出 = 日常消费 + 本期存入 − 本期取出。结余 = 收入 − 支出。
  */
 import { monthLabel } from './format';
 import { fromI18nLanguage } from '@/i18n/locale';
@@ -137,27 +137,66 @@ export function reportCalendarDayTimestamp(dateKey: string): string | null {
   return calendarDay.toISOString();
 }
 
+export type SavingsFlowDay = {
+  incomeAmount: number;
+  expenseAmount: number;
+  incomeNormalAmount: number;
+  expenseNormalAmount: number;
+};
+
+/** 概览收支。收入不含目标取出；支出含存入减取出的净额，取出更多时可以为负。 */
+export function overviewCashFlow(input: {
+  normalIncome: number;
+  normalExpense: number;
+  deposits: number;
+  withdrawals: number;
+}): { income: number; expense: number; balance: number } {
+  const income = input.normalIncome;
+  const expense = input.normalExpense + input.deposits - input.withdrawals;
+  return { income, expense, balance: income - expense };
+}
+
+export function dayOverviewCashFlow(day: SavingsFlowDay) {
+  return overviewCashFlow({
+    normalIncome: day.incomeNormalAmount,
+    normalExpense: day.expenseNormalAmount,
+    deposits: day.expenseAmount - day.expenseNormalAmount,
+    withdrawals: day.incomeAmount - day.incomeNormalAmount,
+  });
+}
+
+/**
+ * 结余拆解中的储蓄净额。净存入向下，净取出向上；来回存取抵消后为零则不单列。
+ * delta 直接加进瀑布累计值。
+ */
+export function netSavingsWaterfallStep(
+  deposits: number,
+  withdrawals: number,
+): { direction: 'deposit' | 'withdrawal'; delta: number } | null {
+  const net = deposits - withdrawals;
+  if (net > 0) return { direction: 'deposit', delta: -net };
+  if (net < 0) return { direction: 'withdrawal', delta: -net };
+  return null;
+}
+
 export function reportDayFlows(
-  days: {
-    date: string;
-    incomeAmount: number;
-    expenseAmount: number;
-    incomeNormalAmount: number;
-    expenseNormalAmount: number;
-  }[],
+  days: (SavingsFlowDay & { date: string })[],
   ordinary: boolean,
 ): { occurred_at: string; type: 'income' | 'expense'; amount: number }[] {
   return days.flatMap((day) => {
     const occurred_at = reportCalendarDayTimestamp(day.date);
     if (!occurred_at) return [];
+    const flow = ordinary
+      ? { income: day.incomeNormalAmount, expense: day.expenseNormalAmount }
+      : dayOverviewCashFlow(day);
     return [
-      { occurred_at, type: 'income' as const, amount: ordinary ? day.incomeNormalAmount : day.incomeAmount },
-      { occurred_at, type: 'expense' as const, amount: ordinary ? day.expenseNormalAmount : day.expenseAmount },
+      { occurred_at, type: 'income' as const, amount: flow.income },
+      { occurred_at, type: 'expense' as const, amount: flow.expense },
     ];
   });
 }
 
-/** 全家对账总额与目标存取；普通收入由本期每日聚合得到。 */
+/** 全家概览总额与目标存取。普通收入由本期每日聚合得到，概览支出计入存取净额。 */
 export function reportAccountingTotals(
   summary: { incomeAmount: number; expenseAmount: number; expenseNormalAmount: number },
   days: { date: string; incomeNormalAmount: number }[],
@@ -168,28 +207,26 @@ export function reportAccountingTotals(
     (sum, day) => sum + (day.date >= start && day.date < end ? day.incomeNormalAmount : 0),
     0,
   );
+  const normalExpense = summary.expenseNormalAmount;
+  const goalWithdrawals = Math.max(0, summary.incomeAmount - normalIncome);
+  const goalDeposits = Math.max(0, summary.expenseAmount - normalExpense);
   return {
-    income: summary.incomeAmount,
-    expense: summary.expenseAmount,
-    balance: summary.incomeAmount - summary.expenseAmount,
+    ...overviewCashFlow({ normalIncome, normalExpense, deposits: goalDeposits, withdrawals: goalWithdrawals }),
     normalIncome,
-    normalExpense: summary.expenseNormalAmount,
-    goalWithdrawals: Math.max(0, summary.incomeAmount - normalIncome),
-    goalDeposits: Math.max(0, summary.expenseAmount - summary.expenseNormalAmount),
+    normalExpense,
+    goalWithdrawals,
+    goalDeposits,
   };
 }
 
-/** 用同一份家庭按日汇总计算比较区间，不把实时概览的今天混入环比。 */
-export function reportPeriodCashFlow(
-  days: { date: string; incomeAmount: number; expenseAmount: number }[],
-  start: string,
-  end: string,
-) {
+/** 用同一份家庭按日汇总计算比较区间，不把实时概览的今天混入环比。收支用概览净额口径。 */
+export function reportPeriodCashFlow(days: (SavingsFlowDay & { date: string })[], start: string, end: string) {
   const totals = days.reduce(
     (result, day) => {
       if (day.date >= start && day.date < end) {
-        result.income += day.incomeAmount;
-        result.expense += day.expenseAmount;
+        const flow = dayOverviewCashFlow(day);
+        result.income += flow.income;
+        result.expense += flow.expense;
         result.hasRecords = true;
       }
       return result;
@@ -259,7 +296,7 @@ export function shiftAnchor(dim: Dimension, anchor: Date, delta: number): Date {
   return x;
 }
 
-/** 结余率 = 结余 ÷ 收入（对账口径）。收入 ≤ 0 时无可比基数，返回 null。可为负（超支）。 */
+/** 结余率 = 结余 ÷ 收入（概览口径）。收入 ≤ 0 时无可比基数，返回 null。可为负（超支）。 */
 export function balanceRate(income: number, balance: number): number | null {
   if (income <= 0) return null;
   return balance / income;
@@ -269,7 +306,7 @@ export type PeriodFlow = { label: string; income: number; expense: number };
 
 /** 收入、支出和结余使用同一个以零为中心的金额刻度。 */
 export function incomeExpenseChartScale(series: PeriodFlow[]) {
-  const max = Math.max(1, ...series.flatMap(({ income, expense }) => [income, expense]));
+  const max = Math.max(1, ...series.flatMap(({ income, expense }) => [Math.abs(income), Math.abs(expense)]));
   return {
     ticks: [max, 0, -max],
     position: (amount: number) => 0.5 - amount / (2 * max),
@@ -288,7 +325,7 @@ function flowLabel(dim: Dimension, start: Date): string {
 
 /**
  * 收支对比（PRD §11.5.1）：近 N 期各期收入 / 支出发生额，末位为锚点所在期。
- * 对账口径：含储蓄类流水（source != normal），与概览 / 结余率一致，调用方传全量流水即可。
+ * 调用方传入的流水需已按概览口径折算：收入不含目标取出，支出含存取净额。
  */
 export function incomeExpenseSeries(
   dim: Dimension,

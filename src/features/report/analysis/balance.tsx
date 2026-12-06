@@ -9,7 +9,7 @@ import { t } from '@/i18n';
 import { signForNet } from '@/lib/format';
 import { localDateKey as dateKey } from '@/lib/local-date';
 import { usesNativeGlassHeader } from '@/lib/native-header';
-import { reportAccountingTotals } from '@/lib/report';
+import { netSavingsWaterfallStep, reportAccountingTotals } from '@/lib/report';
 import type { AnalyticsRange } from './route';
 import { SectionCard, useReportCurrency } from './shared';
 import { categoriesFor } from './category';
@@ -118,11 +118,9 @@ export function BalanceAnalysis({
   );
   const categoryTotal = categoryRows.reduce((sum, row) => sum + row.amount, 0);
   const otherExpense = Math.max(0, totals.normalExpense - categoryTotal);
+  const savingsStep = netSavingsWaterfallStep(totals.goalDeposits, totals.goalWithdrawals);
   const rows: WaterfallItem[] = [
     { label: t('report.normalIncome'), delta: totals.normalIncome, color: palette.income },
-    ...(totals.goalWithdrawals > 0
-      ? [{ label: t('report.goalWithdrawals'), delta: totals.goalWithdrawals, color: palette.income }]
-      : []),
     ...categoryRows.map((row) => ({
       label: row.name,
       delta: -row.amount,
@@ -139,8 +137,14 @@ export function BalanceAnalysis({
           },
         ]
       : []),
-    ...(totals.goalDeposits > 0
-      ? [{ label: t('report.goalDeposits'), delta: -totals.goalDeposits, color: palette.expense }]
+    ...(savingsStep
+      ? [
+          {
+            label: t(savingsStep.direction === 'deposit' ? 'report.goalDeposits' : 'report.goalWithdrawals'),
+            delta: savingsStep.delta,
+            color: savingsStep.direction === 'deposit' ? palette.expense : palette.income,
+          },
+        ]
       : []),
     {
       label: t('report.balance'),

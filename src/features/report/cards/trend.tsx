@@ -6,7 +6,7 @@ import { WaterfallGraph, type WaterfallItem } from '@/features/report/waterfall-
 import { i18n, t } from '@/i18n';
 import { fromI18nLanguage } from '@/i18n/locale';
 import { maskAmount } from '@/lib/format';
-import { reportTrendAverage } from '@/lib/report';
+import { netSavingsWaterfallStep, reportTrendAverage } from '@/lib/report';
 import { SymbolView } from 'expo-symbols';
 import { Fragment, useId, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -290,11 +290,9 @@ export function BalanceWaterfallCard({
   const [pressed, setPressed] = useState(false);
   const categoryTotal = categories.reduce((sum, item) => sum + item.amount, 0);
   const otherExpense = Math.max(0, normalExpense - categoryTotal);
+  const savingsStep = netSavingsWaterfallStep(goalDeposits, goalWithdrawals);
   const rows: WaterfallItem[] = [
     { label: t('report.normalIncome'), delta: normalIncome, color: palette.income },
-    ...(goalWithdrawals > 0
-      ? [{ label: t('report.goalWithdrawals'), delta: goalWithdrawals, color: palette.income }]
-      : []),
     ...categories.map((category) => ({
       label: category.name,
       delta: -category.amount,
@@ -311,7 +309,15 @@ export function BalanceWaterfallCard({
           },
         ]
       : []),
-    ...(goalDeposits > 0 ? [{ label: t('report.goalDeposits'), delta: -goalDeposits, color: palette.expense }] : []),
+    ...(savingsStep
+      ? [
+          {
+            label: t(savingsStep.direction === 'deposit' ? 'report.goalDeposits' : 'report.goalWithdrawals'),
+            delta: savingsStep.delta,
+            color: savingsStep.direction === 'deposit' ? palette.expense : palette.income,
+          },
+        ]
+      : []),
     {
       label: t('report.balance'),
       delta: balance,

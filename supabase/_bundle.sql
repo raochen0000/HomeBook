@@ -1,4 +1,4 @@
--- HomeBook · 全量建库脚本（67 个迁移按序合并）
+-- HomeBook · 全量建库脚本（69 个迁移按序合并）
 -- 用法：在自托管实例的 Studio → SQL Editor 整段粘贴执行一次。
 -- 全程包在一个事务里，任一步出错整体回滚，便于安全重试。
 -- 注意：表无 IF NOT EXISTS，仅供首次建库；重复执行会因对象已存在而报错（属预期）。
@@ -7075,5 +7075,356 @@ begin
 end;
 $$;
 revoke all on function private.generate_due_recurring_transactions(uuid, timestamptz) from public, anon, authenticated;
+
+-- ============================================================
+-- >>> migrations/20261125144524_family_income_goals_and_types.sql
+-- ============================================================
+-- Household income targets and explicit, family-specific income category types.
+-- Targets are effective from a calendar month or apply to a single calendar year.
+create table public.family_income_targets (
+  family_id uuid not null references public.families(id) on delete cascade,
+  period_type text not null check (period_type in ('month', 'year')),
+  period_start date not null,
+  continues boolean not null default false,
+  amount bigint not null check (amount >= 0 and amount <= 9007199254740991),
+  revision integer not null default 1 check (revision > 0),
+  updated_at timestamptz not null default now(),
+  primary key (family_id, period_type, period_start),
+  check (extract(day from period_start) = 1),
+  check (period_type <> 'year' or (extract(month from period_start) = 1 and not continues))
+);
+
+alter table public.family_income_targets enable row level security;
+create policy family_income_targets_select on public.family_income_targets for select to authenticated
+  using (private.is_family_member(family_id));
+create policy family_income_targets_insert on public.family_income_targets for insert to authenticated
+  with check (private.is_family_member(family_id));
+create policy family_income_targets_update on public.family_income_targets for update to authenticated
+  using (private.is_family_member(family_id)) with check (private.is_family_member(family_id));
+grant select, insert, update on public.family_income_targets to authenticated;
+
+create table public.family_income_category_types (
+  family_id uuid not null references public.families(id) on delete cascade,
+  category_id uuid not null references public.categories(id) on delete cascade,
+  income_type text not null check (income_type in ('active', 'passive', 'unclassified')),
+  updated_at timestamptz not null default now(),
+  primary key (family_id, category_id)
+);
+alter table public.family_income_category_types enable row level security;
+create policy family_income_category_types_select on public.family_income_category_types for select to authenticated
+  using (private.is_family_member(family_id));
+create policy family_income_category_types_insert on public.family_income_category_types for insert to authenticated
+  with check (private.is_family_member(family_id) and exists (
+    select 1 from public.categories c where c.id = family_income_category_types.category_id and c.type = 'income'
+      and (c.family_id is null or c.family_id = family_income_category_types.family_id) and c.name <> '储蓄·目标取出'
+  ));
+create policy family_income_category_types_update on public.family_income_category_types for update to authenticated
+  using (private.is_family_member(family_id)) with check (private.is_family_member(family_id) and exists (
+    select 1 from public.categories c where c.id = family_income_category_types.category_id and c.type = 'income'
+      and (c.family_id is null or c.family_id = family_income_category_types.family_id) and c.name <> '储蓄·目标取出'
+  ));
+grant select, insert, update on public.family_income_category_types to authenticated;
+
+create trigger family_revision_income_targets after insert or update or delete on public.family_income_targets
+  for each row execute function private.tg_touch_family_revision_from_family_id();
+create trigger family_revision_income_category_types after insert or update or delete on public.family_income_category_types
+  for each row execute function private.tg_touch_family_revision_from_family_id();
+
+-- Compare the effective record, including a value inherited from an earlier month.
+create function public.save_family_income_target(
+  p_family_id uuid, p_period_type text, p_period_start date, p_amount bigint,
+  p_expected_start date, p_expected_revision integer, p_continues boolean
+) returns public.family_income_targets language plpgsql security invoker set search_path = '' as $$
+declare
+  v_current public.family_income_targets;
+  v_result public.family_income_targets;
+begin
+  if not private.is_family_member(p_family_id) then raise exception '无家庭权限' using errcode = '42501'; end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_family_id::text || ':income-target', 0));
+  select * into v_current from public.family_income_targets
+    where family_id = p_family_id and period_type = p_period_type
+      and ((p_period_type = 'month' and period_start <= p_period_start and (continues or period_start = p_period_start))
+        or (p_period_type = 'year' and period_start = p_period_start))
+    order by period_start desc limit 1;
+  if v_current.period_start is distinct from p_expected_start or v_current.revision is distinct from p_expected_revision then
+    raise exception '收入目标已更新，请刷新后重试' using errcode = '40001';
+  end if;
+  insert into public.family_income_targets (family_id, period_type, period_start, amount, continues)
+    values (p_family_id, p_period_type, p_period_start, p_amount, p_continues)
+    on conflict (family_id, period_type, period_start) do update
+      set amount = excluded.amount, continues = excluded.continues, revision = public.family_income_targets.revision + 1, updated_at = now()
+    returning * into v_result;
+  return v_result;
+end;
+$$;
+revoke all on function public.save_family_income_target(uuid, text, date, bigint, date, integer, boolean) from public, anon;
+grant execute on function public.save_family_income_target(uuid, text, date, bigint, date, integer, boolean) to authenticated;
+
+-- Keep category details and the family-specific classification in one transaction.
+create function public.save_income_category(
+  p_family_id uuid, p_category_id uuid, p_name text, p_icon text, p_color_key text,
+  p_parent_category_id uuid, p_is_group boolean, p_income_type text
+) returns public.categories language plpgsql security invoker set search_path = '' as $$
+declare v_category public.categories;
+begin
+  if not private.is_family_member(p_family_id) then raise exception '无家庭权限' using errcode = '42501'; end if;
+  if p_income_type not in ('active', 'passive', 'unclassified') then raise exception '收入类型无效'; end if;
+  if p_category_id is null then
+    select * into v_category from public.create_hierarchical_category(
+      p_family_id, p_name, p_icon, 'income', p_color_key, p_parent_category_id, p_is_group
+    );
+  else
+    update public.categories set name = btrim(p_name), icon = p_icon
+      where id = p_category_id and family_id = p_family_id and type = 'income' and not is_system
+      returning * into v_category;
+    if not found then raise exception '分类不可编辑' using errcode = '42501'; end if;
+  end if;
+  insert into public.family_income_category_types (family_id, category_id, income_type)
+    values (p_family_id, v_category.id, p_income_type)
+    on conflict (family_id, category_id) do update set income_type = excluded.income_type, updated_at = now();
+  return v_category;
+end;
+$$;
+revoke all on function public.save_income_category(uuid, uuid, text, text, text, uuid, boolean, text) from public, anon;
+grant execute on function public.save_income_category(uuid, uuid, text, text, text, uuid, boolean, text) to authenticated;
+
+-- ============================================================
+-- >>> migrations/20261206150000_overview_savings_net.sql
+-- ============================================================
+-- 概览收入不含目标取出；概览支出 = 日常消费 + 本期存入 − 本期取出。
+-- 结余仍等于收入减支出，与资金进出后的家庭结余一致。
+-- 预算已用、消费分类继续只统计 source = normal。
+
+create or replace function public.get_home_dashboard(p_period text)
+returns table (
+  family_id uuid,
+  is_owner boolean,
+  budget_total_amount bigint,
+  income_amount bigint,
+  expense_amount bigint,
+  balance_amount bigint,
+  transaction_count bigint,
+  budget_used_amount bigint
+)
+language plpgsql
+security invoker
+stable
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_family public.families;
+  v_start timestamptz;
+  v_end timestamptz;
+begin
+  if v_uid is null then
+    raise exception '未认证' using errcode = '28000';
+  end if;
+
+  if p_period !~ '^\d{4}-(0[1-9]|1[0-2])$' then
+    raise exception '账期格式必须为 YYYY-MM' using errcode = '22007';
+  end if;
+
+  select f.*
+  into v_family
+  from public.families f
+  join public.memberships m on m.family_id = f.id
+  where m.user_id = v_uid
+    and m.status = 'active'
+  limit 1;
+
+  if not found then
+    return;
+  end if;
+
+  v_start := (p_period || '-01 00:00:00')::timestamp at time zone v_family.timezone;
+  v_end := ((p_period || '-01')::date + interval '1 month')::timestamp at time zone v_family.timezone;
+
+  return query
+  with transaction_totals as (
+    select
+      coalesce(sum(t.amount) filter (where t.type = 'income' and t.source = 'normal'), 0)::bigint as income_amount,
+      (
+        coalesce(sum(t.amount) filter (where t.type = 'expense' and t.source = 'normal'), 0)
+        + coalesce(sum(t.amount) filter (where t.type = 'expense' and t.source = 'savings_deposit'), 0)
+        - coalesce(sum(t.amount) filter (where t.type = 'income' and t.source = 'savings_withdraw'), 0)
+      )::bigint as expense_amount,
+      count(*)::bigint as transaction_count,
+      coalesce(sum(t.amount) filter (where t.type = 'expense' and t.source = 'normal'), 0)::bigint as budget_used_amount
+    from public.transactions t
+    where t.family_id = v_family.id
+      and t.is_deleted = false
+      and t.occurred_at >= v_start
+      and t.occurred_at < v_end
+  )
+  select
+    v_family.id,
+    v_family.owner_user_id = v_uid,
+    b.total_amount,
+    totals.income_amount,
+    totals.expense_amount,
+    (totals.income_amount - totals.expense_amount)::bigint,
+    totals.transaction_count,
+    totals.budget_used_amount
+  from transaction_totals totals
+  left join public.budgets b
+    on b.family_id = v_family.id
+   and b.period = p_period;
+end;
+$$;
+
+comment on function public.get_home_dashboard(text) is
+  '当前活动家庭指定账期的首页概览。收入不含目标取出，支出含存入减取出的净额；预算已用仅统计普通支出。';
+
+create or replace function public.get_monthly_summary(p_period text)
+returns table (
+  earliest_period text,
+  transaction_count bigint,
+  income_amount bigint,
+  expense_amount bigint,
+  consumption_expense_amount bigint,
+  previous_income_amount bigint,
+  previous_expense_amount bigint,
+  max_expense_id uuid,
+  max_expense_amount bigint,
+  max_expense_category_id uuid,
+  max_expense_occurred_at timestamptz,
+  top_category_id uuid,
+  top_category_amount bigint,
+  top_recorder_user_id uuid,
+  top_recorder_count bigint
+)
+language plpgsql
+security invoker
+stable
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_family public.families;
+  v_start timestamptz;
+  v_end timestamptz;
+  v_prev_start timestamptz;
+  v_prev_end timestamptz;
+  v_previous_compare_end timestamptz;
+  v_day_cap integer;
+begin
+  if v_uid is null then
+    raise exception '未认证' using errcode = '28000';
+  end if;
+  if p_period !~ '^\d{4}-(0[1-9]|1[0-2])$' then
+    raise exception '账期格式必须为 YYYY-MM' using errcode = '22007';
+  end if;
+
+  select f.* into v_family
+  from public.families f
+  join public.memberships m on m.family_id = f.id
+  where m.user_id = v_uid and m.status = 'active'
+  limit 1;
+  if not found then return; end if;
+
+  v_start := (p_period || '-01 00:00:00')::timestamp at time zone v_family.timezone;
+  v_end := ((p_period || '-01')::date + interval '1 month')::timestamp at time zone v_family.timezone;
+  v_prev_start := ((p_period || '-01')::date - interval '1 month')::timestamp at time zone v_family.timezone;
+  v_prev_end := v_start;
+  v_day_cap := extract(day from (now() at time zone v_family.timezone))::integer;
+  v_previous_compare_end := case
+    when p_period = to_char(now() at time zone v_family.timezone, 'YYYY-MM')
+      then least(v_prev_end, v_prev_start + v_day_cap * interval '1 day')
+    else v_prev_end
+  end;
+
+  return query
+  with scoped as materialized (
+    select t.*
+    from public.transactions t
+    where t.family_id = v_family.id
+      and t.is_deleted = false
+      and t.occurred_at >= v_prev_start
+      and t.occurred_at < v_end
+  ),
+  current_period as materialized (
+    select * from scoped where occurred_at >= v_start
+  ),
+  previous_period as materialized (
+    select * from scoped where occurred_at < v_previous_compare_end
+  ),
+  earliest as (
+    select to_char(min(t.occurred_at at time zone v_family.timezone), 'YYYY-MM') as period
+    from public.transactions t
+    where t.family_id = v_family.id and t.is_deleted = false
+  ),
+  totals as (
+    select
+      count(*)::bigint as transaction_count,
+      coalesce(sum(amount) filter (where type = 'income' and source = 'normal'), 0)::bigint as income_amount,
+      (
+        coalesce(sum(amount) filter (where type = 'expense' and source = 'normal'), 0)
+        + coalesce(sum(amount) filter (where type = 'expense' and source = 'savings_deposit'), 0)
+        - coalesce(sum(amount) filter (where type = 'income' and source = 'savings_withdraw'), 0)
+      )::bigint as expense_amount,
+      coalesce(sum(amount) filter (where type = 'expense' and source = 'normal'), 0)::bigint as consumption_expense_amount
+    from current_period
+  ),
+  previous_totals as (
+    select
+      coalesce(sum(amount) filter (where type = 'income' and source = 'normal'), 0)::bigint as income_amount,
+      (
+        coalesce(sum(amount) filter (where type = 'expense' and source = 'normal'), 0)
+        + coalesce(sum(amount) filter (where type = 'expense' and source = 'savings_deposit'), 0)
+        - coalesce(sum(amount) filter (where type = 'income' and source = 'savings_withdraw'), 0)
+      )::bigint as expense_amount
+    from previous_period
+  ),
+  max_expense as (
+    select id, amount, category_id, occurred_at
+    from current_period
+    where type = 'expense' and source = 'normal'
+    order by amount desc, occurred_at desc, id desc
+    limit 1
+  ),
+  top_category as (
+    select coalesce(l.parent_category_id, c.category_id) as category_id, sum(c.amount)::bigint as amount
+    from current_period c
+    left join public.family_category_layout l on l.family_id = v_family.id and l.category_id = c.category_id
+    where c.type = 'expense' and c.source = 'normal'
+    group by coalesce(l.parent_category_id, c.category_id)
+    order by sum(c.amount) desc, category_id
+    limit 1
+  ),
+  top_recorder as (
+    select recorder_user_id, count(*)::bigint as count
+    from current_period
+    group by recorder_user_id
+    order by count(*) desc, recorder_user_id
+    limit 1
+  )
+  select
+    earliest.period,
+    totals.transaction_count,
+    totals.income_amount,
+    totals.expense_amount,
+    totals.consumption_expense_amount,
+    previous_totals.income_amount,
+    previous_totals.expense_amount,
+    max_expense.id,
+    max_expense.amount,
+    max_expense.category_id,
+    max_expense.occurred_at,
+    top_category.category_id,
+    top_category.amount,
+    top_recorder.recorder_user_id,
+    top_recorder.count
+  from totals
+  cross join previous_totals
+  cross join earliest
+  left join max_expense on true
+  left join top_category on true
+  left join top_recorder on true;
+end;
+$$;
+
+comment on function public.get_monthly_summary(text) is
+  '月度总结概览。收入不含目标取出，支出含存入减取出的净额；消费分类与最大单笔仍只统计普通支出。';
 
 commit;

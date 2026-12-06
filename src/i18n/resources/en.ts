@@ -655,7 +655,8 @@ const en = {
     goalDeposits: 'Goal deposits',
     otherConsumption: 'Other spending',
     currentSavingsGoals: 'Current savings goals',
-    balanceRateScopeHint: 'Balance rate = balance ÷ income, including goal deposits and withdrawals.',
+    balanceRateScopeHint:
+      'Balance rate = balance ÷ income. Income excludes goal withdrawals; expenses include the net of deposits and withdrawals.',
     budgetPeriodScopeHint:
       'Budget usage covers the full month; the live summary ends today. Forecasts are paused when these scopes differ.',
     budgetForecastUnavailable: 'Month-end forecast paused because the scopes differ',

@@ -210,7 +210,7 @@ function ScopeOverviewCard({
           },
           {
             label: t('report.thisExpense'),
-            value: maskAmount(formatAmount(expense), hidden),
+            value: maskAmount(formatAmount(expense, expense < 0 ? '-' : ''), hidden),
             color: palette.amountExpense,
           },
         ]
@@ -228,14 +228,14 @@ function ScopeOverviewCard({
             },
             {
               label: t('report.thisExpense'),
-              value: maskAmount(formatAmount(expense), hidden),
+              value: maskAmount(formatAmount(expense, expense < 0 ? '-' : ''), hidden),
               color: palette.amountExpense,
             },
           ]
         : [
             {
               label: t('report.thisExpense'),
-              value: maskAmount(formatAmount(expense), hidden),
+              value: maskAmount(formatAmount(expense, expense < 0 ? '-' : ''), hidden),
               color: palette.amountExpense,
             },
             {

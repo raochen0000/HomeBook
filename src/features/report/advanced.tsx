@@ -2,7 +2,7 @@ import { useFamilyCurrency } from '@/features/family/currency-context';
 /**
  * P1 高级报表卡（PRD §11.5.1）：收支对比双柱 / 分类环比 / 大额支出 Top 5。
  * 全部沿用已安装的 react-native-svg 自绘（与 donut.tsx / 趋势折线一致），不引入 Skia/Victory。
- * 口径：收支对比（对账，含储蓄）；分类环比为日常消费（排除储蓄类）。
+ * 口径：收支对比与概览一致（收入不含目标取出，支出含存取净额）；分类环比为日常消费。
  */
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useState, type ReactNode } from 'react';
@@ -124,7 +124,7 @@ export function IncomeExpenseCard({
   const focusedIndex = selectedIndex != null && selectedIndex < count ? selectedIndex : count - 1;
   const focused = series[focusedIndex];
   const focusedBalance = focused ? focused.income - focused.expense : 0;
-  const hasData = series.some((item) => item.income > 0 || item.expense > 0);
+  const hasData = series.some((item) => item.income !== 0 || item.expense !== 0);
   const balancePoints = series
     .map((item, index) => `${axisWidth + groupWidth * (index + 0.5)},${yOf(item.income - item.expense)}`)
     .join(' ');
@@ -192,11 +192,13 @@ export function IncomeExpenseCard({
                         const x = axisWidth + groupWidth * (index + 0.5) - barWidth / 2;
                         const incomeY = yOf(item.income);
                         const expenseY = yOf(-item.expense);
+                        const expenseTop = Math.min(zeroY, expenseY);
+                        const expenseHeight = Math.abs(expenseY - zeroY);
                         const isCurrent = currentPeriod && index === count - 1;
                         return (
                           <G key={index}>
                             <Rect x={x} y={incomeY} width={barWidth} height={zeroY - incomeY} fill={palette.income} />
-                            <Rect x={x} y={zeroY} width={barWidth} height={expenseY - zeroY} fill={palette.expense} />
+                            <Rect x={x} y={expenseTop} width={barWidth} height={expenseHeight} fill={palette.expense} />
                             {isCurrent ? (
                               <>
                                 <Rect
@@ -208,9 +210,9 @@ export function IncomeExpenseCard({
                                 />
                                 <Rect
                                   x={x}
-                                  y={zeroY}
+                                  y={expenseTop}
                                   width={barWidth}
-                                  height={expenseY - zeroY}
+                                  height={expenseHeight}
                                   fill="url(#flow-current-stripe)"
                                 />
                               </>

@@ -638,7 +638,7 @@ const zhHans = {
     goalDeposits: '目标存入',
     otherConsumption: '其他消费',
     currentSavingsGoals: '当前存钱目标',
-    balanceRateScopeHint: '结余率＝结余 ÷ 收入，收支均含目标存取。',
+    balanceRateScopeHint: '结余率＝结余 ÷ 收入。收入不含目标取出，支出含存取差额。',
     budgetPeriodScopeHint: '预算统计覆盖整月，实时概览截至今天；范围不同时暂不预测。',
     budgetForecastUnavailable: '统计范围不同，暂不预测月末支出',
     insightBudgetScope: '预算统计范围',

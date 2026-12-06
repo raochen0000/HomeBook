@@ -6,7 +6,7 @@ import { useFamilyCurrency } from '@/features/family/currency-context';
  * 入口＝首页 hero「本月脉搏卡」整卡点击，默认落地「本月至今」实例（实时计算，
  * 进行中语气、不提供保存图片）；左右翻月（chevron / 横滑）看历史，上月及更早为
  * 完整月回顾；保存图片后续独立交付。
- * 口径：总收支结余含储蓄类（对账）；最大单笔 / 最高分类按日常消费（排除储蓄类）。
+ * 口径：收入不含目标取出，支出含存入减取出的净额，结余＝收入－支出；最大单笔 / 最高分类按日常消费。
  * 使用服务端实时聚合；不依赖 monthly_summaries 快照表，也不从客户端的有限流水缓存累计。
  */
 import { SymbolView } from 'expo-symbols';
@@ -303,7 +303,7 @@ function Screen({ initialPeriod }: { initialPeriod?: string }) {
     [locale, familyQ.data?.timezone],
   );
   const title = periodLabel(period);
-  const displayAmount = (amount: number) => (hidden ? '••••' : formatAmount(amount, ''));
+  const displayAmount = (amount: number) => (hidden ? '••••' : formatAmount(amount, amount < 0 ? '-' : ''));
   const balanceText = summary ? (hidden ? '••••' : formatAmount(summary.balance, summary.balance < 0 ? '-' : '')) : '';
   // Keep all three amounts at the same size, allowing long amounts on narrow screens.
   const amountSize = summary
