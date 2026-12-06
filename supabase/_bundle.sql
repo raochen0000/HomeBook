@@ -1,4 +1,4 @@
--- HomeBook · 全量建库脚本（71 个迁移按序合并）
+-- HomeBook · 全量建库脚本（73 个迁移按序合并）
 -- 用法：在自托管实例的 Studio → SQL Editor 整段粘贴执行一次。
 -- 全程包在一个事务里，任一步出错整体回滚，便于安全重试。
 -- 注意：表无 IF NOT EXISTS，仅供首次建库；重复执行会因对象已存在而报错（属预期）。
@@ -7507,6 +7507,76 @@ where child.id = layout.category_id
   and (parent.is_system or parent.color_key is not null);
 
 -- ============================================================
+-- >>> migrations/20261206221000_notification_read_state.sql
+-- ============================================================
+-- 通知中心保留已读消息：客户端只能把本人的通知标成已读，不能改其它字段，也不能改回未读。
+-- 现有行都是未读。迁移 0040 已经删掉当时的已读记录，并移除了 read_at。
+
+alter table public.notifications
+  add column if not exists read_at timestamptz;
+
+comment on column public.notifications.read_at is
+  '接收者标成已读的时间。空表示未读。';
+
+-- 红点和未读兜底只查未读；通知中心的最新 100 条仍走 notifications_user_created_idx。
+create index if not exists notifications_user_unread_idx
+  on public.notifications (user_id, created_at desc)
+  where channel = 'in_app' and read_at is null;
+
+drop policy if exists "notifications_update_self" on public.notifications;
+create policy "notifications_update_self" on public.notifications
+  for update to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+-- 表级 UPDATE 会放开推送字段。收回后只允许本人改 read_at。
+revoke update on table public.notifications from anon, authenticated;
+grant update (read_at) on table public.notifications to authenticated;
+
+create or replace function private.notifications_guard_client_update()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('authenticated', 'anon') then
+    -- updated_at 交给既有的 set_updated_at 触发器，这里不锁定。
+    if new.id is distinct from old.id
+      or new.user_id is distinct from old.user_id
+      or new.type is distinct from old.type
+      or new.channel is distinct from old.channel
+      or new.payload is distinct from old.payload
+      or new.created_at is distinct from old.created_at
+      or new.pushed_at is distinct from old.pushed_at
+      or new.push_attempts is distinct from old.push_attempts
+      or new.push_claim_token is distinct from old.push_claim_token
+      or new.push_claimed_at is distinct from old.push_claimed_at
+      or new.push_next_attempt_at is distinct from old.push_next_attempt_at
+    then
+      raise exception 'notifications can only be marked read' using errcode = '42501';
+    end if;
+
+    if old.read_at is not null then
+      new.read_at := old.read_at;
+    elsif new.read_at is not null then
+      new.read_at := now();
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+revoke all on function private.notifications_guard_client_update() from public;
+grant execute on function private.notifications_guard_client_update() to authenticated, service_role;
+
+drop trigger if exists notifications_client_update_guard on public.notifications;
+create trigger notifications_client_update_guard
+  before update on public.notifications
+  for each row
+  execute function private.notifications_guard_client_update();
+
+-- ============================================================
 -- >>> migrations/20261206230000_budget_continues.sql
 -- ============================================================
 -- 月预算默认从生效月起沿用。已用仍按当月流水现算，剩余不滚入下月。
@@ -7972,5 +8042,69 @@ $$;
 
 revoke all on function public.save_family_budget(uuid, text, bigint, boolean, jsonb, boolean, text, integer) from public, anon;
 grant execute on function public.save_family_budget(uuid, text, bigint, boolean, jsonb, boolean, text, integer) to authenticated;
+
+-- ============================================================
+-- >>> migrations/20261206231500_budget_alert_level_only.sql
+-- ============================================================
+-- 预算预警不再把中文句子写入 payload。通知中心和系统推送都按 level 选择文案。
+
+create or replace function private.evaluate_budget_alert(p_family_id uuid, p_period text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_budget public.budgets;
+  v_timezone text;
+  v_used bigint;
+  v_threshold text;
+begin
+  select b.*
+    into v_budget
+    from public.budgets b
+   where b.id = private.effective_budget_id(p_family_id, p_period);
+  if not found then
+    return;
+  end if;
+  if not v_budget.alert_enabled then
+    return;
+  end if;
+
+  select f.timezone
+    into v_timezone
+    from public.families f
+   where f.id = p_family_id;
+
+  select coalesce(sum(t.amount), 0)
+    into v_used
+    from public.transactions t
+   where t.family_id = p_family_id
+     and t.is_deleted = false
+     and t.type = 'expense'
+     and t.source = 'normal'
+     and to_char(t.occurred_at at time zone v_timezone, 'YYYY-MM') = p_period;
+
+  if v_used > v_budget.total_amount then
+    v_threshold := '100';
+  elsif v_used >= ceil(v_budget.total_amount * 0.8) then
+    v_threshold := '80';
+  else
+    return;
+  end if;
+
+  if private.claim_notification_event(p_family_id, 'budget:' || p_period || ':' || v_threshold) then
+    perform private.enqueue_family_notification(
+      p_family_id,
+      'budget_alert',
+      jsonb_build_object(
+        'family_id', p_family_id,
+        'period', p_period,
+        'level', case when v_threshold = '100' then 'danger' else 'warning' end
+      )
+    );
+  end if;
+end;
+$$;
 
 commit;

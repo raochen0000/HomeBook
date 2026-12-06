@@ -1,38 +1,45 @@
 /**
- * 通知中心（流程 13，App 内）：仅展示最新 100 条待处理通知；点按阅读后立即删除，可一键清除当前列表。
+ * 通知中心（流程 13，App 内）：展示最新 100 条消息，已读继续保留。
+ * 有未读时显示「一键已读」；有消息时显示「全部清除」；没有消息时两个按钮都不显示。
  * 系统推送由 iOS 的 Expo Push → APNs 链路唤回；通知中心只展示 channel=in_app 的消息。
  */
-import { Button, HStack, Image, Section, Spacer, Text as NativeText, VStack } from '@expo/ui/swift-ui';
+import { Button, HStack, Image, Text as NativeText, Section, Spacer, VStack } from '@expo/ui/swift-ui';
 import {
   accessibilityHint,
   accessibilityLabel,
   buttonStyle,
   contentShape,
+  controlSize,
   disabled,
   font,
   foregroundColor,
+  frame,
   layoutPriority,
   shapes,
+  tint,
 } from '@expo/ui/swift-ui/modifiers';
+import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import type { ComponentProps } from 'react';
-import { useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Dimensions, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   useAllNotifications,
-  useDeleteNotification,
   useDeleteNotifications,
+  useMarkNotificationsRead,
   useMyFamily,
   useMyProfile,
   type Notification,
 } from '@/api';
 import { PageSheet } from '@/components/page-sheet';
 import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
+import { dangerActionColor } from '@/constants/action-colors';
 import { Space, Typography, useSheetPalette } from '@/constants/design';
-import { SettingsList } from '@/features/settings/native-list';
+import { notificationCenterActions } from '@/features/notifications/center-actions';
+import { budgetAlertBodyKey } from '@/features/notifications/notification-copy';
 import { notificationHrefForItem } from '@/features/notifications/notification-routes';
+import { SettingsList } from '@/features/settings/native-list';
 import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { i18n, t, useLocalePreference } from '@/i18n';
 import { fromI18nLanguage, INTL_LOCALE } from '@/i18n/locale';
@@ -114,7 +121,7 @@ function describe(n: Notification): NoticeDescription {
       return {
         icon: 'exclamationmark.triangle',
         title: t('notifications.budgetTitle'),
-        body: typeof p?.text === 'string' ? p.text : t('notifications.budgetBody'),
+        body: t(budgetAlertBodyKey(p?.level)),
         tone: 'warning',
       };
     case 'monthly_summary':
@@ -171,11 +178,25 @@ function Body({ onClose }: { onClose: () => void }) {
   const listQ = useAllNotifications();
   const familyQ = useMyFamily();
   const profileQ = useMyProfile();
-  const deleteOne = useDeleteNotification();
+  const markRead = useMarkNotificationsRead();
   const deleteAll = useDeleteNotifications();
   const router = useRouter();
 
   const items = listQ.data ?? [];
+  const actions = notificationCenterActions(items);
+  const pending = markRead.isPending || deleteAll.isPending;
+
+  const openItem = (item: Notification) => {
+    const open = () => {
+      onClose();
+      router.push(notificationHrefForItem(item));
+    };
+    if (item.read_at != null) {
+      open();
+      return;
+    }
+    markRead.mutate([item.id], { onSuccess: open });
+  };
 
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]}>
@@ -219,28 +240,22 @@ function Body({ onClose }: { onClose: () => void }) {
             </View>
           ) : (
             <SettingsList>
-              <Section title={t('notifications.latestCount', { count: items.length })}>
-                <Button
-                  label={t('notifications.clearAll')}
-                  onPress={() => deleteAll.mutate(items.map((item) => item.id))}
-                  modifiers={[disabled(deleteAll.isPending || deleteOne.isPending)]}
-                />
-              </Section>
-              <Section title={t('notifications.latest')}>
-                {items.map((item) => (
-                  <NotificationRow
-                    key={item.id}
-                    item={item}
-                    pending={deleteOne.isPending || deleteAll.isPending}
-                    onRead={() =>
-                      deleteOne.mutate(item.id, {
-                        onSuccess: () => {
-                          onClose();
-                          router.push(notificationHrefForItem(item));
-                        },
-                      })
+              <Section
+                header={
+                  <NotificationListHeader
+                    count={items.length}
+                    pending={pending}
+                    showMarkAllRead={actions.showMarkAllRead}
+                    showClearAll={actions.showClearAll}
+                    onMarkAllRead={() =>
+                      markRead.mutate(items.filter((item) => item.read_at == null).map((item) => item.id))
                     }
+                    onClearAll={() => deleteAll.mutate(items.map((item) => item.id))}
                   />
+                }
+              >
+                {items.map((item) => (
+                  <NotificationRow key={item.id} item={item} pending={pending} onOpen={() => openItem(item)} />
                 ))}
               </Section>
             </SettingsList>
@@ -252,31 +267,89 @@ function Body({ onClose }: { onClose: () => void }) {
   );
 }
 
-function NotificationRow({ item, pending, onRead }: { item: Notification; pending: boolean; onRead: () => void }) {
+/** insetGrouped 的自定义 header 会按自身宽度居中，定宽后左右才能对齐分组卡片。 */
+const LIST_HEADER_SIDE_INSET = 20;
+
+function NotificationListHeader({
+  count,
+  pending,
+  showMarkAllRead,
+  showClearAll,
+  onMarkAllRead,
+  onClearAll,
+}: {
+  count: number;
+  pending: boolean;
+  showMarkAllRead: boolean;
+  showClearAll: boolean;
+  onMarkAllRead: () => void;
+  onClearAll: () => void;
+}) {
+  const palette = useSheetPalette();
+  const headerWidth = Dimensions.get('window').width - LIST_HEADER_SIDE_INSET * 2;
+  const label = [font({ size: 13 }), foregroundColor(palette.textSecondary)] as const;
+
+  return (
+    <VStack alignment="leading" spacing={Space[3]} modifiers={[frame({ width: headerWidth, alignment: 'leading' })]}>
+      <HStack alignment="center" spacing={Space[2]}>
+        <NativeText modifiers={[...label, layoutPriority(1)]}>{t('notifications.latestCount', { count })}</NativeText>
+        <Spacer />
+        <HStack alignment="center" spacing={Space[3]}>
+          {showMarkAllRead ? (
+            <Button
+              label={t('notifications.markAllRead')}
+              onPress={onMarkAllRead}
+              modifiers={[buttonStyle('glass'), controlSize('small'), tint(palette.accent), disabled(pending)]}
+            />
+          ) : null}
+          {showClearAll ? (
+            <Button
+              role="destructive"
+              label={t('notifications.clearAll')}
+              onPress={onClearAll}
+              modifiers={[buttonStyle('glass'), controlSize('small'), tint(dangerActionColor), disabled(pending)]}
+            />
+          ) : null}
+        </HStack>
+      </HStack>
+      <NativeText modifiers={[...label]}>{t('notifications.latest')}</NativeText>
+    </VStack>
+  );
+}
+
+function NotificationRow({ item, pending, onOpen }: { item: Notification; pending: boolean; onOpen: () => void }) {
   const palette = useSheetPalette();
   const notice = describe(item);
   const time = timeLabel(item.created_at);
+  const unread = item.read_at == null;
   const colors = palette.state[notice.tone === 'accent' ? 'info' : notice.tone];
-  const iconColor = notice.tone === 'accent' ? palette.accent : colors.foreground;
+  const iconColor = unread ? (notice.tone === 'accent' ? palette.accent : colors.foreground) : palette.iconMuted;
+  const titleColor = unread ? colors.foreground : palette.textSecondary;
+  const bodyColor = unread ? colors.body : palette.textHint;
 
   return (
     <Button
-      onPress={onRead}
+      onPress={onOpen}
       modifiers={[
         buttonStyle('plain'),
         disabled(pending),
-        accessibilityLabel([notice.title, notice.body, time].filter(Boolean).join(' · ')),
-        accessibilityHint(t('notifications.readToDelete')),
+        accessibilityLabel(
+          [t(unread ? 'notifications.unread' : 'notifications.read'), notice.title, notice.body, time]
+            .filter(Boolean)
+            .join(' · '),
+        ),
+        accessibilityHint(t('notifications.open')),
       ]}
     >
       <HStack alignment="top" spacing={Space[3]} modifiers={[contentShape(shapes.rectangle())]}>
         <Image systemName={notice.icon} size={20} color={iconColor} />
         <VStack alignment="leading" spacing={Space[1]}>
-          <HStack alignment="firstTextBaseline" spacing={Space[2]}>
+          <HStack alignment="center" spacing={Space[2]}>
+            {unread ? <Image systemName="circle.fill" size={8} color={palette.unreadBadge} /> : null}
             <NativeText
               modifiers={[
-                font({ size: 16, weight: 'semibold' }),
-                foregroundColor(colors.foreground),
+                font({ size: 16, weight: unread ? 'semibold' : 'regular' }),
+                foregroundColor(titleColor),
                 layoutPriority(1),
               ]}
             >
@@ -288,7 +361,7 @@ function NotificationRow({ item, pending, onRead }: { item: Notification; pendin
             ) : null}
           </HStack>
           {notice.body ? (
-            <NativeText modifiers={[font({ size: 14 }), foregroundColor(colors.body)]}>{notice.body}</NativeText>
+            <NativeText modifiers={[font({ size: 14 }), foregroundColor(bodyColor)]}>{notice.body}</NativeText>
           ) : null}
         </VStack>
       </HStack>

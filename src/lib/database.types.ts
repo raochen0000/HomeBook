@@ -657,6 +657,7 @@ export type Database = {
           id: string;
           payload: Json | null;
           push_attempts: number;
+          read_at: string | null;
           push_claim_token: string | null;
           push_claimed_at: string | null;
           push_next_attempt_at: string | null;
@@ -675,6 +676,7 @@ export type Database = {
           push_claimed_at?: string | null;
           push_next_attempt_at?: string | null;
           pushed_at?: string | null;
+          read_at?: string | null;
           type: string;
           updated_at?: string;
           user_id: string;
@@ -689,6 +691,7 @@ export type Database = {
           push_claimed_at?: string | null;
           push_next_attempt_at?: string | null;
           pushed_at?: string | null;
+          read_at?: string | null;
           type?: string;
           updated_at?: string;
           user_id?: string;

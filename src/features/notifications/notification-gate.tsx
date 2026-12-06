@@ -2,13 +2,14 @@
  * 关键通知兜底（流程 13，P0 子集）：被移除/家庭解散 → 全屏提示；户主转让 → Toast。
  * 作为根布局的兄弟覆盖层，仅在已登录时渲染。通知行走 Realtime；回前台也会重拉。
  * 转让不挂常驻顶部条幅：新到达的转让通知提示一次，消息仍留在通知中心。
+ * 被移出全屏只看未读的移除通知；点「我知道了」后标成已读，不删除。
  */
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { useDeleteNotification, useUnreadNotifications, type Notification } from '@/api';
+import { useMarkNotificationsRead, useUnreadNotifications, type Notification } from '@/api';
 import { toast } from '@/components/toast';
 import { Radius, Space, usePalette } from '@/constants/design';
 import { t, useLocalePreference } from '@/i18n';
@@ -69,7 +70,7 @@ export function NotificationGate() {
   const palette = usePalette();
   useLocalePreference();
   const { data } = useUnreadNotifications();
-  const deleteNotification = useDeleteNotification();
+  const markRead = useMarkNotificationsRead();
   useTransferToast(data);
 
   const removed = data?.find((n) => n.type === 'removed');
@@ -95,7 +96,9 @@ export function NotificationGate() {
             {t('notifications.canCreate')}
           </Text>
           <Pressable
-            onPress={() => deleteNotification.mutate(removed.id)}
+            onPress={() => {
+              if (!markRead.isPending) markRead.mutate([removed.id]);
+            }}
             style={({ pressed }) => [
               styles.fsButton,
               { backgroundColor: pressed ? palette.primaryButton.pressed : palette.primaryButton.bg },

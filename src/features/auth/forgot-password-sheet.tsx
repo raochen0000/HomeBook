@@ -3,8 +3,7 @@
  * 流程：sendPasswordResetOtp(email) 发码 → 「重置密码」时 verifyPasswordResetOtp(email,code)
  * 拿到 session → updatePassword(newPassword) 设新密码 → session 变化使登录覆盖层自动卸载，直接进 App。
  *
- * 邮件通道：自托管无 SMTP 出口，recovery 邮件经 Send Email Hook → 阿里云 FC → 邮件推送下发
- * （见 services/email-hook-fc/）。与账号页换绑邮箱（app/account/email.tsx）同构，共用一套 field/OTP 语言。
+ * 邮件由 Supabase Cloud 的邮件通道发出。与账号页换绑邮箱（app/account/email.tsx）同构，共用一套 field/OTP 语言。
  * 以 pageSheet 呈现于登录页之上（专注小任务，完成即回登录页），键盘避让、走设计令牌、适配 Light/Night。
  */
 import { SymbolView } from 'expo-symbols';

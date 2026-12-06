@@ -279,7 +279,7 @@ erDiagram
 | `push_next_attempt_at` | timestamp | null                | 下次允许 Edge Function 重试的时间；指数退避最长 1 小时                                       |
 
 > 通知中心查询本人最新 100 条 `in_app` 消息，包含已读和未读。点按或「一键已读」只写入 `read_at`。「全部清除」删除当前这 100 条。家庭页红点和被移出全屏只看 `read_at is null`。没有分页或归档。
-> 事件去重键保存在仅服务端可访问的 `private.notification_event_keys`：预算每账期的 80% / 超支各一次，月度总结每家庭每月一次；它不保存用户可见消息内容。
+> 事件去重键保存在仅服务端可访问的 `private.notification_event_keys`：预算每账期的 80% / 超支各一次，月度总结每家庭每月一次；它不保存用户可见消息内容。预算预警的 payload 只记 `level`（`warning` 为 80%，`danger` 为超支）。通知中心和系统推送按这个字段选择中英文文案，不在库里保存中文句子。
 
 ### 5.4 MONTHLY_SUMMARY（月度总结，快照存储）
 
