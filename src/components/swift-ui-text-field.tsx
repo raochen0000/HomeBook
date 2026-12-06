@@ -9,6 +9,7 @@ import {
   frame,
   keyboardType,
   labelStyle,
+  lineLimit,
   multilineTextAlignment,
   onSubmit,
   submitLabel,
@@ -18,10 +19,26 @@ import {
   textInputAutocapitalization,
 } from '@expo/ui/swift-ui/modifiers';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { I18nManager, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { usePalette } from '@/constants/design';
 import { t } from '@/i18n/instance';
+
+/**
+ * 单行输入框的稳定行高。
+ * Host 若等 SwiftUI 量完再回写高度，pageSheet 滑入时第一次布局的高度往往不是最终一行。
+ */
+function singleLineHeight(fontSize: number) {
+  if (fontSize >= 17) return 24;
+  return 22;
+}
+
+function placeholderTextAlign(align: 'leading' | 'center' | 'trailing') {
+  if (align === 'center') return 'center' as const;
+  const leading = I18nManager.isRTL ? 'right' : 'left';
+  const trailing = I18nManager.isRTL ? 'left' : 'right';
+  return align === 'trailing' ? trailing : leading;
+}
 
 export function SwiftUITextField({
   value,
@@ -65,6 +82,7 @@ export function SwiftUITextField({
   style?: StyleProp<ViewStyle>;
 }) {
   const palette = usePalette();
+  const lineHeight = singleLineHeight(fontSize);
   const text = useNativeState(value);
   const lastEdit = useRef(value);
   const [focused, setFocused] = useState(false);
@@ -86,7 +104,8 @@ export function SwiftUITextField({
 
   const props = {
     text,
-    placeholder,
+    // 系统 prompt 会在聚焦或 sheet 动画后垂直错位。占位由下面的 Text 绘制，这里留空。
+    placeholder: '',
     maxLength,
     autoFocus: autoFocus || focused,
     onFocusChange: (next: boolean) => {
@@ -103,6 +122,8 @@ export function SwiftUITextField({
       accessibilityLabel(label),
       textFieldStyle('plain'),
       font({ size: fontSize }),
+      lineLimit(1),
+      frame({ height: lineHeight, alignment: 'center' }),
       foregroundColor(color),
       tint(palette.accent),
       multilineTextAlignment(align),
@@ -120,9 +141,31 @@ export function SwiftUITextField({
 
   return (
     <View style={[styles.container, fillRow && styles.fillRow, style]}>
-      <Host matchContents={{ vertical: true }} alignment="leading">
-        {secure ? <SecureField {...props} ref={secureField} /> : <TextField {...props} ref={field} />}
-      </Host>
+      <View pointerEvents="box-none" style={[styles.field, { height: lineHeight }]}>
+        {value.length === 0 ? (
+          <Text
+            accessible={false}
+            importantForAccessibility="no"
+            numberOfLines={1}
+            pointerEvents="none"
+            style={[
+              styles.placeholder,
+              {
+                height: lineHeight,
+                lineHeight,
+                fontSize,
+                color: palette.textHint,
+                textAlign: placeholderTextAlign(align),
+              },
+            ]}
+          >
+            {placeholder}
+          </Text>
+        ) : null}
+        <Host ignoreSafeArea="all" alignment="center" style={{ height: lineHeight, alignSelf: 'stretch' }}>
+          {secure ? <SecureField {...props} ref={secureField} /> : <TextField {...props} ref={field} />}
+        </Host>
+      </View>
     </View>
   );
 }
@@ -131,6 +174,8 @@ const styles = StyleSheet.create({
   container: { minWidth: 0, minHeight: 22, justifyContent: 'center' },
   // Grow along horizontal form rows only. Standalone fields keep their caller-specified height.
   fillRow: { flex: 1, alignSelf: 'stretch' },
+  field: { alignSelf: 'stretch', justifyContent: 'center' },
+  placeholder: { position: 'absolute', left: 0, right: 0, top: 0 },
 });
 
 export function PasswordVisibilityButton({
