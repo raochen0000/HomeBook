@@ -389,7 +389,7 @@ export default function FamilyScreen() {
             </View>
 
             {singlePerson ? (
-              <InviteGuideCard palette={palette} onGenerate={onInvite} onScan={() => setScanOpen(true)} />
+              <InviteGuideCard palette={palette} onGenerate={onInvite} />
             ) : (
               <>
                 <FamilyNowCard

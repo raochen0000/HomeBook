@@ -438,7 +438,6 @@ const zhHans = {
     soloTitle: '还只有你一个人',
     soloBody: '邀请家人加入，一起记录每天的收支，账本自动共享给全家。',
     generateCode: '生成邀请码',
-    orScan: '或 · 扫码加入他人家庭',
     profile: '家庭资料',
     changeCover: '更换封面',
     nameRange: '家庭名称需为 {{min}}–{{max}} 个字符',

@@ -451,7 +451,6 @@ const en = {
     soloTitle: 'It’s just you so far',
     soloBody: 'Invite family to record spending together. The ledger is shared with everyone.',
     generateCode: 'Create invite code',
-    orScan: 'Or scan to join another family',
     profile: 'Profile',
     changeCover: 'Change cover',
     nameRange: 'Family name must be {{min}}–{{max}} characters',

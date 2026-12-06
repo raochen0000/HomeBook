@@ -419,11 +419,9 @@ export function FamilyNowCard({
 export function InviteGuideCard({
   palette,
   onGenerate,
-  onScan,
 }: {
   palette: ReturnType<typeof usePalette>;
   onGenerate: () => void;
-  onScan: () => void;
 }) {
   useLocalePreference();
   return (
@@ -444,9 +442,6 @@ export function InviteGuideCard({
         <ThemedText style={[styles.invitePrimaryText, { color: palette.primaryButton.fg }]}>
           {t('family.generateCode')}
         </ThemedText>
-      </Pressable>
-      <Pressable onPress={onScan}>
-        <ThemedText style={[styles.inviteGhost, { color: palette.link }]}>{t('family.orScan')}</ThemedText>
       </Pressable>
     </View>
   );
@@ -632,7 +627,6 @@ const styles = StyleSheet.create({
     marginTop: Space[2],
   },
   invitePrimaryText: { fontSize: 16, fontWeight: '600' },
-  inviteGhost: { fontSize: 13.5, fontWeight: '500', marginTop: Space[1] },
   quickTile: {
     width: '23.5%',
     aspectRatio: 1,
