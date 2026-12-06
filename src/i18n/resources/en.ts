@@ -1194,7 +1194,7 @@ const en = {
     selected: ', selected',
     retired: 'Disabled category',
     gFun: 'Fun',
-    gFood: 'Food',
+    gFood: 'Dining',
     gHealth: 'Health',
     gLearn: 'Study',
     gTransit: 'Transit',

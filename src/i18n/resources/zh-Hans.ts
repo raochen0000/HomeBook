@@ -1164,7 +1164,7 @@ const zhHans = {
     selected: '，已选择',
     retired: '已停用分类',
     gFun: '娱乐',
-    gFood: '饮食',
+    gFood: '餐饮',
     gHealth: '医疗',
     gLearn: '学习',
     gTransit: '交通',
