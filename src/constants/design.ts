@@ -56,7 +56,7 @@ type StatusColors = {
   body: string;
 };
 
-/** 预算预警填充用 iOS systemOrange：浅色 `#FF9500`，深色 `#FF9F0A`。浅色文字仍用 foreground。 */
+/** 预算预警用 iOS systemOrange：浅色 `#FF9500`，深色 `#FF9F0A`。 */
 type WarningColors = StatusColors & { fill: string };
 
 type ButtonColors = {
@@ -143,7 +143,7 @@ export const palettes = {
     state: {
       info: { surface: '#D6E6FA', iconBg: '#BCD6F6', foreground: '#24558F', body: '#3B5C80' },
       success: { surface: '#D3EBDD', iconBg: '#B5DDCA', foreground: '#1B5D42', body: '#37644F' },
-      warning: { surface: '#F5E3BC', iconBg: '#EDD19B', foreground: '#754708', body: '#775B30', fill: '#FF9500' },
+      warning: { surface: '#F5E3BC', iconBg: '#EDD19B', foreground: '#FF9500', body: '#FF9500', fill: '#FF9500' },
       danger: { surface: '#F7DDE5', iconBg: '#EEB8C8', foreground: '#8C2341', body: '#85485C' },
     },
     base: '#F2F1F5',

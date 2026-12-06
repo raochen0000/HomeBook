@@ -301,7 +301,6 @@ export function FamilyNowCard({
   const level = budgetLevel(budgetPct);
   useLocalePreference();
   const budgetColor = budgetProgressColor(palette, level);
-  const budgetTextColor = level === 'warning' ? palette.state.warning.foreground : budgetColor;
   const goalPct =
     goal && goal.target_amount > 0 ? Math.min(100, Math.round((goal.saved_amount / goal.target_amount) * 100)) : 0;
   const goalRemain = goal ? Math.max(0, goal.target_amount - goal.saved_amount) : 0;
@@ -340,7 +339,7 @@ export function FamilyNowCard({
                     {formatAmount(budgetTotal)}
                   </ThemedText>
                 </View>
-                <ThemedText style={[styles.nowPct, { color: budgetTextColor }]}>{budgetPct}%</ThemedText>
+                <ThemedText style={[styles.nowPct, { color: budgetColor }]}>{budgetPct}%</ThemedText>
               </View>
               <View style={[styles.nowTrack, { backgroundColor: palette.controlTrack }]}>
                 <View

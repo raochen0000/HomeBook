@@ -235,12 +235,7 @@ function BudgetView({
           />
         </View>
         <View style={styles.totalMeta}>
-          <Text
-            style={{
-              color: level === 'warning' ? palette.state.warning.foreground : budgetProgressColor(palette, level),
-              fontWeight: '600',
-            }}
-          >
+          <Text style={{ color: budgetProgressColor(palette, level), fontWeight: '600' }}>
             {level === 'danger'
               ? t('common.overBy', { amount: formatAmount(-remaining, '') })
               : t('common.leftover', { amount: formatAmount(remaining, '') })}
