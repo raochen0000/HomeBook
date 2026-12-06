@@ -1021,7 +1021,7 @@ const en = {
     q1: 'How do I add an entry quickly?',
     a1: 'On Home, tap +, enter an amount, and save. The category and time are filled in automatically and can be changed; a note is optional.',
     q2: 'Can I fix a mistake?',
-    a2: 'Yes. Open the entry from Home to edit or delete it in its details.',
+    a2: 'Yes. On Home, swipe left on the entry to edit or delete it.',
     q3: 'What if my connection drops while saving?',
     a3: 'Your form stays open. If prompted to check the ledger first, see whether the entry was saved before retrying to avoid a duplicate.',
     q4: 'How do I invite family?',
