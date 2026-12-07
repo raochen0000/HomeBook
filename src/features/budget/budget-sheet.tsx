@@ -60,7 +60,7 @@ import {
   resumeBudgetAmount,
   shiftPeriod,
 } from '@/lib/budget';
-import { categoryColorKey } from '@/lib/category-style';
+import { categoryColorKey, categorySwatchColor } from '@/lib/category-style';
 import { currentPeriodInTimeZone } from '@/lib/format';
 import { isNetworkAvailable } from '@/lib/query-network';
 
@@ -276,7 +276,12 @@ function BudgetView({
                     <View
                       style={[
                         styles.catDot,
-                        { backgroundColor: catColors[categoryColorKey(cat?.name ?? '', 'expense', cat?.color_key)] },
+                        {
+                          backgroundColor: categorySwatchColor(
+                            catColors,
+                            categoryColorKey(cat?.name ?? '', 'expense', cat?.color_key),
+                          ),
+                        },
                       ]}
                     >
                       <SymbolView
@@ -575,7 +580,12 @@ function Editor({ period, active, onBack }: { period: string; active: boolean; o
                     <View
                       style={[
                         styles.catDot,
-                        { backgroundColor: catColors[categoryColorKey(c.name, 'expense', c.color_key)] },
+                        {
+                          backgroundColor: categorySwatchColor(
+                            catColors,
+                            categoryColorKey(c.name, 'expense', c.color_key),
+                          ),
+                        },
                       ]}
                     >
                       <SymbolView

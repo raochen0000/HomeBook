@@ -19,7 +19,7 @@ import {
 import { Radius, Space, useCategoryColors, usePalette } from '@/constants/design';
 import { TransactionDetailSheet } from '@/features/home/transaction-detail-sheet';
 import { displayCategoryName, i18n, t, useLocalePreference } from '@/i18n';
-import { categorySymbol } from '@/lib/category-style';
+import { categorySwatchColor, categorySymbol } from '@/lib/category-style';
 import { buildCategoryHierarchy, displayedCategoryColorKey } from '@/lib/category-hierarchy';
 import { maskAmount } from '@/lib/format';
 import { RouteParams, firstParam, routeInput } from './route';
@@ -385,8 +385,10 @@ function ExpenseRankingCategoryIcon({
   hierarchy: ReturnType<typeof buildCategoryHierarchy>;
 }) {
   const colors = useCategoryColors();
-  const color =
-    colors[displayedCategoryColorKey(category?.id, hierarchy, { name: category?.name ?? '', type: 'expense' })];
+  const color = categorySwatchColor(
+    colors,
+    displayedCategoryColorKey(category?.id, hierarchy, { name: category?.name ?? '', type: 'expense' }),
+  );
   return (
     <View style={[styles.expenseRankingIcon, { backgroundColor: `${color}20` }]}>
       <Image

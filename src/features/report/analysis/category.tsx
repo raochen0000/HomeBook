@@ -5,7 +5,7 @@ import { type Category, type ReportAnalytics } from '@/api';
 import { Radius, Space, useCategoryColors, usePalette } from '@/constants/design';
 import { Donut } from '@/features/report/donut';
 import { displayCategoryName, i18n, t } from '@/i18n';
-import { categoryColorKey } from '@/lib/category-style';
+import { categoryColorKey, categorySwatchColor } from '@/lib/category-style';
 import type { DisplayCategory } from './route';
 import { SectionCard, useReportCurrency } from './shared';
 
@@ -23,7 +23,7 @@ export function categoriesFor(
       id: categoryId,
       name: category ? displayCategoryName(category.name, category.is_system) : t('common.uncategorized'),
       amount,
-      color: colors[categoryColorKey(storedName, scope, category?.color_key)],
+      color: categorySwatchColor(colors, categoryColorKey(storedName, scope, category?.color_key)),
     };
   };
   const rows =

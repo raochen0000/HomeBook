@@ -149,7 +149,7 @@ erDiagram
 | `family_id` | UUID   | FK，null | null 表示系统预设全局分类                                                                                        |
 | `name`      | string |          | 同家庭、同收支类型、同一级内不重复；不同一级的二级可同名                                                         |
 | `icon`      | string |          | 图标                                                                                                             |
-| `color_key` | text   | null     | 颜色令牌。系统分类为空并按原名解析；自定义一级保存家族色，二级保存并展示为所属一级的颜色。收入为 `incomeGeneric` |
+| `color_key` | text   | null     | 颜色。系统分类为空并按原名解析。支出一级保存预设令牌或 `#RRGGBB`，二级保存所属一级的颜色。收入为 `incomeGeneric` |
 | `type`      | enum   |          | `expense` / `income`                                                                                             |
 | `is_system` | bool   |          | 系统预设不可删，仅可隐藏                                                                                         |
 | `status`    | enum   |          | `active` / `archived`（停用）/ `hidden`（隐藏）                                                                  |

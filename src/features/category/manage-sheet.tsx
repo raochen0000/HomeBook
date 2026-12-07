@@ -54,11 +54,18 @@ import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-heade
 import { SwiftUITextField } from '@/components/swift-ui-text-field';
 import { PageSheet } from '@/components/page-sheet';
 import { FixedColors, Radius, Space, useCategoryColors, usePalette, useSheetPalette } from '@/constants/design';
+import { CategoryColorOptions } from '@/features/category/color-options';
 import { isLikelyNetworkError } from '@/features/record/save-attempt';
 import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { buildCategoryHierarchy, displayedCategoryColorKey } from '@/lib/category-hierarchy';
-import { categoryColorKey, persistedCategoryColorKey, placementCategoryColorKey } from '@/lib/category-style';
+import {
+  categoryColorKey,
+  categorySwatchColor,
+  persistedCategoryColorKey,
+  placementCategoryColorKey,
+  type CustomCategoryColorKey,
+} from '@/lib/category-style';
 import { currentPeriodInTimeZone } from '@/lib/format';
 import { usesNativeGlassHeader } from '@/lib/native-header';
 import { FixedHeaderBackdrop } from '@/components/fixed-header-backdrop';
@@ -553,7 +560,7 @@ function List({
   };
 
   const renderRow = (c: Category, editable: boolean, child = false, emptyGroup = false) => {
-    const color = catColors[displayedCategoryColorKey(c.id, hierarchy, { name: c.name, type })];
+    const color = categorySwatchColor(catColors, displayedCategoryColorKey(c.id, hierarchy, { name: c.name, type }));
     const isHidden = c.is_system && hidden.has(c.id);
     const isProtected = c.is_system && PROTECTED_SYSTEM_NAMES.has(c.name);
     return (
@@ -797,37 +804,30 @@ function MoveCategory({ category, onBack }: { category: Category; onBack: () => 
         text: t('category.move'),
         onPress: async () => {
           try {
+            const hierarchy = buildCategoryHierarchy(catsQ.data ?? [], layoutQ.data ?? []);
+            const movedType = category.type === 'income' ? 'income' : 'expense';
+            const parent = parentId ? (catsQ.data ?? []).find((item) => item.id === parentId) : null;
+            const retainedColor = persistedCategoryColorKey(
+              displayedCategoryColorKey(category.id, hierarchy, { name: category.name, type: movedType }),
+            );
             await moveM.mutateAsync({ familyId, categoryId: category.id, parentId });
             if (!category.is_system) {
-              const parent = parentId ? (catsQ.data ?? []).find((item) => item.id === parentId) : null;
-              const hierarchy = buildCategoryHierarchy(catsQ.data ?? [], layoutQ.data ?? []);
-              const roots = (catsQ.data ?? [])
-                .filter(
-                  (item) =>
-                    item.type === 'expense' &&
-                    item.id !== category.id &&
-                    item.status === 'active' &&
-                    !hierarchy.layoutById.get(item.id)?.parent_category_id,
-                )
-                .map((item) => ({
-                  name: item.name,
-                  type: 'expense' as const,
-                  color_key: item.color_key,
-                }));
-              await updateM.mutateAsync({
-                id: category.id,
-                color_key: placementCategoryColorKey({
-                  type: category.type === 'income' ? 'income' : 'expense',
-                  parent: parent
-                    ? {
-                        name: parent.name,
-                        type: parent.type === 'income' ? 'income' : 'expense',
-                        color_key: parent.color_key,
-                      }
-                    : null,
-                  roots,
-                }),
-              });
+              const colorKey = parent
+                ? placementCategoryColorKey({
+                    type: movedType,
+                    parent: {
+                      name: parent.name,
+                      type: parent.type === 'income' ? 'income' : 'expense',
+                      color_key: parent.color_key,
+                    },
+                  })
+                : retainedColor;
+              await updateM.mutateAsync({ id: category.id, color_key: colorKey });
+              for (const childId of hierarchy.childrenByParent.get(category.id) ?? []) {
+                const child = hierarchy.byId.get(childId);
+                if (!child || child.is_system || child.color_key === colorKey) continue;
+                await updateM.mutateAsync({ id: childId, color_key: colorKey });
+              }
             }
             onBack();
           } catch (error) {
@@ -893,7 +893,7 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
   const [iconGroup, setIconGroup] = useState(
     () => CATEGORY_ICON_GROUPS.find((group) => group.icons.some((item) => item === icon))?.title,
   );
-  const colorKey = useMemo(() => {
+  const inheritedColor = useMemo(() => {
     const hierarchy = buildCategoryHierarchy(catsQ.data ?? [], layoutQ.data ?? []);
     const parentId =
       view.mode === 'edit'
@@ -907,28 +907,28 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
           color_key: parentCategory.color_key,
         }
       : null;
-    if (parent) return placementCategoryColorKey({ type, parent, roots: [] });
+    if (parent) return placementCategoryColorKey({ type, parent });
     if (view.mode === 'edit') {
       return persistedCategoryColorKey(categoryColorKey(view.category.name, type, view.category.color_key));
     }
-    const roots = (catsQ.data ?? [])
-      .filter(
-        (category) =>
-          category.type === 'expense' &&
-          category.status === 'active' &&
-          !hierarchy.layoutById.get(category.id)?.parent_category_id,
-      )
-      .map((category) => ({
-        name: category.name,
-        type: 'expense' as const,
-        color_key: category.color_key,
-      }));
-    return placementCategoryColorKey({ type, parent: null, roots });
+    return placementCategoryColorKey({ type, parent: null });
   }, [catsQ.data, layoutQ.data, type, view]);
+  const parentKnown = view.mode === 'new' || layoutQ.isSuccess;
+  const editingParentId =
+    view.mode === 'edit'
+      ? ((layoutQ.data ?? []).find((item) => item.category_id === view.category.id)?.parent_category_id ?? null)
+      : (view.parentId ?? null);
+  const canChooseColor = type === 'expense' && parentKnown && !editingParentId;
+  const [chosenColor, setChosenColor] = useState<CustomCategoryColorKey>(() =>
+    view.mode === 'edit'
+      ? persistedCategoryColorKey(categoryColorKey(view.category.name, type, view.category.color_key))
+      : placementCategoryColorKey({ type: 'expense', parent: null }),
+  );
+  const colorKey = canChooseColor ? chosenColor : inheritedColor;
 
   const saving = createM.isPending || updateM.isPending || saveIncomeM.isPending;
   const trimmed = name.trim();
-  const color = catColors[colorKey];
+  const color = categorySwatchColor(catColors, colorKey);
 
   const handleSave = async () => {
     if (!trimmed) return;
@@ -975,7 +975,20 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
             system: systemIncome,
           });
         } else if (isEdit) {
-          await updateM.mutateAsync({ id: view.category.id, name: trimmed, icon });
+          await updateM.mutateAsync({
+            id: view.category.id,
+            name: trimmed,
+            icon,
+            ...(canChooseColor ? { color_key: colorKey } : {}),
+          });
+          if (canChooseColor) {
+            const hierarchy = buildCategoryHierarchy(catsQ.data ?? [], layoutQ.data ?? []);
+            for (const childId of hierarchy.childrenByParent.get(view.category.id) ?? []) {
+              const child = hierarchy.byId.get(childId);
+              if (!child || child.is_system || child.color_key === colorKey) continue;
+              await updateM.mutateAsync({ id: childId, color_key: colorKey });
+            }
+          }
         } else {
           const fid = familyQ.data?.id;
           if (!fid) {
@@ -1169,6 +1182,7 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
               ) : null}
             </View>
           ) : null}
+          {canChooseColor ? <CategoryColorOptions value={chosenColor} onChange={setChosenColor} /> : null}
           {!systemIncome && (
             <ScrollView
               style={styles.iconScroll}

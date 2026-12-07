@@ -84,7 +84,7 @@ import { TAB_HEADER_ESTIMATED_HEIGHT, useCollapsibleHeader } from '@/features/sh
 import { hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
 import { displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { buildCategoryHierarchy, displayedCategoryColorKey } from '@/lib/category-hierarchy';
-import { categoryColorKey, categorySymbol } from '@/lib/category-style';
+import { categoryColorKey, categorySwatchColor, categorySymbol } from '@/lib/category-style';
 import { calendarDateInTimeZone, currentPeriod, maskAmount } from '@/lib/format';
 import { addDays, localDateKey, startOfLocalDay } from '@/lib/local-date';
 import { memberDisplayName } from '@/lib/member-name';
@@ -659,13 +659,13 @@ export default function ReportScreen() {
         category.id,
         {
           name: displayCategoryName(category.name, category.is_system),
-          color:
-            catColors[
-              displayedCategoryColorKey(category.id, hierarchy, {
-                name: category.name,
-                type: category.type === 'income' ? 'income' : 'expense',
-              })
-            ],
+          color: categorySwatchColor(
+            catColors,
+            displayedCategoryColorKey(category.id, hierarchy, {
+              name: category.name,
+              type: category.type === 'income' ? 'income' : 'expense',
+            }),
+          ),
           symbol: categorySymbol(category.icon, category.type === 'income' ? 'income' : 'expense'),
         },
       ]),
@@ -674,7 +674,7 @@ export default function ReportScreen() {
       return (
         categoryDisplayById.get(id) ?? {
           name: type === 'income' ? otherIncome : uncategorized,
-          color: catColors[categoryColorKey(type === 'income' ? '其他收入' : '未分类', type)],
+          color: categorySwatchColor(catColors, categoryColorKey(type === 'income' ? '其他收入' : '未分类', type)),
           symbol: categorySymbol(null, type),
         }
       );

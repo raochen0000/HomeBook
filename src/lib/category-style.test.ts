@@ -3,7 +3,27 @@ import { describe, expect, it } from 'vitest';
 import type { Category, CategoryLayout } from '@/api/categories';
 
 import { buildCategoryHierarchy, displayedCategoryColorKey } from './category-hierarchy';
-import { assignExpenseFamilyColor, categoryColorKey, placementCategoryColorKey } from './category-style';
+import {
+  categoryColorChoice,
+  categoryColorKey,
+  categorySwatchColor,
+  persistedCategoryColorKey,
+  placementCategoryColorKey,
+} from './category-style';
+
+const SWATCHES = {
+  medical: '#FF453A',
+  food: '#FF9F0A',
+  home: '#FFD60A',
+  education: '#30D158',
+  cyan: '#64D2FF',
+  transit: '#0A84FF',
+  entertainment: '#5E5CE6',
+  shopping: '#FF375F',
+  social: '#BF5AF2',
+  saving: '#AC8E68',
+  other: '#8E8E93',
+} as const;
 
 function category(id: string, name: string, colorKey: string | null = null, system = true): Category {
   return {
@@ -31,7 +51,7 @@ function layout(categoryId: string, parentId: string | null): CategoryLayout {
   };
 }
 
-describe('category family colors', () => {
+describe('category colors', () => {
   it('keeps system expense categories on separated hues', () => {
     expect(categoryColorKey('餐饮', 'expense', null)).toBe('food');
     expect(categoryColorKey('交通', 'expense', null)).toBe('transit');
@@ -60,42 +80,49 @@ describe('category family colors', () => {
     expect(categoryColorKey('储蓄·目标存入', 'expense', null)).toBe('saving');
   });
 
-  it('folds legacy expense tokens into a family color', () => {
+  it('folds legacy expense tokens into a preset color', () => {
     expect(categoryColorKey('水果', 'expense', 'apricot')).toBe('food');
     expect(categoryColorKey('礼物', 'expense', 'rose')).toBe('shopping');
     expect(categoryColorKey('课程', 'expense', 'mint')).toBe('home');
     expect(categoryColorKey('误用收入绿', 'expense', 'incomeGeneric')).toBe('home');
   });
 
-  it('assigns the least used expense family color and repeats in palette order', () => {
-    expect(assignExpenseFamilyColor([{ name: '餐饮', type: 'expense', color_key: null }])).toBe('transit');
-    const systemRoots = ['餐饮', '交通', '购物', '居家', '娱乐', '医疗', '教育', '人情'].map((name) => ({
-      name,
-      type: 'expense' as const,
-      color_key: null,
-    }));
-    expect(assignExpenseFamilyColor(systemRoots)).toBe('food');
-    expect(assignExpenseFamilyColor([...systemRoots, { name: '宠物', type: 'expense', color_key: 'food' }])).toBe(
-      'transit',
-    );
+  it('keeps an explicit preset or custom hex on a new expense category', () => {
+    expect(categoryColorKey('宠物', 'expense', 'cyan')).toBe('cyan');
+    expect(categoryColorKey('宠物', 'expense', 'other')).toBe('other');
+    expect(categoryColorKey('宠物', 'expense', '#ab12ef')).toBe('#AB12EF');
+    expect(categorySwatchColor(SWATCHES, '#ab12ef')).toBe('#AB12EF');
+    expect(categorySwatchColor(SWATCHES, 'food')).toBe('#FF9F0A');
   });
 
-  it('inherits the parent color and gives new income categories the shared color', () => {
+  it('maps a picker color back to its preset and keeps any other hex', () => {
+    expect(categoryColorChoice('#FF453A', SWATCHES)).toBe('medical');
+    expect(categoryColorChoice('#112233ff', SWATCHES)).toBe('#112233');
+    expect(persistedCategoryColorKey('apricot')).toBe('food');
+    expect(persistedCategoryColorKey('#00ff00')).toBe('#00FF00');
+  });
+
+  it('uses the first palette color for a new expense root and inherits the parent color', () => {
+    expect(placementCategoryColorKey({ type: 'expense', parent: null })).toBe('medical');
     expect(
       placementCategoryColorKey({
         type: 'expense',
         parent: { name: '餐饮', type: 'expense', color_key: null },
-        roots: [],
       }),
     ).toBe('food');
     expect(
       placementCategoryColorKey({
         type: 'expense',
         parent: { name: '其他支出', type: 'expense', color_key: null },
-        roots: [],
       }),
     ).toBe('other');
-    expect(placementCategoryColorKey({ type: 'income', parent: null, roots: [] })).toBe('incomeGeneric');
+    expect(
+      placementCategoryColorKey({
+        type: 'expense',
+        parent: { name: '宠物', type: 'expense', color_key: '#445566' },
+      }),
+    ).toBe('#445566');
+    expect(placementCategoryColorKey({ type: 'income', parent: null })).toBe('incomeGeneric');
   });
 
   it('shows a child with the parent color even when its saved token differs', () => {
@@ -105,5 +132,8 @@ describe('category family colors', () => {
     );
     expect(displayedCategoryColorKey('breakfast', tree, { name: '早餐', type: 'expense' })).toBe('food');
     expect(displayedCategoryColorKey('food', tree, { name: '餐饮', type: 'expense' })).toBe('food');
+    expect(
+      persistedCategoryColorKey(displayedCategoryColorKey('breakfast', tree, { name: '早餐', type: 'expense' })),
+    ).toBe('food');
   });
 });

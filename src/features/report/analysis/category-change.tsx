@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { type Category, type ReportAnalytics } from '@/api';
 import { Radius, Space, useCategoryColors, usePalette } from '@/constants/design';
 import { displayCategoryName, i18n, t } from '@/i18n';
-import { categoryColorKey } from '@/lib/category-style';
+import { categoryColorKey, categorySwatchColor } from '@/lib/category-style';
 import { signForNet } from '@/lib/format';
 import { addDays } from '@/lib/local-date';
 import { reportComparisonRangeLabel } from '@/lib/report-presentation';
@@ -43,7 +43,7 @@ export function CategoryChangeAnalysis({
       return {
         ...item,
         name: category ? displayCategoryName(category.name, category.is_system) : t('common.uncategorized'),
-        color: colors[categoryColorKey(storedName, 'expense', category?.color_key)],
+        color: categorySwatchColor(colors, categoryColorKey(storedName, 'expense', category?.color_key)),
       };
     });
   }, [categories, colors, current.expenseCategories, previous.expenseCategories]);

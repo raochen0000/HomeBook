@@ -4,7 +4,7 @@ import { type Category, type ReportAnalytics } from '@/api';
 import { UserAvatar } from '@/components/user-avatar';
 import { Radius, Space, useCategoryColors, usePalette } from '@/constants/design';
 import { displayCategoryName, t } from '@/i18n';
-import { categoryColorKey } from '@/lib/category-style';
+import { categoryColorKey, categorySwatchColor } from '@/lib/category-style';
 import { memberDisplayName } from '@/lib/member-name';
 import { SectionCard, useReportCurrency } from './shared';
 
@@ -89,7 +89,7 @@ export function MemberAnalysis({
     preferenceByMember.set(item.userId, {
       name: category ? displayCategoryName(category.name, category.is_system) : t('common.uncategorized'),
       amount: item.amount,
-      color: colors[categoryColorKey(category?.name ?? '', 'expense', category?.color_key)],
+      color: categorySwatchColor(colors, categoryColorKey(category?.name ?? '', 'expense', category?.color_key)),
     });
   }
   const memberIds = Array.from(

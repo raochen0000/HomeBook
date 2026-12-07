@@ -1,4 +1,4 @@
--- HomeBook · 全量建库脚本（74 个迁移按序合并）
+-- HomeBook · 全量建库脚本（75 个迁移按序合并）
 -- 用法：在自托管实例的 Studio → SQL Editor 整段粘贴执行一次。
 -- 全程包在一个事务里，任一步出错整体回滚，便于安全重试。
 -- 注意：表无 IF NOT EXISTS，仅供首次建库；重复执行会因对象已存在而报错（属预期）。
@@ -8120,5 +8120,27 @@ $$;
 drop function if exists public.password_verification_attempt(jsonb);
 
 drop table if exists public.password_login_attempts;
+
+-- ============================================================
+-- >>> migrations/20261207195000_category_custom_colors.sql
+-- ============================================================
+-- 支出一级可以保存预设色，也可以保存取色器给出的 #RRGGBB。
+-- 已有令牌保持不变，客户端按新色板解析；这里只放宽约束，不改历史行。
+
+alter table public.categories drop constraint if exists categories_color_key_check;
+
+alter table public.categories
+  add constraint categories_color_key_check
+  check (
+    color_key is null
+    or color_key ~ '^#[0-9A-Fa-f]{6}$'
+    or color_key in (
+      'food', 'apricot', 'coral', 'shopping', 'rose', 'entertainment',
+      'plum', 'lavender', 'periwinkle', 'transit', 'sky', 'education',
+      'aqua', 'mint', 'home', 'olive', 'ochre', 'amber',
+      'saving', 'sand', 'medical', 'incomeGeneric', 'slate', 'social',
+      'other', 'cyan'
+    )
+  );
 
 commit;

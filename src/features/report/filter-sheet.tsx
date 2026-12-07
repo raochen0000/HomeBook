@@ -35,7 +35,7 @@ import { displayCategoryName, t } from '@/i18n';
 import { CategoryLoadError } from '@/components/category-load-error';
 import { categoryDescendantIds, displayedCategoryColorKey, type CategoryHierarchy } from '@/lib/category-hierarchy';
 import { selectedCategoryCount } from './filter-logic';
-import { categorySymbol } from '@/lib/category-style';
+import { categorySwatchColor, categorySymbol } from '@/lib/category-style';
 import { summarizeSelectedLabels } from '@/lib/search-labels';
 
 export type ReportFilters = { memberIds: string[]; categoryIds: string[] };
@@ -147,7 +147,10 @@ export function ReportFilterSheet({
       onPress: () => void,
       accessibilityName = label,
     ) => {
-      const color = colors[displayedCategoryColorKey(category.id, hierarchy, { name: category.name, type })];
+      const color = categorySwatchColor(
+        colors,
+        displayedCategoryColorKey(category.id, hierarchy, { name: category.name, type }),
+      );
       return (
         <Pressable
           onPress={onPress}
@@ -188,7 +191,10 @@ export function ReportFilterSheet({
       const count = ids.filter((id) => filters.categoryIds.includes(id)).length;
       const expanded = groups.includes(category.id);
       const name = displayCategoryName(category.name, category.is_system);
-      const color = colors[displayedCategoryColorKey(category.id, hierarchy, { name: category.name, type })];
+      const color = categorySwatchColor(
+        colors,
+        displayedCategoryColorKey(category.id, hierarchy, { name: category.name, type }),
+      );
       return (
         <View key={category.id}>
           <View style={styles.categoryRow}>

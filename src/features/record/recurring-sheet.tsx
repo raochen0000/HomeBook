@@ -71,7 +71,7 @@ import {
   displayedCategoryColorKey,
   selectableRecordCategories,
 } from '@/lib/category-hierarchy';
-import { categorySymbol } from '@/lib/category-style';
+import { categorySwatchColor, categorySymbol } from '@/lib/category-style';
 import { currentPeriodInTimeZone } from '@/lib/format';
 import { isNetworkAvailable } from '@/lib/query-network';
 
@@ -306,7 +306,7 @@ function RecurringForm({ familyId, recorderId, editing, onClose, onSaved }: Omit
 
   const renderCat = (c: Category) => {
     const active = c.id === effectiveCategoryId;
-    const color = catColors[displayedCategoryColorKey(c.id, hierarchy, { name: c.name, type })];
+    const color = categorySwatchColor(catColors, displayedCategoryColorKey(c.id, hierarchy, { name: c.name, type }));
     return (
       <Pressable
         key={c.id}

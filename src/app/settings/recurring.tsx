@@ -27,7 +27,7 @@ import { RecurringSheet } from '@/features/record/recurring-sheet';
 import { Caption, SettingsList } from '@/features/settings/native-list';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { buildCategoryHierarchy, displayedCategoryColorKey } from '@/lib/category-hierarchy';
-import { categorySymbol } from '@/lib/category-style';
+import { categorySwatchColor, categorySymbol } from '@/lib/category-style';
 
 type IconName = ComponentProps<typeof Image>['systemName'];
 
@@ -96,8 +96,10 @@ export default function RecurringScreen() {
                     ? t('categories.otherIncome')
                     : t('common.uncategorized');
                 const icon = categorySymbol(cat?.icon ?? null, rtype) as IconName;
-                const color =
-                  catColors[displayedCategoryColorKey(cat?.id, hierarchy, { name: cat?.name ?? '', type: rtype })];
+                const color = categorySwatchColor(
+                  catColors,
+                  displayedCategoryColorKey(cat?.id, hierarchy, { name: cat?.name ?? '', type: rtype }),
+                );
                 const title = rule.note?.trim() ? rule.note : catName;
                 const amount = formatAmount(rule.amount, rtype === 'income' ? '+' : '-');
                 const amountColor = rtype === 'income' ? palette.amountIncome : palette.amountExpense;

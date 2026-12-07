@@ -72,7 +72,7 @@ import { useSession } from '@/lib/auth';
 import { daysToMonthEnd } from '@/lib/budget';
 import { isNetworkAvailable } from '@/lib/query-network';
 import { buildCategoryHierarchy, displayedCategoryColorKey } from '@/lib/category-hierarchy';
-import { categorySymbol } from '@/lib/category-style';
+import { categorySwatchColor, categorySymbol } from '@/lib/category-style';
 import {
   clockTime,
   currentPeriod,
@@ -394,10 +394,10 @@ export default function HomeScreen() {
         id: txn.id,
         title: categoryNameById.get(txn.category_id) ?? uncategorized,
         symbol: categorySymbol(cat?.icon ?? null, ttype),
-        iconColor:
-          catColors[
-            displayedCategoryColorKey(txn.category_id, categoryHierarchy, { name: cat?.name ?? '', type: ttype })
-          ],
+        iconColor: categorySwatchColor(
+          catColors,
+          displayedCategoryColorKey(txn.category_id, categoryHierarchy, { name: cat?.name ?? '', type: ttype }),
+        ),
         amountCents: txn.amount,
         sign: signForType(ttype),
         amountColor: ttype === 'income' ? palette.amountIncome : palette.amountExpense,

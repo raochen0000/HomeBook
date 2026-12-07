@@ -5,7 +5,7 @@ import { UserAvatar } from '@/components/user-avatar';
 import { FixedColors, Space, useCategoryColors, usePalette } from '@/constants/design';
 import { i18n, t } from '@/i18n';
 import { displayedCategoryColorKey, type CategoryHierarchy } from '@/lib/category-hierarchy';
-import { categorySymbol } from '@/lib/category-style';
+import { categorySwatchColor, categorySymbol } from '@/lib/category-style';
 import { memberDisplayName } from '@/lib/member-name';
 import { useReportCurrency } from './shared';
 
@@ -54,8 +54,10 @@ export function ReportTransactionRow({
   const currency = useReportCurrency();
   const palette = usePalette();
   const colors = useCategoryColors();
-  const categoryColor =
-    colors[displayedCategoryColorKey(category?.id, hierarchy, { name: category?.name ?? '', type })];
+  const categoryColor = categorySwatchColor(
+    colors,
+    displayedCategoryColorKey(category?.id, hierarchy, { name: category?.name ?? '', type }),
+  );
   const memberName = member?.nickname ? memberDisplayName(member.nickname, member.departed) : t('common.member');
   const dateLabel = new Intl.DateTimeFormat(i18n.language, {
     year: 'numeric',

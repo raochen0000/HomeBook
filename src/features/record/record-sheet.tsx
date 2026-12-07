@@ -79,7 +79,7 @@ import {
   displayedCategoryColorKey,
   selectableRecordCategories,
 } from '@/lib/category-hierarchy';
-import { categorySymbol } from '@/lib/category-style';
+import { categorySwatchColor, categorySymbol } from '@/lib/category-style';
 import { isNetworkAvailable } from '@/lib/query-network';
 
 import {
@@ -461,7 +461,7 @@ function RecordForm({
   /** 单个分类圆底项（横滑与网格两种布局复用）。 */
   const renderCat = (c: Category, itemWidth: DimensionValue) => {
     const active = c.id === effectiveCategoryId;
-    const color = catColors[displayedCategoryColorKey(c.id, hierarchy, { name: c.name, type })];
+    const color = categorySwatchColor(catColors, displayedCategoryColorKey(c.id, hierarchy, { name: c.name, type }));
     const name = displayCategoryName(c.name, c.is_system);
     const path =
       categoryPath(
