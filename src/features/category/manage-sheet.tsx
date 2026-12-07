@@ -1045,8 +1045,11 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
         }}
         style={[
           styles.iconCell,
-          { backgroundColor: palette.base },
-          active && { borderColor: palette.accent, borderWidth: 2 },
+          {
+            backgroundColor: palette.base,
+            borderWidth: 2,
+            borderColor: active ? palette.accent : 'transparent',
+          },
         ]}
       >
         <SymbolView
@@ -1067,7 +1070,7 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
     }
 
     return (
-      <View style={[styles.iconGrid, { backgroundColor: palette.card }]}>
+      <View style={styles.iconGrid}>
         {rows.map((row, index) => (
           <View key={`${row.join('-')}-${index}`} style={styles.iconRow}>
             {Array.from({ length: 6 }, (_, slotIndex) => {
@@ -1106,39 +1109,45 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
         />
 
         <View style={styles.editorContent}>
-          {/* 预览 + 名称 */}
-          <View style={styles.preview}>
-            <View style={[styles.previewDot, { backgroundColor: color }]}>
-              <SymbolView
-                name={icon as SymbolViewProps['name']}
-                tintColor={FixedColors.onCategory}
-                size={34}
-                resizeMode="scaleAspectFit"
-                style={styles.previewSymbol}
-              />
+          <View style={[styles.identityCard, { backgroundColor: palette.card }]}>
+            <View style={styles.preview}>
+              <View
+                accessible
+                accessibilityRole="image"
+                accessibilityLabel={type === 'expense' ? t('category.expenseType') : t('category.incomeType')}
+                style={[styles.previewDot, { backgroundColor: color }]}
+              >
+                <SymbolView
+                  name={icon as SymbolViewProps['name']}
+                  tintColor={FixedColors.onCategory}
+                  size={34}
+                  resizeMode="scaleAspectFit"
+                  style={styles.previewSymbol}
+                />
+              </View>
             </View>
-            <Text style={[styles.previewType, { color: palette.textSecondary }]}>
-              {type === 'expense' ? t('category.expenseType') : t('category.incomeType')}
-            </Text>
+            {systemIncome ? (
+              <Text
+                style={[
+                  styles.nameInput,
+                  styles.nameInputText,
+                  { backgroundColor: palette.base, color: palette.textPrimary },
+                ]}
+              >
+                {displayCategoryName(name, true)}
+              </Text>
+            ) : (
+              <SwiftUITextField
+                style={[styles.nameInput, { backgroundColor: palette.base }]}
+                fontSize={17}
+                color={palette.textPrimary}
+                placeholder={t('category.namePlaceholder')}
+                value={name}
+                onChangeText={setName}
+                align="center"
+              />
+            )}
           </View>
-
-          {systemIncome ? (
-            <Text
-              style={[styles.nameInput, { backgroundColor: palette.card, color: palette.textPrimary, paddingTop: 14 }]}
-            >
-              {displayCategoryName(name, true)}
-            </Text>
-          ) : (
-            <SwiftUITextField
-              style={[styles.nameInput, { backgroundColor: palette.card }]}
-              fontSize={17}
-              color={palette.textPrimary}
-              placeholder={t('category.namePlaceholder')}
-              value={name}
-              onChangeText={setName}
-              autoFocus={!isEdit}
-            />
-          )}
           {type === 'income' ? (
             <View
               style={{
@@ -1182,15 +1191,15 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
               ) : null}
             </View>
           ) : null}
-          {canChooseColor ? <CategoryColorOptions value={chosenColor} onChange={setChosenColor} /> : null}
-          {!systemIncome && (
+          {!systemIncome ? (
             <ScrollView
               style={styles.iconScroll}
               contentContainerStyle={styles.iconScrollContent}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
-              <View style={styles.iconGroupList}>
+              {canChooseColor ? <CategoryColorOptions value={chosenColor} onChange={setChosenColor} /> : null}
+              <View style={[styles.iconPickerCard, { backgroundColor: palette.card }]}>
                 {CATEGORY_ICON_GROUPS.map((group) => (
                   <View key={group.title} style={styles.iconPickerGroup}>
                     <Text style={[styles.iconGroupTitle, { color: palette.textSecondary }]}>{t(group.title)}</Text>
@@ -1199,7 +1208,7 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
                 ))}
               </View>
             </ScrollView>
-          )}
+          ) : null}
         </View>
       </SafeAreaView>
     </View>
@@ -1247,23 +1256,20 @@ const styles = StyleSheet.create({
   sysTag: { fontSize: 13 },
   archiveBtn: { padding: Space[1] },
   editorContent: { flex: 1, paddingTop: SHEET_CONTENT_TOP_PADDING, paddingHorizontal: Space[6], gap: Space[4] },
-  preview: { alignItems: 'center', gap: Space[2], paddingVertical: Space[4] },
-  previewDot: { width: 64, height: 64, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
-  previewType: { fontSize: 13 },
+  identityCard: { borderRadius: Radius.lg, padding: Space[4], gap: Space[3] },
+  preview: { alignItems: 'center' },
+  previewDot: { width: 64, height: 64, borderRadius: Radius.full, alignItems: 'center', justifyContent: 'center' },
   nameInput: { height: 50, borderRadius: Radius.md, paddingHorizontal: Space[4] },
+  nameInputText: { paddingTop: 14, textAlign: 'center' },
   iconScroll: { flex: 1 },
-  iconScrollContent: {},
-  iconGroupList: { gap: Space[4] },
+  iconScrollContent: { gap: Space[4], paddingBottom: Space[6] },
+  iconPickerCard: { borderRadius: Radius.lg, padding: Space[3], gap: Space[4] },
   iconPickerGroup: { gap: Space[2] },
-  iconGroupTitle: { fontSize: 13, paddingHorizontal: Space[1] },
-  iconGrid: {
-    gap: Space[2],
-    padding: Space[3],
-    borderRadius: Radius.lg,
-  },
+  iconGroupTitle: { fontSize: 13 },
+  iconGrid: { gap: Space[2] },
   iconRow: { flexDirection: 'row', alignItems: 'center' },
   iconSlot: { flex: 1, alignItems: 'center' },
-  iconCell: { width: 44, height: 44, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
+  iconCell: { width: 44, height: 44, borderRadius: Radius.full, alignItems: 'center', justifyContent: 'center' },
   iconSymbol: { width: 28, height: 28 },
   previewSymbol: { width: 34, height: 34 },
 });
