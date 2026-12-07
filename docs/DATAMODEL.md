@@ -141,16 +141,16 @@ erDiagram
 
 ### 3.5 CATEGORY（分类）
 
-| 字段        | 类型   | 约束     | 说明                                                     |
-| ----------- | ------ | -------- | -------------------------------------------------------- |
-| `id`        | UUID   | PK       |                                                          |
-| `family_id` | UUID   | FK，null | null 表示系统预设全局分类                                |
-| `name`      | string |          | 同家庭、同收支类型、同一级内不重复；不同一级的二级可同名 |
-| `icon`      | string |          | 图标                                                     |
+| 字段        | 类型   | 约束     | 说明                                                                                                             |
+| ----------- | ------ | -------- | ---------------------------------------------------------------------------------------------------------------- |
+| `id`        | UUID   | PK       |                                                                                                                  |
+| `family_id` | UUID   | FK，null | null 表示系统预设全局分类                                                                                        |
+| `name`      | string |          | 同家庭、同收支类型、同一级内不重复；不同一级的二级可同名                                                         |
+| `icon`      | string |          | 图标                                                                                                             |
 | `color_key` | text   | null     | 颜色令牌。系统分类为空并按原名解析；自定义一级保存家族色，二级保存并展示为所属一级的颜色。收入为 `incomeGeneric` |
-| `type`      | enum   |          | `expense` / `income`                                     |
-| `is_system` | bool   |          | 系统预设不可删，仅可隐藏                                 |
-| `status`    | enum   |          | `active` / `archived`（停用）/ `hidden`（隐藏）          |
+| `type`      | enum   |          | `expense` / `income`                                                                                             |
+| `is_system` | bool   |          | 系统预设不可删，仅可隐藏                                                                                         |
+| `status`    | enum   |          | `active` / `archived`（停用）/ `hidden`（隐藏）                                                                  |
 
 > 删除走软删除（`archived`），历史流水仍显示原分类名（PRD 流程 11）。预设「储蓄·目标存入 / 取出」「其他」作为系统分类内置。
 
@@ -207,15 +207,15 @@ erDiagram
 
 ### 4.3 BUDGET（月度总预算）
 
-| 字段            | 类型   | 约束         | 说明              |
-| --------------- | ------ | ------------ | ----------------- |
-| `id`            | UUID   | PK           |                   |
-| `family_id`     | UUID   | FK           |                   |
-| `period`        | string  | `YYYY-MM`    | 生效月                                      |
-| `continues`     | bool    | default true | 从生效月起每月沿用；false 时只作用于该月    |
-| `revision`      | integer | > 0          | 该行保存版本，打开编辑时带回，防止互相覆盖  |
-| `total_amount`  | bigint  | > 0          | 总预算（分）                                |
-| `alert_enabled` | bool    | default true | 是否启用 80% 预警                           |
+| 字段            | 类型    | 约束         | 说明                                       |
+| --------------- | ------- | ------------ | ------------------------------------------ |
+| `id`            | UUID    | PK           |                                            |
+| `family_id`     | UUID    | FK           |                                            |
+| `period`        | string  | `YYYY-MM`    | 生效月                                     |
+| `continues`     | bool    | default true | 从生效月起每月沿用；false 时只作用于该月   |
+| `revision`      | integer | > 0          | 该行保存版本，打开编辑时带回，防止互相覆盖 |
+| `total_amount`  | bigint  | > 0          | 总预算（分）                               |
+| `alert_enabled` | bool    | default true | 是否启用 80% 预警                          |
 
 > 某月生效的预算是不晚于该月、且 `continues` 或正好等于该月的最后一条。已有记录在迁移时视为从该月起沿用。设预算之前的月份没有生效额度。沿用保存会去掉生效月之后的旧记录；只改一个月时，若该月原来向后沿用，旧额度会锚到之后第一个空月。
 
@@ -475,7 +475,6 @@ erDiagram
 | `INVITATION.status`         | `valid` / `revoked` / `expired`                                                              |
 | `NOTIFICATION.type`         | `removed` / `transfer` / `succession` / `goal_achieved` / `budget_alert` / `monthly_summary` |
 | `NOTIFICATION.channel`      | `in_app` / `push`                                                                            |
-
 
 ### 家庭收入目标与收入分类类型
 
