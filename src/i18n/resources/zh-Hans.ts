@@ -228,7 +228,6 @@ const zhHans = {
     showPassword: '显示或隐藏密码',
     hidePassword: '隐藏密码',
     showPasswordOnly: '显示密码',
-    accountLocked: '账号已锁定，请稍后再试',
     tooManyAttempts: '登录请求过于频繁，请稍后再试',
     loginFailed: '登录失败，请稍后重试',
     emailOrPasswordWrong: '邮箱或密码错误',

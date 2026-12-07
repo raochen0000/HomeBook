@@ -229,7 +229,6 @@ const en = {
     showPassword: 'Show or hide password',
     hidePassword: 'Hide password',
     showPasswordOnly: 'Show password',
-    accountLocked: 'This account is locked. Try again later',
     tooManyAttempts: 'Too many sign-in attempts. Try again later',
     loginFailed: 'Couldn’t sign in. Try again later',
     emailOrPasswordWrong: 'Email or password is incorrect',
