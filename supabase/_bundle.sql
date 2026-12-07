@@ -1,4 +1,4 @@
--- HomeBook · 全量建库脚本（73 个迁移按序合并）
+-- HomeBook · 全量建库脚本（74 个迁移按序合并）
 -- 用法：在自托管实例的 Studio → SQL Editor 整段粘贴执行一次。
 -- 全程包在一个事务里，任一步出错整体回滚，便于安全重试。
 -- 注意：表无 IF NOT EXISTS，仅供首次建库；重复执行会因对象已存在而报错（属预期）。
@@ -8106,5 +8106,19 @@ begin
   end if;
 end;
 $$;
+
+-- ============================================================
+-- >>> migrations/20261207093735_drop_password_login_lockout.sql
+-- ============================================================
+-- 移除未启用的邮箱密码登录锁定
+-- -----------------------------------------------------------------------------
+-- password_verification_attempt 只能由 GoTrue 的 Password Verification Attempt Hook 调用。
+-- 该 Hook 仅 Teams / Enterprise 可用，Free 套餐无法挂上，这张表和函数从未参与登录。
+-- 登录风控继续使用 Supabase Cloud 自带限流。
+-- 不收回 0036 授予 supabase_auth_admin 的 public schema usage，避免影响 Auth 的其它数据库访问。
+
+drop function if exists public.password_verification_attempt(jsonb);
+
+drop table if exists public.password_login_attempts;
 
 commit;

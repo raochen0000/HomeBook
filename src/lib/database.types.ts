@@ -706,27 +706,6 @@ export type Database = {
           },
         ];
       };
-      password_login_attempts: {
-        Row: {
-          failed_attempts: number;
-          locked_until: string | null;
-          updated_at: string;
-          user_id: string;
-        };
-        Insert: {
-          failed_attempts?: number;
-          locked_until?: string | null;
-          updated_at?: string;
-          user_id: string;
-        };
-        Update: {
-          failed_attempts?: number;
-          locked_until?: string | null;
-          updated_at?: string;
-          user_id?: string;
-        };
-        Relationships: [];
-      };
       profiles: {
         Row: {
           avatar_url: string | null;
@@ -1440,7 +1419,6 @@ export type Database = {
         };
       };
       leave_family: { Args: never; Returns: undefined };
-      password_verification_attempt: { Args: { event: Json }; Returns: Json };
       preview_family_by_code: { Args: { p_code: string }; Returns: Json };
       register_device_token: {
         Args: {
