@@ -1,9 +1,11 @@
 # HomeBook · 数据模型文档（DATAMODEL）
 
-> 文档版本：v0.1.3（补家庭在线协作门铃表 `family_data_revisions`）
-> 最后更新：2026-09-05
-> 关联文档：PRD.md（§18 数据模型；流程 3/4、§3.5）
-> 负责人：产品组 / 后端
+> 文档版本：下一版开发中（基线 1.0.0）
+> 文档状态：开发中
+> 最后更新：2026-12-07
+> 基线：[release/1.0.0/DATAMODEL.md](release/1.0.0/DATAMODEL.md)
+> 关联文档：同目录的 PRD.md、TECH.md
+> 用途：下一版的数据模型开发文档。正文从 1.0.0 已发布记录复制而来，后续只在这里继续修改。结构以 `supabase/migrations/` 为准。
 
 ---
 
@@ -100,7 +102,7 @@ erDiagram
 | `status`                    | enum      |          | `active` / `dissolved`                                                                                          |
 | `created_at` / `updated_at` | timestamp |          |                                                                                                                 |
 
-`currency_code` 受数据库支持列表约束，首版不支持 EUR。新建家庭使用 `create_family_with_currency` 在一个事务内写入初始值，旧的 `create_family` 继续默认 CNY。新客户端的金额写入携带草稿货币并在服务端锁定家庭记录后比较；无标识的旧客户端金额写入只允许用于 CNY 家庭。后台定时作业无用户会话，直接沿用当时的家庭货币。旧客户端对非 CNY 家庭仍可能错误显示 `¥`，上线前须另行解决访问及升级策略。
+`currency_code` 受数据库支持列表约束。1.0.0 支持 CNY、USD、GBP、CAD、AUD、NZD、SGD、HKD、TWD、MYR，不支持 EUR。新建家庭使用 `create_family_with_currency` 在一个事务内写入初始货币。金额写入携带货币草稿，服务端锁定家庭记录后比对；后台定时作业沿用当时的家庭货币。
 
 ### 3.3 MEMBERSHIP（成员关系）
 
@@ -245,17 +247,9 @@ erDiagram
 
 > 凭 `code` 换取家庭预览（`preview_family_by_code`，只读、在线、限频）与执行加入（`join_family_by_code`）；户主权限变更 / 刷新即令旧码 `revoked`（PRD §5、TECH §7.3）。
 
-### 5.2 SUCCESSION_REQUEST（户主继任申请）
+### 5.2 succession_requests
 
-| 字段                 | 类型      | 约束    | 说明                                              |
-| -------------------- | --------- | ------- | ------------------------------------------------- |
-| `id`                 | UUID      | PK      |                                                   |
-| `family_id`          | UUID      | FK      |                                                   |
-| `applicant_user_id`  | UUID      | FK→USER | 发起继任的成员                                    |
-| `objection_deadline` | timestamp |         | 原户主 7 天异议期截止                             |
-| `status`             | enum      |         | `pending` / `approved` / `rejected` / `cancelled` |
-
-> 约束：同一家庭异议期内仅允许一条 `pending` 申请（以首个为准，PRD §7.6）。
+数据库里保留 `succession_requests` 表。1.0.0 不提供户主继任申请、异议期或自动转让，客户端没有入口，也没有对应 RPC。通知类型枚举里仍有 `succession`，但 1.0.0 不会生成这类通知。
 
 ### 5.3 NOTIFICATION（通知）
 
@@ -299,7 +293,7 @@ erDiagram
 
 ### 5.5 FEEDBACK（意见反馈 · PRD §18.3.7）
 
-> 用户主动提交的问题 / 建议。MVP 单向提交：客户端只 insert（走 `submit_feedback` RPC），不读回历史；运营侧经 service_role 查看跟进。
+> 用户提交的问题或建议。客户端只通过 `submit_feedback` 插入，不读取历史，也不展示处理状态。运营侧使用服务端权限查看。
 
 | 字段                        | 类型      | 约束                                                     | 说明                                                                                      |
 | --------------------------- | --------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -311,7 +305,7 @@ erDiagram
 | `image_paths`               | text[]    | default `{}`，≤ 5                                        | `homebook-feedback-images` 桶内对象路径（`{userId}_{uuid}.jpg`）                          |
 | `contact_ok`                | bool      | default true                                             | 是否同意通过账号邮箱回访；仅 Apple 隐藏邮箱无法投递时不保证站外回访                       |
 | `device`                    | jsonb     |                                                          | 诊断信息：`app_version`/`build`/`platform`/`os_version`/`device_model`/`brand`/`timezone` |
-| `status`                    | enum      | `open`/`in_progress`/`resolved`/`closed`，default `open` | 运营侧流转态（MVP 客户端不展示）                                                          |
+| `status`                    | enum      | `open`/`in_progress`/`resolved`/`closed`，default `open` | 运营侧流转态。客户端不展示                                                    |
 | `created_at` / `updated_at` | timestamp |                                                          |                                                                                           |
 
 **防刷**：`submit_feedback` RPC 服务端校验相邻两条最短间隔 30s、每人每日 ≤ 20 条。
@@ -333,9 +327,9 @@ erDiagram
 
 **RLS**：`select` / `insert` / `update` 三条本人策略（`user_id = auth.uid()`）；无 delete 策略（随账号级联）。
 
-### 5.7 DEVICE_TOKEN（推送设备令牌 · PRD §18.3.3 层级二）
+### 5.7 DEVICE_TOKEN（推送设备令牌）
 
-> 每台设备一行的推送令牌，供服务端投递侧按 `notification_preferences` 决定后向该用户的设备发系统推送。**一台设备一行**（`token` 作主键）：同设备换登录用户时该行改挂新 `user_id`（设备只推给当前登录者）。客户端登录后注册、登出/注销时注销，均走 **SECURITY DEFINER RPC**（`register_device_token(p_token, p_platform, p_provider, p_locale)` / `unregister_device_token`，`p_locale` 有 default，旧三参数调用仍合法）；投递侧以 `service_role` 读。**层级二 · 令牌获取（`getExpoPushTokenAsync` / APNs）依赖付费 Apple Developer + Push 能力**，故本表 + RPC 的落库链路先建、由客户端 `PUSH_DELIVERY_ENABLED` 开关灰度（默认关，配好 APNs 后开）。
+> 每台设备一行的推送令牌，供服务端按 `notification_preferences` 决定是否向该用户的设备发系统推送。`token` 是主键：同一台设备更换登录用户时，这一行改挂到新的 `user_id`。客户端登录后注册，登出或注销时注销，都走 `register_device_token` / `unregister_device_token`。1.0.0 的客户端会获取 Expo Push 令牌并登记；投递由 `push-dispatch` 完成。
 
 | 字段                        | 类型      | 约束                                  | 说明                                             |
 | --------------------------- | --------- | ------------------------------------- | ------------------------------------------------ |
@@ -406,7 +400,7 @@ erDiagram
 
 ### 5.10 FAMILY_DATA_REVISION（家庭协作门铃 · 在线同步）
 
-> 当前客户端是 **Supabase + React Query 纯在线**。此表不是离线同步游标，只给仍开着的 App 一个「这户账本变了」的信号。WatermelonDB 仍按 TECH §6 留到远期。
+> 客户端以 Supabase 为数据源，并用 React Query 做只读缓存。此表不是离线同步游标，只给仍开着的 App 一个「这户账本变了」的信号。1.0.0 不提供离线写队列。
 
 | 字段         | 类型        | 约束                             | 说明                                      |
 | ------------ | ----------- | -------------------------------- | ----------------------------------------- |
@@ -433,7 +427,6 @@ erDiagram
 | PRD §9.3 目标上限   | 每家 `status=active` 的 goal ≤ 5        |
 | PRD §9.7 并发       | `SAVINGS_GOAL.version` 乐观锁           |
 | PRD §7/8/9 储蓄口径 | `source != normal` 排除于消费分析与预算 |
-| PRD §7.6 继任       | 同家庭异议期内仅一条 `pending` 继任申请 |
 
 ---
 
@@ -444,7 +437,7 @@ erDiagram
 | 场景             | 处理                                                                                               |
 | ---------------- | -------------------------------------------------------------------------------------------------- |
 | 家庭解散         | 该家庭全部 TRANSACTION / SAVINGS*\* / BUDGET*\* / CATEGORY / MONTHLY_SUMMARY / INVITATION 永久删除 |
-| 账号注销（远期） | 用户个人账号数据删除；其历史流水按「数据归家」保留在原家庭（仅解绑个人可见性）                     |
+| 账号注销         | 删除用户的登录身份和个人资料。其历史流水按「数据归家」留在原家庭，只解除本人继续查看的资格 |
 
 ---
 
