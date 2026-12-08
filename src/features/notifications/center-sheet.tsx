@@ -1,6 +1,7 @@
 /**
  * 通知中心（流程 13，App 内）：展示最新 100 条消息，已读继续保留。
  * 有未读时显示「一键已读」；有消息时显示「全部清除」；没有消息时两个按钮都不显示。
+ * 标题左侧圆形关闭按钮点击关闭面板，下滑关闭仍然保留。
  * 系统推送由 iOS 的 Expo Push → APNs 链路唤回；通知中心只展示 channel=in_app 的消息。
  */
 import { Button, HStack, Image, Text as NativeText, Section, Spacer, VStack } from '@expo/ui/swift-ui';
@@ -272,7 +273,7 @@ function Body({ onClose }: { onClose: () => void }) {
             </SettingsList>
           )}
         </View>
-        <SheetHeader title={t('notifications.center')} />
+        <SheetHeader title={t('notifications.center')} onClose={onClose} />
       </SafeAreaView>
     </View>
   );
