@@ -1211,6 +1211,8 @@ export type Database = {
           p_cursor_occurred_at?: string | null;
           p_cursor_id?: string | null;
           p_page_size?: number;
+          p_sort?: string;
+          p_cursor_amount?: number | null;
         };
         Returns: Json;
       };

@@ -361,6 +361,8 @@ export function useReportExpenseRanking(input: ExpenseRankingInput | null) {
   });
 }
 
+export type CategoryDetailSort = 'time' | 'amount';
+export type CategoryDetailCursor = { occurredAt: string; id: string; amount: number };
 export type CategoryDetailInput = {
   start: string;
   end: string;
@@ -370,6 +372,8 @@ export type CategoryDetailInput = {
   type: 'expense' | 'income';
   /** 需要流水显示信息时，按页批量读取当前家庭内的记录。 */
   familyId?: string;
+  /** 明细流水排序。缺省为时间降序。 */
+  sort?: CategoryDetailSort;
 };
 export type CategoryDetailPage = {
   count: number;
@@ -411,8 +415,9 @@ function parseCategoryDetail(value: Json): CategoryDetailPage {
 
 export async function fetchCategoryDetail(
   input: CategoryDetailInput,
-  cursor?: { occurredAt: string; id: string },
+  cursor?: CategoryDetailCursor,
 ): Promise<CategoryDetailPage> {
+  const sort = input.sort ?? 'time';
   const { data, error } = await supabase.rpc('get_report_category_detail_v2', {
     p_start: input.start,
     p_end: input.end,
@@ -422,6 +427,8 @@ export async function fetchCategoryDetail(
     p_type: input.type,
     p_cursor_occurred_at: cursor?.occurredAt ?? null,
     p_cursor_id: cursor?.id ?? null,
+    p_sort: sort,
+    p_cursor_amount: sort === 'amount' ? (cursor?.amount ?? null) : null,
   });
   if (error) throw error;
   const page = parseCategoryDetail(data);
@@ -451,10 +458,12 @@ export function useCategoryDetail(input: CategoryDetailInput | null) {
   return useInfiniteQuery({
     queryKey: ['analytics', 'report-category-detail', input] as const,
     queryFn: ({ pageParam }) => fetchCategoryDetail(input as CategoryDetailInput, pageParam),
-    initialPageParam: undefined as { occurredAt: string; id: string } | undefined,
+    initialPageParam: undefined as CategoryDetailCursor | undefined,
     getNextPageParam: (lastPage) => {
       const last = lastPage.rows.at(-1);
-      return lastPage.rows.length === 50 && last ? { occurredAt: last.occurredAt, id: last.id } : undefined;
+      return lastPage.rows.length === 50 && last
+        ? { occurredAt: last.occurredAt, id: last.id, amount: last.amount }
+        : undefined;
     },
     enabled: !!input,
   });

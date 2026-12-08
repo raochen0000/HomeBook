@@ -2,6 +2,7 @@ import {
   useCategoryDetail,
   useTransaction,
   type Category,
+  type CategoryDetailSort,
   type CategoryLayout,
   type FamilyMember,
   type ReportAnalytics,
@@ -22,11 +23,21 @@ import {
   shiftAnchor,
   type Dimension,
 } from '@/lib/report';
+import { Button, Host, HStack, Image, Text as SwiftText } from '@expo/ui/swift-ui';
+import {
+  accessibilityHint,
+  accessibilityLabel,
+  buttonBorderShape,
+  buttonStyle,
+  font,
+  foregroundColor,
+  tint,
+} from '@expo/ui/swift-ui/modifiers';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { AnalyticsRange, RouteParams, firstParam } from './route';
+import { AnalyticsRange, firstParam, RouteParams } from './route';
 import { PageState, SectionCard, useReportCurrency } from './shared';
 import { ReportTransactionRow, TransactionLoadState } from './transactions';
 
@@ -81,6 +92,7 @@ export function CategoryDetail({
     ? descendants.filter((id) => input.categoryIds.includes(id))
     : descendants;
   const [selectedPeriod, setSelectedPeriod] = useState(5);
+  const [transactionSort, setTransactionSort] = useState<CategoryDetailSort>('time');
   const detailQ = useCategoryDetail(
     categoryId && allowedIds.length
       ? {
@@ -118,6 +130,7 @@ export function CategoryDetail({
           memberIds: input.memberIds,
           type,
           familyId,
+          sort: transactionSort,
         }
       : null,
   );
@@ -193,6 +206,9 @@ export function CategoryDetail({
     return <PageState loading={false} error onRetry={() => void detailQ.refetch()} />;
 
   const name = directOnly ? t('category.unspecified') : displayCategoryName(category.name, category.is_system);
+  const sortLabel = t(transactionSort === 'time' ? 'report.sortByTime' : 'report.sortByAmount');
+  const sortHint = t(transactionSort === 'time' ? 'report.sortSwitchToAmount' : 'report.sortSwitchToTime');
+  const sortLabelFont = font({ textStyle: 'footnote' });
   return (
     <>
       <SectionCard>
@@ -216,7 +232,28 @@ export function CategoryDetail({
         />
       </SectionCard>
       <SectionCard>
-        <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>{t('report.detailTxns')}</Text>
+        <View style={styles.sectionHeader}>
+          <Text style={[styles.cardTitle, styles.flex, { color: palette.textPrimary }]} numberOfLines={1}>
+            {t('report.detailTxns')}
+          </Text>
+          <Host matchContents>
+            <Button
+              onPress={() => setTransactionSort((current) => (current === 'time' ? 'amount' : 'time'))}
+              modifiers={[
+                buttonStyle('glass'),
+                buttonBorderShape('capsule'),
+                tint(palette.accent),
+                accessibilityLabel(sortLabel),
+                accessibilityHint(sortHint),
+              ]}
+            >
+              <HStack alignment="center" spacing={Space[2]}>
+                <Image systemName="arrow.up.arrow.down" color={palette.accent} modifiers={[sortLabelFont]} />
+                <SwiftText modifiers={[sortLabelFont, foregroundColor(palette.accent)]}>{sortLabel}</SwiftText>
+              </HStack>
+            </Button>
+          </Host>
+        </View>
         {!rowsQ.data && (rowsQ.isLoading || rowsQ.isError || rowsQ.fetchStatus === 'paused') ? (
           <PageState loading={rowsQ.isLoading} error={!rowsQ.isLoading} onRetry={() => void rowsQ.refetch()} />
         ) : rows.length === 0 ? (
@@ -284,6 +321,7 @@ export function CategoryDetail({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   cardTitle: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: Space[2] },
   eyebrow: { fontSize: 13, lineHeight: 18 },
   heroAmount: { fontSize: 32, lineHeight: 40, fontWeight: '700', fontVariant: ['tabular-nums'] },
   amount: { fontSize: 15, lineHeight: 20, fontWeight: '600', fontVariant: ['tabular-nums'] },

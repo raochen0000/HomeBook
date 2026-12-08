@@ -65,4 +65,33 @@ describe('category detail transaction metadata', () => {
     await fetchCategoryDetail(input);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('requests time order by default and amount order with the amount cursor', async () => {
+    const readBody = async () => {
+      const [request, init] = fetchMock.mock.calls[0];
+      return request instanceof Request ? request.json() : JSON.parse(String(init?.body));
+    };
+
+    fetchMock.mockResolvedValueOnce(Response.json({ ...page, rows: [] }));
+    await fetchCategoryDetail(input);
+    expect(await readBody()).toMatchObject({
+      p_sort: 'time',
+      p_cursor_occurred_at: null,
+      p_cursor_id: null,
+      p_cursor_amount: null,
+    });
+
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValueOnce(Response.json({ ...page, rows: [] }));
+    await fetchCategoryDetail(
+      { ...input, sort: 'amount' },
+      { occurredAt: '2026-11-18T02:00:00Z', id: 'row', amount: 3000 },
+    );
+    expect(await readBody()).toMatchObject({
+      p_sort: 'amount',
+      p_cursor_occurred_at: '2026-11-18T02:00:00Z',
+      p_cursor_id: 'row',
+      p_cursor_amount: 3000,
+    });
+  });
 });
