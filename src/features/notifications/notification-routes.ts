@@ -23,6 +23,7 @@ export function notificationHrefForItem(notification: Notification): Href {
       return summaryHref(payload?.period);
     case 'goal_achieved':
     case 'transfer':
+    case 'member_joined':
     case 'succession':
     case 'removed':
       return '/family' as Href;
@@ -42,7 +43,13 @@ export function notificationHrefFromPushData(data: unknown): Href {
 
   const type = typeof payload?.type === 'string' ? payload.type : '';
   if (type === 'monthly_summary') return summaryHref(payload?.period);
-  if (type === 'goal_achieved' || type === 'transfer' || type === 'succession' || type === 'removed')
+  if (
+    type === 'goal_achieved' ||
+    type === 'transfer' ||
+    type === 'member_joined' ||
+    type === 'succession' ||
+    type === 'removed'
+  )
     return '/family' as Href;
   return '/' as Href;
 }

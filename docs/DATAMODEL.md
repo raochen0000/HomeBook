@@ -258,22 +258,23 @@ erDiagram
 
 ### 5.3 NOTIFICATION（通知）
 
-| 字段                   | 类型      | 约束                | 说明                                                                                         |
-| ---------------------- | --------- | ------------------- | -------------------------------------------------------------------------------------------- |
-| `id`                   | UUID      | PK                  |                                                                                              |
-| `user_id`              | UUID      | FK→USER             | 接收者                                                                                       |
-| `type`                 | enum      |                     | `removed` / `transfer` / `succession` / `goal_achieved` / `budget_alert` / `monthly_summary` |
-| `channel`              | enum      |                     | `in_app` / `push`                                                                            |
-| `payload`              | json      | null                | 事件附加数据                                                                                 |
-| `read_at`              | timestamp | null                | 接收者标成已读的时间；空表示未读。客户端只能写入此字段，不能改回未读                         |
-| `pushed_at`            | timestamp | null                | Expo 已接受系统推送或该消息被明确跳过后的终态时间；不代表手机已展示                          |
-| `push_attempts`        | smallint  | not null, default 0 | Expo/API 临时失败次数（迁移 0042）                                                           |
-| `push_claim_token`     | UUID      | null                | Edge Function 原子领取批次的 claim；终态或释放后清空                                         |
-| `push_claimed_at`      | timestamp | null                | Edge Function 领取时间；用于回收超时 claim                                                   |
-| `push_next_attempt_at` | timestamp | null                | 下次允许 Edge Function 重试的时间；指数退避最长 1 小时                                       |
+| 字段                   | 类型      | 约束                | 说明                                                                                                           |
+| ---------------------- | --------- | ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `id`                   | UUID      | PK                  |                                                                                                                |
+| `user_id`              | UUID      | FK→USER             | 接收者                                                                                                         |
+| `type`                 | enum      |                     | `removed` / `transfer` / `member_joined` / `succession` / `goal_achieved` / `budget_alert` / `monthly_summary` |
+| `channel`              | enum      |                     | `in_app` / `push`                                                                                              |
+| `payload`              | json      | null                | 事件附加数据                                                                                                   |
+| `read_at`              | timestamp | null                | 接收者标成已读的时间；空表示未读。客户端只能写入此字段，不能改回未读                                           |
+| `pushed_at`            | timestamp | null                | Expo 已接受系统推送或该消息被明确跳过后的终态时间；不代表手机已展示                                            |
+| `push_attempts`        | smallint  | not null, default 0 | Expo/API 临时失败次数（迁移 0042）                                                                             |
+| `push_claim_token`     | UUID      | null                | Edge Function 原子领取批次的 claim；终态或释放后清空                                                           |
+| `push_claimed_at`      | timestamp | null                | Edge Function 领取时间；用于回收超时 claim                                                                     |
+| `push_next_attempt_at` | timestamp | null                | 下次允许 Edge Function 重试的时间；指数退避最长 1 小时                                                         |
 
 > 通知中心查询本人最新 100 条 `in_app` 消息，包含已读和未读。点按或「一键已读」只写入 `read_at`。「全部清除」删除当前这 100 条。家庭页红点和被移出全屏只看 `read_at is null`。没有分页或归档。
 > 事件去重键保存在仅服务端可访问的 `private.notification_event_keys`：预算每账期的 80% / 超支各一次，月度总结每家庭每月一次；它不保存用户可见消息内容。预算预警的 payload 只记 `level`（`warning` 为 80%，`danger` 为超支）。通知中心和系统推送按这个字段选择中英文文案，不在库里保存中文句子。
+> `member_joined` 由 `join_family_by_code` 在新成员变为 active 之前写入。接收者是当时仍在家的 active 成员，不含加入者。payload 为 `family_id`、`family_name`、`member_user_id`，昵称去首尾空格后非空时另含 `member_name`。每次成功加入各写一次，包括退出后再次加入。系统推送归 `member_change`。
 
 ### 5.4 MONTHLY_SUMMARY（月度总结，快照存储）
 
@@ -311,7 +312,7 @@ erDiagram
 | `image_paths`               | text[]    | default `{}`，≤ 5                                        | `homebook-feedback-images` 桶内对象路径（`{userId}_{uuid}.jpg`）                          |
 | `contact_ok`                | bool      | default true                                             | 是否同意通过账号邮箱回访；仅 Apple 隐藏邮箱无法投递时不保证站外回访                       |
 | `device`                    | jsonb     |                                                          | 诊断信息：`app_version`/`build`/`platform`/`os_version`/`device_model`/`brand`/`timezone` |
-| `status`                    | enum      | `open`/`in_progress`/`resolved`/`closed`，default `open` | 运营侧流转态。客户端不展示                                                    |
+| `status`                    | enum      | `open`/`in_progress`/`resolved`/`closed`，default `open` | 运营侧流转态。客户端不展示                                                                |
 | `created_at` / `updated_at` | timestamp |                                                          |                                                                                           |
 
 **防刷**：`submit_feedback` RPC 服务端校验相邻两条最短间隔 30s、每人每日 ≤ 20 条。
@@ -327,7 +328,7 @@ erDiagram
 | `budget_alert`              | bool      | not null, default true         | 预算超支预警                                 |
 | `savings_progress`          | bool      | not null, default true         | 储蓄目标进展                                 |
 | `monthly_summary`           | bool      | not null, default true         | 月度总结提醒                                 |
-| `member_change`             | bool      | not null, default true         | 成员与邀请变动                               |
+| `member_change`             | bool      | not null, default true         | 成员与邀请变动（含新成员加入的系统推送）     |
 | `account_security`          | bool      | not null, default true         | 账号安全                                     |
 | `created_at` / `updated_at` | timestamp |                                |                                              |
 
@@ -440,34 +441,34 @@ erDiagram
 
 > 区别于常规软删除，以下场景按合规要求做物理清理（可异步执行）：
 
-| 场景             | 处理                                                                                               |
-| ---------------- | -------------------------------------------------------------------------------------------------- |
-| 家庭解散         | 该家庭全部 TRANSACTION / SAVINGS*\* / BUDGET*\* / CATEGORY / MONTHLY_SUMMARY / INVITATION 永久删除 |
-| 账号注销         | 删除用户的登录身份和个人资料。其历史流水按「数据归家」留在原家庭，只解除本人继续查看的资格 |
+| 场景     | 处理                                                                                               |
+| -------- | -------------------------------------------------------------------------------------------------- |
+| 家庭解散 | 该家庭全部 TRANSACTION / SAVINGS*\* / BUDGET*\* / CATEGORY / MONTHLY_SUMMARY / INVITATION 永久删除 |
+| 账号注销 | 删除用户的登录身份和个人资料。其历史流水按「数据归家」留在原家庭，只解除本人继续查看的资格         |
 
 ---
 
 ## 8. 枚举值汇总
 
-| 枚举                        | 取值                                                                                         |
-| --------------------------- | -------------------------------------------------------------------------------------------- |
-| `USER.status`               | `active` / `deactivated`                                                                     |
-| `FAMILY.status`             | `active` / `dissolved`                                                                       |
-| `MEMBERSHIP.role`           | `owner` / `member`                                                                           |
-| `MEMBERSHIP.status`         | `active` / `left` / `removed`                                                                |
-| `TRANSACTION.type`          | `expense` / `income`                                                                         |
-| `TRANSACTION.source`        | `normal` / `savings_deposit` / `savings_withdraw`                                            |
-| `TRANSACTION.sync_status`   | `synced` / `pending`                                                                         |
-| `CATEGORY.type`             | `expense` / `income`                                                                         |
-| `CATEGORY.status`           | `active` / `archived` / `hidden`                                                             |
-| `SAVINGS_GOAL.status`       | `active` / `deleted`                                                                         |
-| `FEEDBACK.type`             | `feature` / `bug` / `suggestion` / `other`                                                   |
-| `FEEDBACK.status`           | `open` / `in_progress` / `resolved` / `closed`                                               |
-| `SAVINGS_ENTRY.direction`   | `deposit` / `withdraw`                                                                       |
-| `SUCCESSION_REQUEST.status` | `pending` / `approved` / `rejected` / `cancelled`                                            |
-| `INVITATION.status`         | `valid` / `revoked` / `expired`                                                              |
-| `NOTIFICATION.type`         | `removed` / `transfer` / `succession` / `goal_achieved` / `budget_alert` / `monthly_summary` |
-| `NOTIFICATION.channel`      | `in_app` / `push`                                                                            |
+| 枚举                        | 取值                                                                                                           |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `USER.status`               | `active` / `deactivated`                                                                                       |
+| `FAMILY.status`             | `active` / `dissolved`                                                                                         |
+| `MEMBERSHIP.role`           | `owner` / `member`                                                                                             |
+| `MEMBERSHIP.status`         | `active` / `left` / `removed`                                                                                  |
+| `TRANSACTION.type`          | `expense` / `income`                                                                                           |
+| `TRANSACTION.source`        | `normal` / `savings_deposit` / `savings_withdraw`                                                              |
+| `TRANSACTION.sync_status`   | `synced` / `pending`                                                                                           |
+| `CATEGORY.type`             | `expense` / `income`                                                                                           |
+| `CATEGORY.status`           | `active` / `archived` / `hidden`                                                                               |
+| `SAVINGS_GOAL.status`       | `active` / `deleted`                                                                                           |
+| `FEEDBACK.type`             | `feature` / `bug` / `suggestion` / `other`                                                                     |
+| `FEEDBACK.status`           | `open` / `in_progress` / `resolved` / `closed`                                                                 |
+| `SAVINGS_ENTRY.direction`   | `deposit` / `withdraw`                                                                                         |
+| `SUCCESSION_REQUEST.status` | `pending` / `approved` / `rejected` / `cancelled`                                                              |
+| `INVITATION.status`         | `valid` / `revoked` / `expired`                                                                                |
+| `NOTIFICATION.type`         | `removed` / `transfer` / `member_joined` / `succession` / `goal_achieved` / `budget_alert` / `monthly_summary` |
+| `NOTIFICATION.channel`      | `in_app` / `push`                                                                                              |
 
 ### 家庭收入目标与收入分类类型
 

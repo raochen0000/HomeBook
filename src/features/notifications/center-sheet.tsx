@@ -37,7 +37,7 @@ import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-heade
 import { dangerActionColor } from '@/constants/action-colors';
 import { Space, Typography, useSheetPalette } from '@/constants/design';
 import { notificationCenterActions } from '@/features/notifications/center-actions';
-import { budgetAlertBodyKey } from '@/features/notifications/notification-copy';
+import { budgetAlertBodyKey, memberJoinedName } from '@/features/notifications/notification-copy';
 import { notificationHrefForItem } from '@/features/notifications/notification-routes';
 import { SettingsList } from '@/features/settings/native-list';
 import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cache-inline-notice';
@@ -98,6 +98,17 @@ function describe(n: Notification): NoticeDescription {
             }),
             tone: 'info',
           };
+    case 'member_joined': {
+      const rawName = memberJoinedName(p?.member_name);
+      return {
+        icon: 'person.badge.plus',
+        title: t('notifications.memberJoinedTitle'),
+        body: t('notifications.memberJoinedBody', {
+          name: rawName ? t('notifications.quotedFamily', { name: rawName }) : t('notifications.aMember'),
+        }),
+        tone: 'info',
+      };
+    }
     case 'succession':
       return {
         icon: 'person.crop.circle.badge.exclamationmark',

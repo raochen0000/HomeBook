@@ -6,3 +6,10 @@ export function budgetAlertBodyKey(
   if (level === 'warning') return 'notifications.budgetNear';
   return 'notifications.budgetBody';
 }
+
+/** 新成员通知里展示的昵称。空白昵称交给「一位家庭成员」。 */
+export function memberJoinedName(name: unknown): string | null {
+  if (typeof name !== 'string') return null;
+  const trimmed = name.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}

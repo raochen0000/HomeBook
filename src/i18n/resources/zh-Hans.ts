@@ -957,6 +957,8 @@ const zhHans = {
     transferTitle: '户主变更',
     transferSelf: '你已成为{{family}}的户主',
     transferOther: '{{name}}已成为{{family}}的户主',
+    memberJoinedTitle: '新成员加入',
+    memberJoinedBody: '{{name}}刚刚加入了我们的小家庭',
     aMember: '一位家庭成员',
     successionTitle: '户主继任',
     successionBody: '有成员发起了户主继任申请',

@@ -2,7 +2,14 @@ import '@supabase/functions-js/edge-runtime.d.ts';
 import { withSupabase } from '@supabase/server';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.108.2';
 
-type NotificationType = 'removed' | 'transfer' | 'succession' | 'goal_achieved' | 'budget_alert' | 'monthly_summary';
+type NotificationType =
+  | 'removed'
+  | 'transfer'
+  | 'member_joined'
+  | 'succession'
+  | 'goal_achieved'
+  | 'budget_alert'
+  | 'monthly_summary';
 
 type PreferenceCategory = 'family_activity' | 'budget_alert' | 'savings_progress' | 'monthly_summary' | 'member_change';
 
@@ -44,6 +51,7 @@ type AdminClient = SupabaseClient;
 const TYPE_CATEGORY: Record<NotificationType, PreferenceCategory> = {
   removed: 'member_change',
   transfer: 'family_activity',
+  member_joined: 'member_change',
   succession: 'family_activity',
   goal_achieved: 'savings_progress',
   budget_alert: 'budget_alert',
@@ -379,6 +387,17 @@ function describe(notification: ClaimedNotification, locale: 'zh' | 'en'): { tit
             body: `${ownerName}已成为${quotedFamily}的户主`,
           };
     }
+    case 'member_joined': {
+      const memberName = asString(payload.member_name);
+      if (!memberName) {
+        return isEnglish
+          ? { title: 'New member', body: 'A family member just joined our little family' }
+          : { title: '新成员加入', body: '一位家庭成员刚刚加入了我们的小家庭' };
+      }
+      return isEnglish
+        ? { title: 'New member', body: `“${memberName}” just joined our little family` }
+        : { title: '新成员加入', body: `「${memberName}」刚刚加入了我们的小家庭` };
+    }
     case 'succession':
       return isEnglish
         ? {
@@ -427,7 +446,11 @@ function notificationUrl(type: NotificationType, payload: JsonRecord): string {
   if (type === 'monthly_summary') {
     return period && /^\d{4}-(0[1-9]|1[0-2])$/.test(period) ? `/summary?period=${period}` : '/summary';
   }
-  return type === 'goal_achieved' || type === 'transfer' || type === 'succession' || type === 'removed'
+  return type === 'goal_achieved' ||
+    type === 'transfer' ||
+    type === 'member_joined' ||
+    type === 'succession' ||
+    type === 'removed'
     ? '/family'
     : '/';
 }

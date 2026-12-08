@@ -17,6 +17,7 @@ Deno.test('push-dispatch only creates summary deep links for valid periods', () 
   assertEqual(notificationUrl('monthly_summary', { period: '2026-09' }), '/summary?period=2026-09');
   assertEqual(notificationUrl('monthly_summary', { period: '2026-13' }), '/summary');
   assertEqual(notificationUrl('transfer', {}), '/family');
+  assertEqual(notificationUrl('member_joined', {}), '/family');
 });
 
 Deno.test('push-dispatch keeps notification copy aligned with the existing transfer behavior', () => {
@@ -36,6 +37,25 @@ Deno.test('push-dispatch keeps notification copy aligned with the existing trans
 
   assertEqual(copy.title, 'Owner changed');
   assertEqual(copy.body, 'You are now the owner of 「Home」');
+});
+
+Deno.test('push-dispatch describes a new member in both languages', () => {
+  const named = {
+    id: 'notification-id',
+    userId: 'owner-id',
+    type: 'member_joined' as const,
+    payload: { family_name: '张家', member_name: '小陈' },
+    pushAttempts: 0,
+  };
+  const unnamed = {
+    ...named,
+    payload: { family_name: 'Home' },
+  };
+
+  assertEqual(describe(named, 'zh').title, '新成员加入');
+  assertEqual(describe(named, 'zh').body, '「小陈」刚刚加入了我们的小家庭');
+  assertEqual(describe(unnamed, 'en').title, 'New member');
+  assertEqual(describe(unnamed, 'en').body, 'A family member just joined our little family');
 });
 
 Deno.test('push-dispatch uses the same budget level for both languages', () => {

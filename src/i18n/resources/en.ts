@@ -984,6 +984,8 @@ const en = {
     transferTitle: 'Owner changed',
     transferSelf: 'You are now the owner of {{family}}',
     transferOther: '{{name}} is now the owner of {{family}}',
+    memberJoinedTitle: 'New member',
+    memberJoinedBody: '{{name}} just joined our little family',
     aMember: 'A family member',
     successionTitle: 'Owner succession',
     successionBody: 'Someone requested to become the owner',

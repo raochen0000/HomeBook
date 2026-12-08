@@ -1,7 +1,7 @@
 /**
- * 关键通知兜底（流程 13，P0 子集）：被移除/家庭解散 → 全屏提示；户主转让 → Toast。
+ * 关键通知兜底（流程 13）：被移除/家庭解散 → 全屏提示；户主转让、新成员加入 → Toast。
  * 作为根布局的兄弟覆盖层，仅在已登录时渲染。通知行走 Realtime；回前台也会重拉。
- * 转让不挂常驻顶部条幅：新到达的转让通知提示一次，消息仍留在通知中心。
+ * 转让和新成员加入不挂常驻顶部条幅：新到达的通知提示一次，消息仍留在通知中心。
  * 被移出全屏只看未读的移除通知；点「我知道了」后标成已读，不删除。
  */
 import { SymbolView } from 'expo-symbols';
@@ -12,12 +12,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useMarkNotificationsRead, useUnreadNotifications, type Notification } from '@/api';
 import { toast } from '@/components/toast';
 import { Radius, Space, usePalette } from '@/constants/design';
+import { memberJoinedName } from '@/features/notifications/notification-copy';
 import { t, useLocalePreference } from '@/i18n';
 
-type Payload = { reason?: string; family_name?: string; new_owner_user_id?: string; new_owner_name?: string } | null;
+type Payload = {
+  reason?: string;
+  family_name?: string;
+  new_owner_user_id?: string;
+  new_owner_name?: string;
+  member_name?: string;
+} | null;
 
-/** 本进程内已提示过的转让通知，避免刷新或重挂时重复弹出。 */
-const announcedTransferIds = new Set<string>();
+/** 本进程内已提示过的转让 / 新成员通知，避免刷新或重挂时重复弹出。 */
+const announcedNoticeIds = new Set<string>();
 /** 首包里晚于挂载时刻这一小段的转让，视为「刚发生」而不是历史未读。 */
 const TRANSFER_TOAST_GRACE_MS = 60_000;
 
@@ -35,7 +42,15 @@ function transferToastText(notif: Notification): string {
       });
 }
 
-function useTransferToast(notifications: Notification[] | undefined) {
+function memberJoinedToastText(notif: Notification): string {
+  const payload = notif.payload as Payload;
+  const rawName = memberJoinedName(payload?.member_name);
+  return t('notifications.memberJoinedBody', {
+    name: rawName ? t('notifications.quotedFamily', { name: rawName }) : t('notifications.aMember'),
+  });
+}
+
+function useArrivalToasts(notifications: Notification[] | undefined) {
   const mountedAtRef = useRef<number | null>(null);
   const primedRef = useRef(false);
 
@@ -43,9 +58,13 @@ function useTransferToast(notifications: Notification[] | undefined) {
     if (!notifications) return;
     const mountedAt = mountedAtRef.current ?? Date.now();
     if (mountedAtRef.current == null) mountedAtRef.current = mountedAt;
-    const transfers = notifications.filter((n) => n.type === 'transfer');
-    const unseen = transfers.filter((n) => !announcedTransferIds.has(n.id));
-    for (const n of transfers) announcedTransferIds.add(n.id);
+    const arrivals = notifications.flatMap((n) => {
+      if (n.type === 'transfer') return [{ id: n.id, created_at: n.created_at, text: transferToastText(n) }];
+      if (n.type === 'member_joined') return [{ id: n.id, created_at: n.created_at, text: memberJoinedToastText(n) }];
+      return [];
+    });
+    const unseen = arrivals.filter((n) => !announcedNoticeIds.has(n.id));
+    for (const n of arrivals) announcedNoticeIds.add(n.id);
     if (unseen.length === 0) {
       primedRef.current = true;
       return;
@@ -60,9 +79,8 @@ function useTransferToast(notifications: Notification[] | undefined) {
     primedRef.current = true;
     const latest = toAnnounce.sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
     if (!latest) return;
-    const text = transferToastText(latest);
     // ToastHost 在本组件之后挂载，等本轮 effect 结束后再提示，避免 listener 还没注册。
-    setTimeout(() => toast.success(text), 0);
+    setTimeout(() => toast.success(latest.text), 0);
   }, [notifications]);
 }
 
@@ -71,7 +89,7 @@ export function NotificationGate() {
   useLocalePreference();
   const { data } = useUnreadNotifications();
   const markRead = useMarkNotificationsRead();
-  useTransferToast(data);
+  useArrivalToasts(data);
 
   const removed = data?.find((n) => n.type === 'removed');
 
