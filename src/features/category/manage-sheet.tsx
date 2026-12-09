@@ -1093,7 +1093,14 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
           }
         />
 
-        <View style={styles.editorContent}>
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={styles.editorScrollContent}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets
+          showsVerticalScrollIndicator={false}
+        >
           <View style={[styles.identityCard, { backgroundColor: palette.card }]}>
             <View style={styles.preview}>
               <View
@@ -1177,12 +1184,7 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
             </View>
           ) : null}
           {!systemIncome ? (
-            <ScrollView
-              style={styles.iconScroll}
-              contentContainerStyle={styles.iconScrollContent}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-            >
+            <>
               {canChooseColor ? <CategoryColorOptions value={chosenColor} onChange={setChosenColor} /> : null}
               <View style={[styles.iconPickerCard, { backgroundColor: palette.card }]}>
                 {CATEGORY_ICON_GROUPS.map((group) => (
@@ -1192,9 +1194,9 @@ function Editor({ view, onBack }: { view: Extract<ViewState, { mode: 'new' | 'ed
                   </View>
                 ))}
               </View>
-            </ScrollView>
+            </>
           ) : null}
-        </View>
+        </ScrollView>
       </SafeAreaView>
     </View>
   );
@@ -1239,14 +1241,17 @@ const styles = StyleSheet.create({
   rowName: { fontSize: 16, fontWeight: '500' },
   sysTag: { fontSize: 13 },
   archiveBtn: { padding: Space[1] },
-  editorContent: { flex: 1, paddingTop: SHEET_CONTENT_TOP_PADDING, paddingHorizontal: Space[6], gap: Space[4] },
+  editorScrollContent: {
+    paddingTop: SHEET_CONTENT_TOP_PADDING,
+    paddingHorizontal: Space[6],
+    paddingBottom: Space[6],
+    gap: Space[4],
+  },
   identityCard: { borderRadius: Radius.lg, padding: Space[4], gap: Space[3] },
   preview: { alignItems: 'center' },
   previewDot: { width: 64, height: 64, borderRadius: Radius.full, alignItems: 'center', justifyContent: 'center' },
   nameInput: { height: 50, borderRadius: Radius.md, paddingHorizontal: Space[4] },
   nameInputText: { paddingTop: 14, textAlign: 'center' },
-  iconScroll: { flex: 1 },
-  iconScrollContent: { gap: Space[4], paddingBottom: Space[6] },
   iconPickerCard: { borderRadius: Radius.lg, padding: Space[3], gap: Space[4] },
   iconPickerGroup: { gap: Space[2] },
   iconGroupTitle: { fontSize: 13 },
