@@ -7,7 +7,7 @@ import { useFamilyCurrency } from '@/features/family/currency-context';
  *   「其他支出 / 其他收入」作兜底不可隐藏；「储蓄·*」走专门入口、从列表过滤。
  * 单 Modal 内以 view 状态在「列表 / 编辑器」间切换，避免嵌套 Modal。
  */
-import { Button as NativeButton, Host, HStack, Picker, Text as UIText } from '@expo/ui/swift-ui';
+import { Host, HStack, Button as NativeButton, Picker, Text as UIText } from '@expo/ui/swift-ui';
 import {
   accessibilityAddTraits,
   buttonBorderShape,
@@ -36,23 +36,23 @@ import {
   useEnableCategoryGroup,
   useHiddenCategoryIds,
   useHideSystemCategory,
-  useMyFamily,
   useIncomePlanning,
-  useSaveIncomeCategory,
-  type IncomeType,
-  useMyProfile,
   useMoveCategory,
+  useMyFamily,
+  useMyProfile,
   useRecurringRules,
+  useSaveIncomeCategory,
   useUnhideSystemCategory,
   useUpdateCategory,
   type Category,
   type CategoryType,
+  type IncomeType,
 } from '@/api';
 import { CategoryLoadError } from '@/components/category-load-error';
-import { useCategoryLoadTimeout } from '@/components/use-category-load-timeout';
+import { PageSheet } from '@/components/page-sheet';
 import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
 import { SwiftUITextField } from '@/components/swift-ui-text-field';
-import { PageSheet } from '@/components/page-sheet';
+import { useCategoryLoadTimeout } from '@/components/use-category-load-timeout';
 import { FixedColors, Radius, Space, useCategoryColors, usePalette, useSheetPalette } from '@/constants/design';
 import { CategoryColorOptions } from '@/features/category/color-options';
 import { isLikelyNetworkError } from '@/features/record/save-attempt';
@@ -68,7 +68,6 @@ import {
 } from '@/lib/category-style';
 import { currentPeriodInTimeZone } from '@/lib/format';
 import { usesNativeGlassHeader } from '@/lib/native-header';
-import { FixedHeaderBackdrop } from '@/components/fixed-header-backdrop';
 import { isNetworkAvailable } from '@/lib/query-network';
 
 type SymbolName = Extract<SymbolViewProps['name'], string>;
@@ -328,7 +327,6 @@ type ViewState =
 /** 兜底分类不可隐藏，保证记账时每种类型至少有一个可选分类。 */
 const PROTECTED_SYSTEM_NAMES = new Set(['其他支出', '其他收入']);
 const CATEGORY_SEGMENT_HEIGHT = 34;
-const CATEGORY_FIXED_HEIGHT = CATEGORY_SEGMENT_HEIGHT + Space[4] * 2;
 
 export function CategoryManageScreen({ initialType = 'expense' }: { initialType?: CategoryType }) {
   const palette = useSheetPalette();
@@ -661,24 +659,9 @@ function List({
         !profileQ.isError &&
         [catsQ, layoutQ, hiddenQ].some((query) => query.fetchStatus === 'paused')));
 
-  const fixedControl = (
-    <Host style={styles.segmentHost}>
-      <Picker
-        modifiers={[pickerStyle('segmented')]}
-        selection={type}
-        onSelectionChange={(txn) => setType(txn as CategoryType)}
-      >
-        <UIText modifiers={[tag('expense')]}>{t('record.expense')}</UIText>
-        <UIText modifiers={[tag('income')]}>{t('record.income')}</UIText>
-      </Picker>
-    </Host>
-  );
-
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]}>
       <SafeAreaView edges={['left', 'right']} style={styles.flex}>
-        {hasData && !usesNativeGlassHeader && fixedControl}
-
         {!hasData ? (
           <View style={[styles.flex, usesNativeGlassHeader && { paddingTop: headerHeight }]}>
             {loading ? (
@@ -704,12 +687,20 @@ function List({
             contentInsetAdjustmentBehavior={usesNativeGlassHeader ? 'never' : 'automatic'}
             contentInset={usesNativeGlassHeader ? { top: headerHeight } : undefined}
             contentOffset={usesNativeGlassHeader ? { x: 0, y: -headerHeight } : undefined}
-            scrollIndicatorInsets={usesNativeGlassHeader ? { top: headerHeight + CATEGORY_FIXED_HEIGHT } : undefined}
-            contentContainerStyle={[
-              styles.content,
-              usesNativeGlassHeader && { paddingTop: CATEGORY_FIXED_HEIGHT + Space[4] },
-            ]}
+            scrollIndicatorInsets={usesNativeGlassHeader ? { top: headerHeight } : undefined}
+            contentContainerStyle={styles.content}
           >
+            <Host style={styles.segmentHost} ignoreSafeArea="all">
+              <Picker<CategoryType>
+                label={`${t('record.expense')} / ${t('record.income')}`}
+                modifiers={[pickerStyle('segmented')]}
+                selection={type}
+                onSelectionChange={setType}
+              >
+                <UIText modifiers={[tag('expense')]}>{t('record.expense')}</UIText>
+                <UIText modifiers={[tag('income')]}>{t('record.income')}</UIText>
+              </Picker>
+            </Host>
             <CacheInlineNotice
               failed={hasSettledRefreshFailure([catsQ, layoutQ, hiddenQ, familyQ, profileQ])}
               updatedAt={Math.min(catsQ.dataUpdatedAt, layoutQ.dataUpdatedAt, hiddenQ.dataUpdatedAt)}
@@ -737,12 +728,6 @@ function List({
               <View style={[styles.card, { backgroundColor: palette.card }]}>{system.map(renderTree)}</View>
             </View>
           </ScrollView>
-        )}
-        {usesNativeGlassHeader && (
-          <>
-            <FixedHeaderBackdrop height={headerHeight + (hasData ? CATEGORY_FIXED_HEIGHT : 0)} />
-            {hasData && <View style={[styles.fixedControl, { top: headerHeight }]}>{fixedControl}</View>}
-          </>
         )}
       </SafeAreaView>
     </View>
@@ -1219,7 +1204,6 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  fixedControl: { position: 'absolute', left: 0, right: 0, zIndex: 1, paddingBottom: Space[4] },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1230,7 +1214,7 @@ const styles = StyleSheet.create({
   },
   title: { flex: 1, fontSize: 17, fontWeight: '600', textAlign: 'center' },
   action: { fontSize: 16 },
-  segmentHost: { height: CATEGORY_SEGMENT_HEIGHT, marginTop: Space[4], marginHorizontal: Space[4] },
+  segmentHost: { height: CATEGORY_SEGMENT_HEIGHT },
   content: { paddingHorizontal: Space[6], paddingTop: Space[4], paddingBottom: Space[12], gap: Space[5] },
   moveContent: { paddingTop: SHEET_CONTENT_TOP_PADDING },
   addRow: {

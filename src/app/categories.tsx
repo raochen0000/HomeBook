@@ -1,8 +1,8 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
 import { useSheetPalette } from '@/constants/design';
 import { CategoryManageScreen } from '@/features/category/manage-sheet';
 import { t, useLocalePreference } from '@/i18n';
-import { fixedControlHeaderOptions } from '@/lib/native-header';
+import { pageColoredHeaderOptions } from '@/lib/native-header';
+import { Stack, useLocalSearchParams } from 'expo-router';
 
 export default function Screen() {
   useLocalePreference();
@@ -11,7 +11,7 @@ export default function Screen() {
   return (
     <>
       <Stack.Screen
-        options={{ headerShown: true, title: t('category.title'), ...fixedControlHeaderOptions(palette.base) }}
+        options={{ headerShown: true, title: t('category.title'), ...pageColoredHeaderOptions(palette.base) }}
       />
       <CategoryManageScreen initialType={type === 'income' ? 'income' : 'expense'} />
     </>
