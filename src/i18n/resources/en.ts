@@ -311,6 +311,14 @@ const en = {
     usedCaptionMasked: '{{symbol}}•••• / {{symbol}}•••• · {{days}}d left',
   },
   record: {
+    calculator: 'Calculator',
+    calculatorDelete: 'Delete',
+    calculatorError: {
+      incomplete: 'Enter the next number',
+      division: 'Cannot divide by zero',
+      range: 'Amount is too large',
+      negative: 'Amount cannot be negative',
+    },
     title: 'Add entry',
     editTitle: 'Edit entry',
     notePlaceholder: 'Add a note…',

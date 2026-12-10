@@ -2,8 +2,9 @@ import { ThemedText } from '@/components/themed-text';
 import { Radius, Space, usePalette } from '@/constants/design';
 import { t } from '@/i18n';
 import { SymbolView } from 'expo-symbols';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Animated, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, StyleSheet, View } from 'react-native';
 
 /** 初次加载的占位张数。布局数据尚未返回，不跟用户的卡片顺序绑定。 */
 const REPORT_SKELETON_KINDS = ['overview', 'chart', 'list', 'progress'] as const;
@@ -198,24 +199,6 @@ function SkeletonBody({ kind, color }: { kind: ReportSkeletonKind; color: string
       </View>
     </>
   );
-}
-
-function useReducedMotion(): boolean | null {
-  const [reduced, setReduced] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (active) setReduced(enabled);
-    });
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
-
-  return reduced;
 }
 
 function useSkeletonPulse(): Animated.Value {

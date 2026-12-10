@@ -37,7 +37,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { onlineManager } from '@tanstack/react-query';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -47,8 +47,11 @@ import {
   Text,
   useWindowDimensions,
   View,
-  type DimensionValue,
 } from 'react-native';
+import { scheduleOnRN } from 'react-native-worklets';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
+import Svg, { Circle, Line, Rect } from 'react-native-svg';
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SwiftUIPrimaryButton } from '@/components/swift-ui-primary-button';
 import { SwiftUITextField } from '@/components/swift-ui-text-field';
 
@@ -73,6 +76,7 @@ import { CacheInlineNotice, hasSettledRefreshFailure } from '@/features/sync/cac
 import { playToastHaptic, toast, ToastNotice, type ToastItem } from '@/components/toast';
 import { FixedColors, Radius, Space, useCategoryColors, useSheetPalette } from '@/constants/design';
 import { alertOk, displayCategoryName, INTL_LOCALE, NATIVE_LOCALE, t, useLocalePreference } from '@/i18n';
+import { toI18nLanguage } from '@/i18n/locale';
 import {
   buildCategoryHierarchy,
   categoryPath,
@@ -91,6 +95,7 @@ import {
 } from './category-usage';
 import { displayParts, KEY_ROWS, rawToCents } from './amount-entry';
 import { MemberPopover } from './member-popover';
+import { calculatorDisplay, pressCalculator } from './amount-calculator';
 import { isLikelyNetworkError, isSaveAttemptTimeout, SAVE_NETWORK_TIMEOUT_MS, withDeadline } from './save-attempt';
 
 type TxnType = 'expense' | 'income';
@@ -195,6 +200,26 @@ function RecordForm({
     editing ? (editing.type === 'income' ? 'income' : 'expense') : (prefs?.default_txn_type ?? 'expense'),
   );
   const [raw, setRaw] = useState(editing?.amount ? (editing.amount / 100).toString() : '');
+  const [calculatorMode, setCalculatorMode] = useState(false);
+  const expression = calculatorMode ? raw : '';
+  const [flipping, setFlipping] = useState(false);
+  const flip = useSharedValue(0);
+  const reducedMotion = useReducedMotion();
+  const transition = useRef(0);
+  const expressionScroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [attemptedExit, setAttemptedExit] = useState(false);
+  const finishFlip = (version: number) => {
+    if (mountedRef.current && transition.current === version) setFlipping(false);
+  };
+  // 隐藏背面时使用透明度并限制旋转角度，避免 iOS 3D 背面裁剪影响键盘外的内容。
+  const normalFace = useAnimatedStyle(() => ({
+    opacity: flip.value < 0.5 ? 1 : 0,
+    transform: [{ perspective: 1000 }, { rotateY: `${Math.min(flip.value * 180, 90)}deg` }],
+  }));
+  const calculatorFace = useAnimatedStyle(() => ({
+    opacity: flip.value >= 0.5 ? 1 : 0,
+    transform: [{ perspective: 1000 }, { rotateY: `${Math.max(flip.value * 180 - 180, -90)}deg` }],
+  }));
   const [categoryId, setCategoryId] = useState<string | null>(editing?.category_id ?? null);
   const [recent, setRecent] = useState<{ expense: string | null; income: string | null }>({
     expense: null,
@@ -280,11 +305,13 @@ function RecordForm({
   }, [categoryId, categories, keepingOriginalGroup, recent, type]);
 
   // 常规宽度每行 5 个；窄屏减少列数，避免选中外环互相重叠。
-  const catColumns = catAreaW > 0 ? Math.max(1, Math.min(5, Math.floor(catAreaW / 60))) : 5;
+  const catColumns =
+    catAreaW > 0 ? Math.max(1, Math.min(5, Math.floor(catAreaW / (60 * Math.max(1, Math.min(fontScale, 2)))))) : 5;
   const catItemW = catAreaW > 0 ? catAreaW / catColumns : 64;
-  const toolbarHeight = Math.max(48, Math.ceil(48 * fontScale));
+  const toolbarHeight = Math.max(48, Math.ceil(28 * fontScale));
 
-  const cents = rawToCents(raw);
+  const calculation = calculatorDisplay(expression, attemptedExit);
+  const cents = calculatorMode ? (calculation.cents ?? 0) : rawToCents(raw);
   const categoriesReady = categoriesQ.data !== undefined && layoutQ.data !== undefined && hiddenQ.data !== undefined;
   const categoriesTimedOut = useCategoryLoadTimeout(
     categoriesReady,
@@ -300,22 +327,36 @@ function RecordForm({
     (!!editing || recentLoaded);
   const amountColor = type === 'expense' ? palette.amountExpense : palette.amountIncome;
   const sign = type === 'expense' ? '-' : '+';
-  const parts = displayParts(raw);
+  const shownAmount = calculatorMode ? calculation.raw : raw;
+  const parts = displayParts(shownAmount ?? '');
+  const toggleCalculator = () => {
+    if (calculatorMode && !calculation.complete) {
+      setAttemptedExit(true);
+      return;
+    }
+    setAttemptedExit(false);
+    if (calculatorMode) setRaw(calculation.raw ?? '');
 
-  const press = (k: string) => {
-    setRaw((prev) => {
-      if (k === '⌫') return prev.slice(0, -1);
-      if (k === '.') {
-        if (prev.includes('.')) return prev;
-        return prev === '' ? '0.' : prev + '.';
-      }
-      // 数字键
-      const [, dec] = prev.split('.');
-      if (dec !== undefined && dec.length >= 2) return prev; // 最多两位小数
-      if (prev === '0') return k; // 避免前导零
-      if (prev.replace('.', '').length >= 9) return prev; // 整体位数上限
-      return prev + k;
-    });
+    const next = !calculatorMode;
+    setCalculatorMode(next);
+    const version = ++transition.current;
+    if (reducedMotion !== false) {
+      flip.value = next ? 1 : 0;
+      setFlipping(false);
+      return;
+    }
+    setFlipping(true);
+    flip.value = withTiming(
+      next ? 1 : 0,
+      {
+        duration: 240,
+        easing: Easing.inOut(Easing.ease),
+        reduceMotion: ReduceMotion.System,
+      },
+      (finished) => {
+        if (finished) scheduleOnRN(finishFlip, version);
+      },
+    );
   };
 
   const handleSave = async () => {
@@ -425,6 +466,7 @@ function RecordForm({
       // 记一笔后行为（§18.3.1）：继续记下一笔 → 清空金额/备注/分类、面板不关；否则保存即关。
       if (afterBehavior === 'continue') {
         setRaw('');
+
         setNote('');
         setCategoryId(null);
         // 根上的 Toast 在 pageSheet 后面。面板不关时，把同一条提示画在面板里。
@@ -458,67 +500,87 @@ function RecordForm({
     }
   };
 
-  /** 单个分类圆底项（横滑与网格两种布局复用）。 */
-  const renderCat = (c: Category, itemWidth: DimensionValue) => {
-    const active = c.id === effectiveCategoryId;
-    const color = categorySwatchColor(catColors, displayedCategoryColorKey(c.id, hierarchy, { name: c.name, type }));
-    const name = displayCategoryName(c.name, c.is_system);
-    const path =
-      categoryPath(
-        c.id,
-        hierarchy,
-        (category) => displayCategoryName(category.name, category.is_system),
-        t('category.unspecified'),
-      ) ?? name;
-    const duplicate = categories.some(
-      (other) => other.id !== c.id && displayCategoryName(other.name, other.is_system) === name,
-    );
-    return (
-      <Pressable
-        key={c.id}
-        style={[styles.catItem, { width: itemWidth }]}
-        accessibilityRole="radio"
-        accessibilityLabel={path}
-        accessibilityState={{ selected: active }}
-        onPress={() => {
-          setCategoryId(c.id);
-          if (duplicate)
-            setContinueToast({
-              id: ++continueToastSeq.current,
-              kind: 'info',
-              text: t('category.selectedPath', { path }),
-              duration: 2500,
-            });
-        }}
-      >
-        <View style={[styles.catRing, active && { borderColor: palette.accent, borderWidth: 2 }]}>
-          <View style={[styles.catCircle, { backgroundColor: color, opacity: active ? 1 : 0.78 }]}>
-            <SymbolView
-              name={categorySymbol(c.icon, type) as SymbolViewProps['name']}
-              tintColor={FixedColors.onCategory}
-              size={22}
-            />
-          </View>
-          {active ? (
-            <View style={[styles.catCheck, { backgroundColor: palette.accent, borderColor: palette.card }]}>
-              <SymbolView name="checkmark" tintColor={palette.onAccent} size={10} />
+  // 金额的每次按键都更新表单，分类网格只在内容、选择或布局变化时重绘。
+  const categoryItems = useMemo(
+    () =>
+      categories.map((c) => {
+        const itemWidth = catItemW;
+        const active = c.id === effectiveCategoryId;
+        const color = categorySwatchColor(
+          catColors,
+          displayedCategoryColorKey(c.id, hierarchy, { name: c.name, type }),
+        );
+        const name = displayCategoryName(c.name, c.is_system);
+        const path =
+          categoryPath(
+            c.id,
+            hierarchy,
+            (category) => displayCategoryName(category.name, category.is_system),
+            t('category.unspecified', { lng: toI18nLanguage(locale) }),
+          ) ?? name;
+        const duplicate = categories.some(
+          (other) => other.id !== c.id && displayCategoryName(other.name, other.is_system) === name,
+        );
+        return (
+          <Pressable
+            key={c.id}
+            style={[styles.catItem, { width: itemWidth }]}
+            accessibilityRole="radio"
+            accessibilityLabel={path}
+            accessibilityState={{ selected: active }}
+            onPress={() => {
+              setCategoryId(c.id);
+              if (duplicate)
+                setContinueToast({
+                  id: ++continueToastSeq.current,
+                  kind: 'info',
+                  text: t('category.selectedPath', { path }),
+                  duration: 2500,
+                });
+            }}
+          >
+            <View style={[styles.catRing, active && { borderColor: palette.accent, borderWidth: 2 }]}>
+              <View style={[styles.catCircle, { backgroundColor: color, opacity: active ? 1 : 0.78 }]}>
+                <SymbolView
+                  name={categorySymbol(c.icon, type) as SymbolViewProps['name']}
+                  tintColor={FixedColors.onCategory}
+                  size={22}
+                />
+              </View>
+              {active ? (
+                <View style={[styles.catCheck, { backgroundColor: palette.accent, borderColor: palette.card }]}>
+                  <SymbolView name="checkmark" tintColor={palette.onAccent} size={10} />
+                </View>
+              ) : null}
             </View>
-          ) : null}
-        </View>
-        <Text
-          numberOfLines={2}
-          style={{
-            color: active ? palette.accent : palette.textSecondary,
-            fontSize: 12,
-            fontWeight: active ? '600' : '400',
-            maxWidth: 56,
-          }}
-        >
-          {name}
-        </Text>
-      </Pressable>
-    );
-  };
+            <Text
+              numberOfLines={2}
+              style={{
+                color: active ? palette.accent : palette.textSecondary,
+                fontSize: 12,
+                fontWeight: active ? '600' : '400',
+                maxWidth: itemWidth,
+              }}
+            >
+              {name}
+            </Text>
+          </Pressable>
+        );
+      }),
+    [
+      categories,
+      catItemW,
+      effectiveCategoryId,
+      catColors,
+      hierarchy,
+      type,
+      palette.accent,
+      palette.onAccent,
+      palette.card,
+      palette.textSecondary,
+      locale,
+    ],
+  );
 
   const divider = <View style={[styles.divider, { backgroundColor: palette.separator }]} />;
   const dateLabel = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
@@ -532,60 +594,62 @@ function RecordForm({
     hour12: false,
   }).format(occurredAt);
 
-  // 详情卡（分类/备注/时间/记账人）。分类始终完整网格展示，且仅分类区在卡内纵向滚动。
-  const detailCardNode = (
-    <View style={[styles.detailCard, { backgroundColor: palette.card }]}>
-      {/* 分类：完整网格；只在此区域滚动，备注／时间／记账人保持可见。 */}
-      <View style={styles.catArea} onLayout={(e) => setCatAreaW(e.nativeEvent.layout.width)}>
-        {categoriesReady ? (
-          <CacheInlineNotice
-            failed={hasSettledRefreshFailure([familyQ, profileQ, categoriesQ, layoutQ, hiddenQ])}
-            updatedAt={Math.min(categoriesQ.dataUpdatedAt, layoutQ.dataUpdatedAt, hiddenQ.dataUpdatedAt)}
-          />
-        ) : null}
-        {(!categoriesReady &&
-          !categoriesTimedOut &&
-          (categoriesQ.isLoading ||
-            layoutQ.isLoading ||
-            hiddenQ.isLoading ||
-            (isNetworkAvailable() &&
-              !familyQ.isError &&
-              !profileQ.isError &&
-              [categoriesQ, layoutQ, hiddenQ].some((query) => query.fetchStatus === 'paused')))) ||
-        !usageLoaded ? (
-          <View style={styles.catLoading}>
-            <ActivityIndicator />
-          </View>
-        ) : !categoriesReady ? (
-          <CategoryLoadError
-            onRetry={() =>
-              Promise.all([
-                familyQ.refetch(),
-                profileQ.refetch(),
-                categoriesQ.refetch(),
-                layoutQ.refetch(),
-                hiddenQ.refetch(),
-              ])
-            }
-          />
-        ) : (
-          <ScrollView style={styles.catScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-            {keepingOriginalGroup ? (
-              <Text style={{ color: palette.textSecondary, fontSize: 12, paddingVertical: Space[2] }}>
-                {t('record.legacyCategoryKept')}
-              </Text>
-            ) : null}
-            {categories.length === 0 && !keepingOriginalGroup ? (
-              <Text style={{ color: palette.textSecondary }}>{t('record.noSubcategories')}</Text>
-            ) : null}
-            {categoryId && !effectiveCategoryId ? (
-              <Text style={{ color: palette.textSecondary }}>{t('common.categoryChanged')}</Text>
-            ) : null}
-            <View style={styles.catGrid}>{categories.map((c) => renderCat(c, catItemW))}</View>
-          </ScrollView>
-        )}
-      </View>
-
+  // 大字号时让整个上方表单滚动，避免金额、备注和分类争抢固定高度。
+  const largeType = fontScale > 1.5;
+  const CategoryList = largeType ? View : ScrollView;
+  const categoryPanel = (
+    <View style={styles.catArea} onLayout={(e) => setCatAreaW(e.nativeEvent.layout.width)}>
+      {categoriesReady ? (
+        <CacheInlineNotice
+          failed={hasSettledRefreshFailure([familyQ, profileQ, categoriesQ, layoutQ, hiddenQ])}
+          updatedAt={Math.min(categoriesQ.dataUpdatedAt, layoutQ.dataUpdatedAt, hiddenQ.dataUpdatedAt)}
+        />
+      ) : null}
+      {(!categoriesReady &&
+        !categoriesTimedOut &&
+        (categoriesQ.isLoading ||
+          layoutQ.isLoading ||
+          hiddenQ.isLoading ||
+          (isNetworkAvailable() &&
+            !familyQ.isError &&
+            !profileQ.isError &&
+            [categoriesQ, layoutQ, hiddenQ].some((query) => query.fetchStatus === 'paused')))) ||
+      !usageLoaded ? (
+        <View style={styles.catLoading}>
+          <ActivityIndicator />
+        </View>
+      ) : !categoriesReady ? (
+        <CategoryLoadError
+          onRetry={() =>
+            Promise.all([
+              familyQ.refetch(),
+              profileQ.refetch(),
+              categoriesQ.refetch(),
+              layoutQ.refetch(),
+              hiddenQ.refetch(),
+            ])
+          }
+        />
+      ) : (
+        <CategoryList style={styles.catScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          {keepingOriginalGroup ? (
+            <Text style={{ color: palette.textSecondary, fontSize: 12, paddingVertical: Space[2] }}>
+              {t('record.legacyCategoryKept')}
+            </Text>
+          ) : null}
+          {categories.length === 0 && !keepingOriginalGroup ? (
+            <Text style={{ color: palette.textSecondary }}>{t('record.noSubcategories')}</Text>
+          ) : null}
+          {categoryId && !effectiveCategoryId ? (
+            <Text style={{ color: palette.textSecondary }}>{t('common.categoryChanged')}</Text>
+          ) : null}
+          <View style={styles.catGrid}>{categoryItems}</View>
+        </CategoryList>
+      )}
+    </View>
+  );
+  const noteRow = (
+    <>
       {divider}
 
       {/* 备注 */}
@@ -593,6 +657,7 @@ function RecordForm({
         <SymbolView name="pencil" tintColor={palette.iconMuted} size={16} />
         <SwiftUITextField
           fillRow
+          scaleWithSystem
           color={palette.textPrimary}
           fontSize={15}
           placeholder={t('record.notePlaceholder')}
@@ -602,115 +667,152 @@ function RecordForm({
           returnKey="done"
         />
       </View>
-
-      {divider}
-
-      {/* 日期、时间和记录人靠左排列，分别打开原生 popover。 */}
-      <View style={styles.toolbar}>
-        <Host style={[styles.toolbarHost, { height: toolbarHeight }]}>
-          <UIScrollView axes="horizontal" showsIndicators>
-            <HStack spacing={Space[1]} alignment="center">
-              <HStack spacing={0}>
-                <Popover isPresented={dateOpen} onIsPresentedChange={setDateOpen} arrowEdge="bottom">
-                  <Popover.Trigger>
-                    <UIButton
-                      label={dateLabel}
-                      systemImage="calendar"
-                      onPress={() => {
-                        setTimeOpen(false);
-                        setMemberOpen(false);
-                        setDateOpen(true);
-                      }}
-                      modifiers={[
-                        padding({ horizontal: 8, vertical: 4 }),
-                        background(palette.cardPill, shapes.capsule()),
-                        frame({ minHeight: 44 }),
-                        tint(palette.accent),
-                        accessibilityLabel(`${t('dates.date')}: ${dateLabel}`),
-                      ]}
-                    />
-                  </Popover.Trigger>
-                  <Popover.Content>
-                    <VStack spacing={8} modifiers={[padding({ all: 16 }), frame({ width: 300 })]}>
-                      <DatePicker
-                        selection={occurredAt}
-                        displayedComponents={['date']}
-                        onDateChange={setOccurredAt}
-                        modifiers={[
-                          datePickerStyle('graphical'),
-                          tint(palette.accent),
-                          labelsHidden(),
-                          environment('locale', NATIVE_LOCALE[locale]),
-                          accessibilityLabel(t('dates.date')),
-                        ]}
-                      />
-                    </VStack>
-                  </Popover.Content>
-                </Popover>
-              </HStack>
-              <HStack spacing={0}>
-                <Popover isPresented={timeOpen} onIsPresentedChange={setTimeOpen}>
-                  <Popover.Trigger>
-                    <UIButton
-                      label={timeLabel}
-                      systemImage="clock"
-                      onPress={() => {
-                        setDateOpen(false);
-                        setMemberOpen(false);
-                        setTimeOpen(true);
-                      }}
-                      modifiers={[
-                        padding({ horizontal: 8, vertical: 4 }),
-                        frame({ width: Math.ceil(TIME_TRIGGER_WIDTH * Math.max(1, fontScale)) }),
-                        background(palette.cardPill, shapes.capsule()),
-                        frame({ minHeight: 44 }),
-                        tint(palette.accent),
-                        accessibilityLabel(`${t('record.time')}: ${timeLabel}`),
-                      ]}
-                    />
-                  </Popover.Trigger>
-                  <Popover.Content>
-                    <VStack spacing={8} modifiers={[padding({ all: 16 }), frame({ width: 220 })]}>
-                      <DatePicker
-                        selection={occurredAt}
-                        displayedComponents={['hourAndMinute']}
-                        onDateChange={setOccurredAt}
-                        modifiers={[
-                          datePickerStyle('wheel'),
-                          labelsHidden(),
-                          environment('locale', NATIVE_LOCALE[locale]),
-                          accessibilityLabel(t('record.time')),
-                        ]}
-                      />
-                    </VStack>
-                  </Popover.Content>
-                </Popover>
-              </HStack>
-              {showRecorder ? (
-                <MemberPopover
-                  members={members}
-                  selectedUserId={recorderUserId}
-                  open={memberOpen}
-                  onOpenChange={(open) => {
-                    if (open) {
-                      setDateOpen(false);
+    </>
+  );
+  const toolbar = (
+    <View style={styles.toolbar}>
+      <Host style={[styles.toolbarHost, { height: toolbarHeight }]}>
+        <UIScrollView axes="horizontal" showsIndicators={false}>
+          <HStack spacing={Space[1]} alignment="center">
+            <HStack spacing={0}>
+              <Popover isPresented={dateOpen} onIsPresentedChange={setDateOpen} arrowEdge="bottom">
+                <Popover.Trigger>
+                  <UIButton
+                    label={dateLabel}
+                    systemImage="calendar"
+                    onPress={() => {
                       setTimeOpen(false);
-                    }
-                    setMemberOpen(open);
-                  }}
-                  onSelect={setRecorderUserId}
-                />
-              ) : null}
+                      setMemberOpen(false);
+                      setDateOpen(true);
+                    }}
+                    modifiers={[
+                      padding({ horizontal: 8, vertical: 4 }),
+                      background(palette.cardPill, shapes.capsule()),
+                      frame({ minHeight: 44 }),
+                      tint(palette.accent),
+                      accessibilityLabel(`${t('dates.date')}: ${dateLabel}`),
+                    ]}
+                  />
+                </Popover.Trigger>
+                <Popover.Content>
+                  <VStack spacing={8} modifiers={[padding({ all: 16 }), frame({ width: 300 })]}>
+                    <DatePicker
+                      selection={occurredAt}
+                      displayedComponents={['date']}
+                      onDateChange={setOccurredAt}
+                      modifiers={[
+                        datePickerStyle('graphical'),
+                        tint(palette.accent),
+                        labelsHidden(),
+                        environment('locale', NATIVE_LOCALE[locale]),
+                        accessibilityLabel(t('dates.date')),
+                      ]}
+                    />
+                  </VStack>
+                </Popover.Content>
+              </Popover>
             </HStack>
-          </UIScrollView>
-        </Host>
-      </View>
+            <HStack spacing={0}>
+              <Popover isPresented={timeOpen} onIsPresentedChange={setTimeOpen}>
+                <Popover.Trigger>
+                  <UIButton
+                    label={timeLabel}
+                    systemImage="clock"
+                    onPress={() => {
+                      setDateOpen(false);
+                      setMemberOpen(false);
+                      setTimeOpen(true);
+                    }}
+                    modifiers={[
+                      padding({ horizontal: 8, vertical: 4 }),
+                      frame({ width: Math.ceil(TIME_TRIGGER_WIDTH * Math.max(1, fontScale)) }),
+                      background(palette.cardPill, shapes.capsule()),
+                      frame({ minHeight: 44 }),
+                      tint(palette.accent),
+                      accessibilityLabel(`${t('record.time')}: ${timeLabel}`),
+                    ]}
+                  />
+                </Popover.Trigger>
+                <Popover.Content>
+                  <VStack spacing={8} modifiers={[padding({ all: 16 }), frame({ width: 220 })]}>
+                    <DatePicker
+                      selection={occurredAt}
+                      displayedComponents={['hourAndMinute']}
+                      onDateChange={setOccurredAt}
+                      modifiers={[
+                        datePickerStyle('wheel'),
+                        labelsHidden(),
+                        environment('locale', NATIVE_LOCALE[locale]),
+                        accessibilityLabel(t('record.time')),
+                      ]}
+                    />
+                  </VStack>
+                </Popover.Content>
+              </Popover>
+            </HStack>
+            {showRecorder ? (
+              <MemberPopover
+                members={members}
+                selectedUserId={recorderUserId}
+                open={memberOpen}
+                onOpenChange={(open) => {
+                  if (open) {
+                    setDateOpen(false);
+                    setTimeOpen(false);
+                  }
+                  setMemberOpen(open);
+                }}
+                onSelect={setRecorderUserId}
+              />
+            ) : null}
+          </HStack>
+        </UIScrollView>
+      </Host>
+      <Pressable
+        accessibilityRole="switch"
+        accessibilityLabel={t('record.calculator')}
+        accessibilityState={{ checked: calculatorMode }}
+        onPress={toggleCalculator}
+        style={[styles.calculatorToggle, { backgroundColor: calculatorMode ? palette.cardPill : 'transparent' }]}
+      >
+        <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
+          <Rect
+            x={4}
+            y={2}
+            width={16}
+            height={20}
+            rx={3}
+            stroke={calculatorMode ? palette.accent : palette.iconMuted}
+            strokeWidth={1.7}
+          />
+          <Line
+            x1={7}
+            y1={7}
+            x2={17}
+            y2={7}
+            stroke={calculatorMode ? palette.accent : palette.iconMuted}
+            strokeWidth={1.7}
+          />
+          {[8, 12, 16].flatMap((x) =>
+            [12, 17].map((y) => (
+              <Circle
+                key={`${x}-${y}`}
+                cx={x}
+                cy={y}
+                r={1}
+                fill={calculatorMode ? palette.accent : palette.iconMuted}
+              />
+            )),
+          )}
+        </Svg>
+      </Pressable>
     </View>
   );
 
+  const FormBody = largeType ? ScrollView : View;
   return (
     <View style={[styles.root, { backgroundColor: palette.base }]} onAccessibilityEscape={onClose}>
-      <View style={styles.formArea}>
+      <FormBody style={styles.formArea} keyboardShouldPersistTaps="handled">
         {/* 居中抓手（替代「取消」：拖拽 / 下滑收起，由 pageSheet 原生处理） */}
         <View style={styles.grabberWrap}>
           <View style={[styles.grabber, { backgroundColor: palette.separator }]} />
@@ -719,7 +821,7 @@ function RecordForm({
         {/* 标题行：标题居中（删除入口走列表左滑，DESIGN §9.9：非保存动作不放标题两侧） */}
         <View style={styles.topBar}>
           <View style={styles.topActionSpacer} />
-          <Text style={[styles.topTitle, { color: palette.textPrimary }]}>
+          <Text maxFontSizeMultiplier={1.8} style={[styles.topTitle, { color: palette.textPrimary }]}>
             {editing ? t('record.editTitle') : t('record.title')}
           </Text>
           <View style={styles.topActionSpacer} />
@@ -743,45 +845,131 @@ function RecordForm({
         </Host>
 
         {/* 大号金额（收入绿 / 支出红） */}
-        <View style={styles.amountRow}>
-          <Text style={[styles.amountSign, { color: amountColor }]}>{`${sign}${symbol}`}</Text>
-          <Text style={[styles.amountInt, { color: amountColor }]}>{parts.integer}</Text>
-          {parts.hasDot ? <Text style={[styles.amountDec, { color: amountColor }]}>{`.${parts.decimal}`}</Text> : null}
+        <View style={[styles.amountRow, largeType && styles.compactAmount]}>
+          <Text
+            maxFontSizeMultiplier={1.65}
+            adjustsFontSizeToFit
+            numberOfLines={1}
+            style={[styles.amountInt, { color: amountColor }]}
+          >
+            {shownAmount === null ? (
+              '—'
+            ) : (
+              <>
+                <Text style={styles.amountSign}>{`${sign}${symbol}`}</Text>
+                {parts.integer}
+                {parts.hasDot && <Text style={styles.amountDec}>{`.${parts.decimal}`}</Text>}
+              </>
+            )}
+          </Text>
+        </View>
+        <View style={styles.expressionSlot}>
+          <ScrollView
+            ref={expressionScroll}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ flexGrow: 0 }}
+            contentContainerStyle={styles.expressionContent}
+            onContentSizeChange={() => expressionScroll.current?.scrollToEnd({ animated: false })}
+          >
+            <Text style={[styles.expression, { color: palette.textSecondary }]}>
+              {calculatorMode && calculation.hasOperator ? expression : ''}
+            </Text>
+          </ScrollView>
+          {calculatorMode && calculation.error && (
+            <Text accessibilityRole="alert" style={[styles.expression, { color: palette.textSecondary }]}>
+              {t(`record.calculatorError.${calculation.error}`)}
+            </Text>
+          )}
         </View>
 
-        {/* 详情卡固定在 dock 上方；只让分类区占用弹性高度并滚动。 */}
-        <View style={styles.middleFlex}>{detailCardNode}</View>
-      </View>
+        <View style={[styles.detailCard, { backgroundColor: palette.card }]}>
+          {largeType && noteRow}
+          {categoryPanel}
+          {!largeType && (
+            <>
+              {noteRow}
+              {divider}
+              {toolbar}
+            </>
+          )}
+        </View>
+      </FormBody>
+      {largeType && <View style={[styles.pinnedToolbar, { backgroundColor: palette.card }]}>{toolbar}</View>}
 
       {/* pageSheet 已为 Home Indicator 预留安全区；dock 不重复叠加 inset，才能贴近 sheet 底部。 */}
       <View style={styles.bottomDock}>
-        <View style={styles.keypad}>
-          {KEY_ROWS.map((row, ri) => (
-            <View key={ri} style={styles.keyRow}>
-              {row.map((k) => (
-                <Pressable
-                  key={k}
-                  style={({ pressed }) => [styles.key, { backgroundColor: pressed ? palette.separator : palette.card }]}
-                  onPress={() => press(k)}
-                >
-                  {k === '⌫' ? (
-                    <SymbolView name="delete.left" tintColor={palette.textPrimary} size={24} />
-                  ) : (
-                    <Text style={[styles.keyText, { color: palette.textPrimary }]}>{k}</Text>
-                  )}
-                </Pressable>
+        <View style={styles.keypadContainer}>
+          {(reducedMotion !== false ? [calculatorMode] : [false, true]).map((isCalculator) => (
+            <Animated.View
+              key={reducedMotion !== false ? 'static-keyboard' : String(isCalculator)}
+              pointerEvents={!flipping && calculatorMode === isCalculator ? 'auto' : 'none'}
+              accessibilityElementsHidden={flipping || calculatorMode !== isCalculator}
+              importantForAccessibility={flipping || calculatorMode !== isCalculator ? 'no-hide-descendants' : 'auto'}
+              style={[
+                styles.keypad,
+                styles.keypadFace,
+                reducedMotion !== false ? undefined : isCalculator ? calculatorFace : normalFace,
+              ]}
+            >
+              {KEY_ROWS.map((row, ri) => (
+                <View key={ri} style={styles.keyRow}>
+                  {[...row, ...(isCalculator ? ['÷×−+'[ri]] : [])].map((k) => (
+                    <Pressable
+                      key={k}
+                      accessibilityRole="button"
+                      accessibilityLabel={k === '⌫' ? t('record.calculatorDelete') : k}
+                      style={({ pressed }) => [
+                        styles.key,
+                        {
+                          backgroundColor:
+                            isCalculator && '+−×÷'.includes(k)
+                              ? pressed
+                                ? palette.secondaryButton.pressed
+                                : palette.accentTint
+                              : pressed
+                                ? palette.separator
+                                : palette.card,
+                        },
+                      ]}
+                      onPress={() => {
+                        setAttemptedExit(false);
+                        setRaw((previous) => pressCalculator(previous, k));
+                      }}
+                    >
+                      {k === '⌫' ? (
+                        <SymbolView name="delete.left" tintColor={palette.textPrimary} size={24} />
+                      ) : (
+                        <Text
+                          adjustsFontSizeToFit
+                          numberOfLines={1}
+                          maxFontSizeMultiplier={1.45}
+                          style={[
+                            styles.keyText,
+                            { color: isCalculator && '+−×÷'.includes(k) ? palette.accent : palette.textPrimary },
+                          ]}
+                        >
+                          {k}
+                        </Text>
+                      )}
+                    </Pressable>
+                  ))}
+                </View>
               ))}
-            </View>
+            </Animated.View>
           ))}
         </View>
 
-        <SwiftUIPrimaryButton
-          label={t('common.save')}
-          onPress={handleSave}
-          disabled={!canSave}
-          busy={saving}
-          style={styles.save}
-        />
+        <View style={styles.saveDock}>
+          <SwiftUIPrimaryButton
+            label={t('common.save')}
+            onPress={() => {
+              if (!flipping) void handleSave();
+            }}
+            disabled={!canSave}
+            busy={saving}
+          />
+        </View>
       </View>
 
       {continueToast ? (
@@ -803,10 +991,18 @@ const styles = StyleSheet.create({
   topTitle: { fontSize: 17, fontWeight: '600' },
   segmentHost: { height: 34, marginTop: Space[2] },
   amountRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', paddingVertical: Space[5] },
+  compactAmount: { paddingVertical: Space[3] },
   amountSign: { fontSize: 28, fontWeight: '700', fontVariant: ['tabular-nums'] },
   amountInt: { fontSize: 48, fontWeight: '700', fontVariant: ['tabular-nums'] },
   amountDec: { fontSize: 28, fontWeight: '400', fontVariant: ['tabular-nums'] },
-  middleFlex: { flex: 1, minHeight: 0 },
+  expressionSlot: { marginTop: -Space[3], marginBottom: Space[2], minHeight: 18 },
+  expressionContent: { flexGrow: 1, justifyContent: 'center' },
+  expression: {
+    textAlign: 'center',
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
+  },
+  pinnedToolbar: { paddingHorizontal: Space[4], borderRadius: Radius.lg },
   detailCard: { flex: 1, minHeight: 0, borderRadius: Radius.lg, paddingHorizontal: Space[4] },
   catArea: { flex: 1, minHeight: 0 },
   catScroll: { flex: 1 },
@@ -831,9 +1027,18 @@ const styles = StyleSheet.create({
   rowInner: { flexDirection: 'row', alignItems: 'center', gap: Space[2], paddingVertical: Space[3], minHeight: 48 },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: Space[2], minHeight: 48 },
   toolbarHost: { flex: 1, minWidth: 0 },
+  calculatorToggle: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Radius.full,
+  },
   // pageSheet 自带安全区，额外留白用于避免按钮与底部圆角贴合。
   bottomDock: { paddingTop: Space[2], paddingBottom: Space[8] },
+  keypadContainer: { height: 4 * 50 + 3 * Space[2], overflow: 'hidden' },
   keypad: { gap: Space[2] },
+  keypadFace: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   keyRow: { flexDirection: 'row', gap: Space[2] },
   key: {
     flex: 1,
@@ -847,5 +1052,5 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
   },
   keyText: { fontSize: 26, fontWeight: '500', fontVariant: ['tabular-nums'] },
-  save: { marginTop: Space[3] },
+  saveDock: { marginTop: Space[3] },
 });

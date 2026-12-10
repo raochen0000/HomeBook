@@ -19,7 +19,7 @@ import {
   textInputAutocapitalization,
 } from '@expo/ui/swift-ui/modifiers';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { I18nManager, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { I18nManager, useWindowDimensions, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { usePalette } from '@/constants/design';
 import { t } from '@/i18n/instance';
@@ -59,6 +59,7 @@ export function SwiftUITextField({
   fontSize = 16,
   autoFocus = false,
   fillRow = false,
+  scaleWithSystem = false,
   style,
 }: {
   value: string;
@@ -79,10 +80,15 @@ export function SwiftUITextField({
   fontSize?: number;
   autoFocus?: boolean;
   fillRow?: boolean;
+  scaleWithSystem?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const palette = usePalette();
-  const lineHeight = singleLineHeight(fontSize);
+  const { fontScale } = useWindowDimensions();
+  const textSize = scaleWithSystem ? fontSize * fontScale : fontSize;
+  const lineHeight = scaleWithSystem
+    ? Math.max(singleLineHeight(fontSize), Math.ceil(textSize * 1.3))
+    : singleLineHeight(fontSize);
   const text = useNativeState(value);
   const lastEdit = useRef(value);
   const [focused, setFocused] = useState(false);
@@ -121,7 +127,7 @@ export function SwiftUITextField({
     modifiers: [
       accessibilityLabel(label),
       textFieldStyle('plain'),
-      font({ size: fontSize }),
+      font({ size: textSize }),
       lineLimit(1),
       frame({ height: lineHeight, alignment: 'center' }),
       foregroundColor(color),
@@ -144,6 +150,7 @@ export function SwiftUITextField({
       <View pointerEvents="box-none" style={[styles.field, { height: lineHeight }]}>
         {value.length === 0 ? (
           <Text
+            allowFontScaling={!scaleWithSystem}
             accessible={false}
             importantForAccessibility="no"
             numberOfLines={1}
@@ -153,7 +160,7 @@ export function SwiftUITextField({
               {
                 height: lineHeight,
                 lineHeight,
-                fontSize,
+                fontSize: textSize,
                 color: palette.textHint,
                 textAlign: placeholderTextAlign(align),
               },

@@ -298,6 +298,14 @@ const zhHans = {
     usedCaptionMasked: '已用 {{symbol}}•••• / {{symbol}}•••• · 距月底 {{days}} 天',
   },
   record: {
+    calculator: '计算器',
+    calculatorDelete: '删除',
+    calculatorError: {
+      incomplete: '请输入下一个数',
+      division: '除数不能为零',
+      range: '金额超出范围',
+      negative: '金额不能为负数',
+    },
     title: '记一笔',
     editTitle: '编辑流水',
     notePlaceholder: '加个备注…',
