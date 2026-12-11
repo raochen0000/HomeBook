@@ -623,35 +623,6 @@ export function PulseCard({
         />
         <ProgressCaption hidden={hidden} usedCents={usedCents} totalCents={totalCents} daysLeft={daysLeft} />
       </VStack>
-      {/* 分隔线 + 本月结余（概览口径，无环比） */}
-      <HStack spacing={0} modifiers={[padding({ top: Space[2] })]}>
-        <HStack
-          spacing={0}
-          modifiers={[frame({ height: 0.5 }), frame({ maxWidth: 9999 }), background(palette.separator)]}
-        >
-          <Spacer />
-        </HStack>
-      </HStack>
-      <HStack
-        spacing={0}
-        alignment="center"
-        modifiers={[
-          padding({ top: Space[1] }),
-          frame({ height: Typography.amountRow.lineHeight, alignment: 'center' }),
-        ]}
-      >
-        <Text modifiers={[font({ size: 14 }), foregroundColor(palette.textSecondary)]}>{t('home.monthBalance')}</Text>
-        <Spacer />
-        <MaskOrAmount
-          cents={balanceCents}
-          sign={signForNet(balanceCents)}
-          color={palette.textPrimary}
-          integerSize={17}
-          decimalSize={13}
-          weight="semibold"
-          hidden={hidden}
-        />
-      </HStack>
     </VStack>
   );
 }

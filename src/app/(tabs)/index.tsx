@@ -36,6 +36,10 @@ import { scheduleOnRN } from 'react-native-worklets';
 import {
   DEFAULT_ACCOUNTING_PREFS,
   useAccountingPrefs,
+  useBudget,
+  useBudgetProgress,
+  useHiddenCategoryIds,
+  useReportAnalytics,
   useAllCategories,
   useCategoryLayout,
   useFamilyMembers,
@@ -59,7 +63,13 @@ import {
   type AvatarInfo,
   type RowData,
 } from '@/features/home/components';
-import { resolveHomeOverview } from '@/features/home/home-dashboard';
+import {
+  getHomeCalendar,
+  nearestBudgetCategory,
+  resolveHomeOverview,
+  retryHomeMetric,
+} from '@/features/home/home-dashboard';
+import { HomeMetricCards } from '@/features/home/metric-cards';
 import { flattenHomeTransactionPages } from '@/features/home/home-data';
 import { TransactionDetailSheet } from '@/features/home/transaction-detail-sheet';
 import { useAvatarFiles } from '@/features/home/use-avatar-files';
@@ -69,8 +79,7 @@ import { HeaderSearchButton } from '@/features/search/search-provider';
 import { HOME_HEADER_ESTIMATED_HEIGHT, useManualCollapsibleHeader } from '@/features/shared/use-collapsible-header';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
 import { useSession } from '@/lib/auth';
-import { daysToMonthEnd } from '@/lib/budget';
-import { isNetworkAvailable } from '@/lib/query-network';
+import { isNetworkAvailable, requestNetworkRecovery } from '@/lib/query-network';
 import { buildCategoryHierarchy, displayedCategoryColorKey } from '@/lib/category-hierarchy';
 import { categorySwatchColor, categorySymbol } from '@/lib/category-style';
 import {
@@ -247,17 +256,117 @@ export default function HomeScreen() {
   const familyQ = useMyFamily();
   const membersQ = useFamilyMembers();
   const categoriesQ = useAllCategories();
+  const hiddenCategoriesQ = useHiddenCategoryIds();
   const layoutQ = useCategoryLayout();
   const categoryHierarchy = useMemo(
     () => buildCategoryHierarchy(categoriesQ.data ?? [], layoutQ.data ?? []),
     [categoriesQ.data, layoutQ.data],
   );
-  const period = currentPeriod();
+  const { width: screenWidth, fontScale } = useWindowDimensions();
+  const [calendarNow, setCalendarNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setCalendarNow(new Date()), 60_000);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setCalendarNow(new Date());
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, []);
+  const calendar = getHomeCalendar(familyQ.data, calendarNow);
+  // A fallback key is never queried until the household time zone is available.
+  const period = calendar?.period ?? currentPeriod(calendarNow);
   const prevPeriodStr = previousPeriod(period);
   const familyId = familyQ.data?.id ?? profileQ.data?.current_family_id ?? null;
-  const dashboardQ = useHomeDashboard(period, !!session);
-  const previousDashboardQ = useHomeDashboard(prevPeriodStr, !!session && new Date().getDate() <= 7);
+  const dashboardQ = useHomeDashboard(period, !!session && !!calendar);
+  const previousDashboardQ = useHomeDashboard(prevPeriodStr, !!session && !!calendar && calendar.today.getDate() <= 7);
   const transactionsQ = useHomeTransactionFeed(familyId);
+  const hasCurrentBudget =
+    !!calendar &&
+    !!familyQ.data &&
+    dashboardQ.data?.family_id === familyQ.data.id &&
+    (dashboardQ.data?.budget_total_amount ?? 0) > 0;
+  const budgetQ = useBudget(period, hasCurrentBudget);
+  const budgetProgressQ = useBudgetProgress(period, hasCurrentBudget);
+  const todayQ = useReportAnalytics(
+    {
+      start: calendar?.todayKey ?? '',
+      end: calendar?.tomorrowKey ?? '',
+      previousStart: calendar?.yesterdayKey ?? '',
+      historyStart: calendar?.yesterdayKey ?? '',
+      memberIds: [],
+      categoryIds: [],
+    },
+    hasCurrentBudget,
+  );
+  const nearest =
+    budgetQ.data && budgetProgressQ.data && categoriesQ.data && hiddenCategoriesQ.data
+      ? nearestBudgetCategory(
+          budgetQ.data.categories,
+          budgetProgressQ.data.byCategory,
+          categoriesQ.data,
+          hiddenCategoriesQ.data,
+        )
+      : null;
+  const nearestCategory = nearest
+    ? (categoriesQ.data ?? []).find((category) => category.id === nearest.category_id)
+    : null;
+  const metricCategory =
+    nearest && nearestCategory
+      ? {
+          name: displayCategoryName(nearestCategory.name, nearestCategory.is_system),
+          symbol: categorySymbol(nearestCategory.icon, 'expense'),
+          used: nearest.used,
+          amount: nearest.amount,
+        }
+      : null;
+  const [retryingMetric, setRetryingMetric] = useState<'today' | 'category' | null>(null);
+  const metricRetryInFlight = useRef(false);
+  const metricMounted = useRef(true);
+  useEffect(() => {
+    metricMounted.current = true;
+    return () => {
+      metricMounted.current = false;
+    };
+  }, []);
+  const retryMetric = async (metric: 'today' | 'category') => {
+    if (metricRetryInFlight.current) return;
+    metricRetryInFlight.current = true;
+    setRetryingMetric(metric);
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let active = true;
+    try {
+      await Promise.race([
+        retryHomeMetric({
+          recover: async () => (await requestNetworkRecovery()) && active && metricMounted.current,
+          isReady: () => active && metricMounted.current && onlineManager.isOnline(),
+          identityFailed: familyQ.isError || profileQ.isError,
+          refreshIdentity: () =>
+            Promise.allSettled([familyQ.refetch({ cancelRefetch: false }), profileQ.refetch({ cancelRefetch: false })]),
+          refreshMetric: () =>
+            metric === 'today'
+              ? todayQ.refetch({ cancelRefetch: false })
+              : Promise.allSettled([
+                  budgetQ.refetch({ cancelRefetch: false }),
+                  budgetProgressQ.refetch({ cancelRefetch: false }),
+                  categoriesQ.refetch({ cancelRefetch: false }),
+                  hiddenCategoriesQ.refetch({ cancelRefetch: false }),
+                ]),
+        }),
+        new Promise<void>((resolve) => {
+          timeout = setTimeout(resolve, 8_000);
+        }),
+      ]);
+    } catch {
+      // A failed retry keeps the card's recoverable error state.
+    } finally {
+      active = false;
+      if (timeout) clearTimeout(timeout);
+      metricRetryInFlight.current = false;
+      if (metricMounted.current) setRetryingMetric(null);
+    }
+  };
 
   // 记账设置偏好（accounting_preferences，个人级）：金额隐私 + 首页月度总结横幅开关等。
   const accountingPrefsQ = useAccountingPrefs();
@@ -267,10 +376,14 @@ export default function HomeScreen() {
   // 脉搏卡只消费完整账期的服务端概览；不再依赖首页流水首屏页。
   // 无家庭时 RPC 成功但无行，data 为 null；这是空态，不能继续显示「加载中」。
   const identityUnavailable = !isNetworkAvailable() || familyQ.isError || profileQ.isError;
+  const dashboardMatchesFamily = !dashboardQ.data || dashboardQ.data.family_id === familyQ.data?.id;
   const overview = resolveHomeOverview({
-    isPending: dashboardQ.isPending,
-    isError: dashboardQ.isError || (dashboardQ.fetchStatus === 'paused' && identityUnavailable),
-    data: dashboardQ.data,
+    isPending: familyQ.data === null ? false : !calendar || dashboardQ.isPending || !dashboardMatchesFamily,
+    isError:
+      (!calendar && familyQ.data !== null && (identityUnavailable || !!familyQ.data)) ||
+      dashboardQ.isError ||
+      (dashboardQ.fetchStatus === 'paused' && identityUnavailable),
+    data: familyQ.data === null ? null : calendar && dashboardMatchesFamily ? dashboardQ.data : undefined,
   });
 
   // 月初「上月总结来啦」轻提醒（前 7 天，且上月有记账）。
@@ -279,7 +392,8 @@ export default function HomeScreen() {
   // 月度总结横幅入口可在「记账设置」关闭（show_monthly_summary_entry，默认开）。
   const showLastMonthReminder =
     accountingPrefs.show_monthly_summary_entry &&
-    new Date().getDate() <= 7 &&
+    !!calendar &&
+    calendar.today.getDate() <= 7 &&
     prevMonthHasData &&
     !lastMonthReminderDismissed;
 
@@ -314,23 +428,27 @@ export default function HomeScreen() {
   // 月末计数提示条的「已关闭」记忆：关掉后本月内不再出现。
   const [countBannerDismissed, setCountBannerDismissed] = useState(false);
   useEffect(() => {
+    let active = true;
     AsyncStorage.getItem(COUNT_BANNER_DISMISSED_KEY).then((v) => {
-      if (v === currentPeriod()) setCountBannerDismissed(true);
+      if (active) setCountBannerDismissed(v === period);
     });
-  }, []);
-  const dismissCountBanner = useCallback(() => {
-    AsyncStorage.setItem(COUNT_BANNER_DISMISSED_KEY, currentPeriod());
+    return () => {
+      active = false;
+    };
+  }, [period]);
+  const dismissCountBanner = () => {
+    AsyncStorage.setItem(COUNT_BANNER_DISMISSED_KEY, period);
     setCountBannerDismissed(true);
-  }, []);
+  };
   useEffect(() => {
     AsyncStorage.getItem(LAST_MONTH_REMINDER_DISMISSED_KEY).then((v) => {
       setLastMonthReminderDismissed(v === prevPeriodStr);
     });
   }, [prevPeriodStr]);
-  const dismissLastMonthReminder = useCallback(() => {
+  const dismissLastMonthReminder = () => {
     AsyncStorage.setItem(LAST_MONTH_REMINDER_DISMISSED_KEY, prevPeriodStr);
     setLastMonthReminderDismissed(true);
-  }, [prevPeriodStr]);
+  };
 
   const transactions = useMemo(
     () => flattenHomeTransactionPages(transactionsQ.data?.pages ?? []),
@@ -465,11 +583,12 @@ export default function HomeScreen() {
     ]);
   };
 
-  const month = new Date().getMonth() + 1;
+  const month = (calendar?.today ?? calendarNow).getMonth() + 1;
   // 月末（25 日~月底）才展示「家里记下 N 笔」计数条，且本月未被关闭；月初提醒优先。
   const showCountBanner =
     !showLastMonthReminder &&
-    new Date().getDate() >= 25 &&
+    !!calendar &&
+    calendar.today.getDate() >= 25 &&
     (dashboardQ.data?.transaction_count ?? 0) > 0 &&
     !countBannerDismissed;
   const noFamily =
@@ -497,7 +616,7 @@ export default function HomeScreen() {
                 listStyle('insetGrouped'),
                 listSectionSpacing(Space[3]),
                 ...(scrollGeometry ? [scrollGeometry] : []),
-                ...(showEmptyLedger ? [scrollDisabled(true)] : []),
+                ...(showEmptyLedger ? [scrollDisabled(!hasCurrentBudget)] : []),
               ]}
             >
               {/* 顶部 Hero/横幅走 insetGrouped 原生单行 Section，由系统 row 背景负责圆角。 */}
@@ -518,7 +637,7 @@ export default function HomeScreen() {
                 {overview.status === 'ready' || overview.status === 'empty' ? (
                   <PulseCard
                     {...overview.pulse}
-                    daysLeft={daysToMonthEnd()}
+                    daysLeft={calendar ? calendar.daysInMonth - calendar.today.getDate() : 0}
                     hidden={amountsHidden}
                     onToggleHidden={toggleAmounts}
                     onPress={() => openSummary(period)}
@@ -543,13 +662,68 @@ export default function HomeScreen() {
                         onPress={() => {
                           void familyQ.refetch();
                           void profileQ.refetch();
-                          void dashboardQ.refetch();
+                          if (calendar) void dashboardQ.refetch();
                         }}
                       />
                     ) : null}
                   </VStack>
                 )}
               </Section>
+              {hasCurrentBudget && dashboardQ.data ? (
+                <Section modifiers={[listRowBackground(palette.base), listRowSeparator('hidden')]}>
+                  <VStack modifiers={[listRowInsets({ top: 0, bottom: 0, leading: 0, trailing: 0 })]}>
+                    <HomeMetricCards
+                      width={screenWidth - 40}
+                      stacked={fontScale >= 1.4}
+                      fontScale={fontScale}
+                      totalCents={dashboardQ.data.budget_total_amount ?? 0}
+                      daysInMonth={calendar?.daysInMonth ?? 1}
+                      today={
+                        todayQ.data
+                          ? { status: 'ready', value: todayQ.data.summary.expenseNormalAmount }
+                          : {
+                              status:
+                                retryingMetric === 'today'
+                                  ? 'loading'
+                                  : todayQ.isError || todayQ.fetchStatus === 'paused'
+                                    ? 'error'
+                                    : 'loading',
+                            }
+                      }
+                      category={
+                        budgetQ.data && budgetProgressQ.data && categoriesQ.data && hiddenCategoriesQ.data
+                          ? { status: 'ready', value: metricCategory }
+                          : {
+                              status:
+                                retryingMetric === 'category'
+                                  ? 'loading'
+                                  : budgetQ.isError ||
+                                      budgetProgressQ.isError ||
+                                      categoriesQ.isError ||
+                                      hiddenCategoriesQ.isError ||
+                                      budgetQ.fetchStatus === 'paused' ||
+                                      budgetProgressQ.fetchStatus === 'paused' ||
+                                      categoriesQ.fetchStatus === 'paused' ||
+                                      hiddenCategoriesQ.fetchStatus === 'paused'
+                                    ? 'error'
+                                    : 'loading',
+                            }
+                      }
+                      incomeCents={dashboardQ.data.income_amount}
+                      expenseCents={dashboardQ.data.expense_amount}
+                      balanceCents={dashboardQ.data.balance_amount}
+                      hidden={amountsHidden}
+                      retryToday={() => void retryMetric('today')}
+                      retryCategory={() => void retryMetric('category')}
+                    />
+                  </VStack>
+                </Section>
+              ) : null}
+              {showEmptyLedger && hasCurrentBudget ? (
+                <Section modifiers={[listRowBackground(palette.base), listRowSeparator('hidden')]}>
+                  <EndOfListHint text={`${t('home.emptyTitle')} · ${t('home.emptyHint')}`} />
+                </Section>
+              ) : null}
               {showLastMonthReminder ? (
                 <Section modifiers={[listRowBackground(palette.state.info.surface), listRowSeparator('hidden')]}>
                   <InsightBanner
@@ -587,7 +761,7 @@ export default function HomeScreen() {
                       onPress={() => {
                         void familyQ.refetch();
                         void profileQ.refetch();
-                        void dashboardQ.refetch();
+                        if (calendar) void dashboardQ.refetch();
                         if (familyId) void transactionsQ.refetch();
                       }}
                     />
@@ -657,7 +831,7 @@ export default function HomeScreen() {
           </Host>
         ) : null}
 
-        {showEmptyLedger ? (
+        {showEmptyLedger && !hasCurrentBudget ? (
           <View
             pointerEvents="none"
             accessible

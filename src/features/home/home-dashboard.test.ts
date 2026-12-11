@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { resolveHomeOverview, toPulseCardData, type HomeDashboard } from './home-dashboard';
+import {
+  dailyBudget,
+  balanceBarLabelPlacement,
+  getHomeCalendar,
+  nearestBudgetCategory,
+  retryHomeMetric,
+  resolveHomeOverview,
+  toPulseCardData,
+  type HomeDashboard,
+} from './home-dashboard';
 
 const dashboard: HomeDashboard = {
   family_id: 'family-1',
@@ -103,5 +112,138 @@ describe('home overview view', () => {
         },
       }).status,
     ).toBe('ready');
+  });
+});
+
+describe('home metric calculations', () => {
+  it('rounds daily allowance in cents and preserves an overage', () => {
+    expect(dailyBudget(100_000, 31, 5000)).toEqual({ allowanceCents: 3226, remainingCents: -1774 });
+    expect(dailyBudget(100, 28, 0)).toEqual({ allowanceCents: 4, remainingCents: 4 });
+  });
+
+  it('selects the highest budget usage including overspending, with a stable tie', () => {
+    const categories = [
+      { category_id: 'b', amount: 100 },
+      { category_id: 'a', amount: 200 },
+      { category_id: 'c', amount: 0 },
+    ];
+    const choose = (items: typeof categories, usage: ReadonlyMap<string, number>) =>
+      nearestBudgetCategory(
+        items,
+        usage,
+        items.map((item) => ({ id: item.category_id, status: 'active', type: 'expense' })),
+        new Set(),
+      );
+    expect(
+      choose(
+        categories,
+        new Map([
+          ['a', 220],
+          ['b', 90],
+        ]),
+      )?.category_id,
+    ).toBe('a');
+    expect(
+      choose(
+        categories,
+        new Map([
+          ['a', 160],
+          ['b', 80],
+        ]),
+      )?.category_id,
+    ).toBe('a');
+    expect(
+      choose(
+        categories,
+        new Map([
+          ['a', 16],
+          ['b', 10],
+        ]),
+      )?.category_id,
+    ).toBe('b');
+    expect(choose(categories, new Map())?.category_id).toBe('a');
+    expect(choose([], new Map())).toBeNull();
+    expect(choose([{ category_id: 'c', amount: 0 }], new Map())).toBeNull();
+  });
+
+  it('excludes hidden or archived categories before choosing the highest budget usage', () => {
+    const budgets = [
+      { category_id: 'archived', amount: 100 },
+      { category_id: 'hidden', amount: 100 },
+      { category_id: 'visible', amount: 100 },
+    ];
+    const usage = new Map([
+      ['archived', 200],
+      ['hidden', 150],
+      ['visible', 20],
+    ]);
+    const categories = [
+      { id: 'archived', status: 'archived', type: 'expense' },
+      { id: 'hidden', status: 'active', type: 'expense' },
+      { id: 'visible', status: 'active', type: 'expense' },
+    ];
+
+    expect(nearestBudgetCategory(budgets, usage, categories, new Set(['hidden']))?.category_id).toBe('visible');
+    expect(nearestBudgetCategory(budgets, usage, categories, new Set(['hidden', 'visible']))).toBeNull();
+  });
+
+  it('waits for the family time zone and uses its calendar at a month boundary', () => {
+    const now = new Date('2026-03-01T00:30:00Z');
+    expect(getHomeCalendar(undefined, now)).toBeNull();
+    expect(getHomeCalendar(null, now)).toBeNull();
+    expect(getHomeCalendar({ timezone: 'America/Los_Angeles' }, now)).toMatchObject({
+      period: '2026-02',
+      todayKey: '2026-02-28',
+      yesterdayKey: '2026-02-27',
+      tomorrowKey: '2026-03-01',
+      daysInMonth: 28,
+    });
+    expect(getHomeCalendar({ timezone: 'Asia/Shanghai' }, now)).toMatchObject({
+      period: '2026-03',
+      todayKey: '2026-03-01',
+      daysInMonth: 31,
+    });
+  });
+
+  it('keeps bar text entirely on the fill, the empty track, or outside when neither fits', () => {
+    expect(balanceBarLabelPlacement(100, 80, 55)).toBe('fill');
+    expect(balanceBarLabelPlacement(100, 20, 55)).toBe('track');
+    expect(balanceBarLabelPlacement(100, 50, 55)).toBe('outside');
+    expect(balanceBarLabelPlacement(100, 0, 55)).toBe('track');
+  });
+
+  it('recovers connectivity and verifies the family before retrying a metric', async () => {
+    let ready = false;
+    const recover = vi.fn(async () => true);
+    const refreshIdentity = vi.fn(async () => {
+      ready = true;
+    });
+    const refreshMetric = vi.fn(async () => {});
+    await retryHomeMetric({ recover, isReady: () => ready, identityFailed: false, refreshIdentity, refreshMetric });
+    expect(refreshIdentity).toHaveBeenCalledOnce();
+    expect(refreshMetric).toHaveBeenCalledOnce();
+    expect(refreshIdentity.mock.invocationCallOrder[0]).toBeLessThan(refreshMetric.mock.invocationCallOrder[0]);
+  });
+
+  it('does not retry a family metric when recovery or family verification fails', async () => {
+    const refreshIdentity = vi.fn(async () => {});
+    const refreshMetric = vi.fn(async () => {});
+    await retryHomeMetric({
+      recover: async () => false,
+      isReady: () => false,
+      identityFailed: false,
+      refreshIdentity,
+      refreshMetric,
+    });
+    expect(refreshIdentity).not.toHaveBeenCalled();
+    await retryHomeMetric({
+      recover: async () => true,
+      isReady: () => false,
+      identityFailed: false,
+      refreshIdentity,
+      refreshMetric,
+    });
+    expect(refreshIdentity).toHaveBeenCalledOnce();
+    expect(refreshMetric).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,6 @@
+import { calendarDateInTimeZone, currentPeriodInTimeZone } from '@/lib/format';
+import { addDays, localDateKey } from '@/lib/local-date';
+
 export type HomeDashboard = {
   family_id: string;
   is_owner: boolean;
@@ -67,4 +70,71 @@ export function resolveHomeOverview(input: {
   if (input.isError) return { status: 'error' };
   if (input.isPending) return { status: 'loading' };
   return { status: 'empty', pulse: EMPTY_PULSE };
+}
+
+/** 日均额度按分四舍五入；负值表示今天超出日均额度。 */
+export function dailyBudget(totalCents: number, daysInMonth: number, todayExpenseCents: number) {
+  const allowanceCents = Math.round(totalCents / daysInMonth);
+  return { allowanceCents, remainingCents: allowanceCents - todayExpenseCents };
+}
+
+/** 文字须完整落在填充或空轨道；两边都不足时放在图表上方。 */
+export function balanceBarLabelPlacement(
+  width: number,
+  filled: number,
+  labelWidth: number,
+): 'fill' | 'track' | 'outside' {
+  if (filled >= labelWidth) return 'fill';
+  if (width - filled >= labelWidth) return 'track';
+  return 'outside';
+}
+
+/** 先恢复连接，再确认家庭查询的身份门禁，最后重试指标。 */
+export async function retryHomeMetric(input: {
+  recover: () => Promise<boolean>;
+  isReady: () => boolean;
+  identityFailed: boolean;
+  refreshIdentity: () => Promise<unknown>;
+  refreshMetric: () => Promise<unknown>;
+}): Promise<void> {
+  if (!(await input.recover())) return;
+  if (!input.isReady() || input.identityFailed) await input.refreshIdentity();
+  if (input.isReady()) await input.refreshMetric();
+}
+
+/** 家庭时区未就绪时不能用设备时间推断账期。 */
+export function getHomeCalendar(family: { timezone: string } | null | undefined, now: Date) {
+  if (!family?.timezone) return null;
+  const today = calendarDateInTimeZone(family.timezone, now);
+  return {
+    today,
+    period: currentPeriodInTimeZone(family.timezone, now),
+    todayKey: localDateKey(today),
+    yesterdayKey: localDateKey(addDays(today, -1)),
+    tomorrowKey: localDateKey(addDays(today, 1)),
+    daysInMonth: new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate(),
+  };
+}
+
+/** 始终选择使用比例最高的可见支出分类预算；同使用率时按分类 ID 稳定排序。 */
+export function nearestBudgetCategory(
+  categories: readonly { category_id: string; amount: number }[],
+  usage: ReadonlyMap<string, number>,
+  categoryInfo: readonly { id: string; status: string; type: string }[],
+  hiddenCategoryIds: ReadonlySet<string>,
+) {
+  const eligibleIds = new Set(
+    categoryInfo
+      .filter(
+        (category) =>
+          category.status === 'active' && category.type === 'expense' && !hiddenCategoryIds.has(category.id),
+      )
+      .map((category) => category.id),
+  );
+  return (
+    categories
+      .filter((category) => category.amount > 0 && eligibleIds.has(category.category_id))
+      .map((category) => ({ ...category, used: usage.get(category.category_id) ?? 0 }))
+      .sort((a, b) => b.used / b.amount - a.used / a.amount || a.category_id.localeCompare(b.category_id))[0] ?? null
+  );
 }

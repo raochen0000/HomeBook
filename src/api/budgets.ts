@@ -31,8 +31,8 @@ export async function fetchBudgetPlan(): Promise<BudgetPlan> {
   return { rows: budgets, categories: categories ?? [] };
 }
 
-export function useBudget(period: string) {
-  const query = useQuery({ queryKey: queryKeys.budgetPlan, queryFn: fetchBudgetPlan });
+export function useBudget(period: string, enabled = true) {
+  const query = useQuery({ queryKey: queryKeys.budgetPlan, queryFn: fetchBudgetPlan, enabled });
   const data = useMemo<BudgetBundle | undefined>(() => {
     if (!query.data) return undefined;
     const budget = effectiveBudget(query.data.rows, period);
