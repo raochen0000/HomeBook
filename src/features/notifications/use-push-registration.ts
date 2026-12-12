@@ -64,9 +64,9 @@ export async function registerPushDevice(devicePushToken?: DevicePushToken): Pro
   await rememberDeviceToken(result.token);
 }
 
-export function usePushRegistration() {
+export function usePushRegistration(enabled = true) {
   const { session, offline } = useSession();
-  const userId = offline ? null : (session?.user.id ?? null);
+  const userId = !enabled || offline ? null : (session?.user.id ?? null);
 
   useEffect(() => {
     if (!PUSH_DELIVERY_ENABLED) return;

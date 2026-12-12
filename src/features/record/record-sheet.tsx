@@ -1,3 +1,6 @@
+import { randomUUID } from 'expo-crypto';
+import { PersonalEntryConflict, personalCategories, type PersonalEntryInput } from '@/features/personal-ledger/model';
+import type { AccountingPrefs } from '@/api/accounting-prefs';
 import { useFamilyCurrency } from '@/features/family/currency-context';
 import { useCurrencyDraft } from '@/features/family/use-currency-draft';
 /**
@@ -102,6 +105,13 @@ type TxnType = 'expense' | 'income';
 
 export type RecordSheetProps = {
   visible: boolean;
+  destinationLabel?: string;
+  personal?: {
+    save: (input: PersonalEntryInput, id: string) => Promise<void>;
+    writable: boolean;
+    offline: boolean;
+    preferences: AccountingPrefs;
+  };
   onClose: () => void;
   /** 当前家庭 id（记一笔必须，创建即绑定，不可变）。 */
   familyId: string;
@@ -122,7 +132,17 @@ export type RecordSheetProps = {
 const TIME_TRIGGER_WIDTH = 96;
 
 /** 外壳：原生 pageSheet。内部表单只在打开时挂载，靠 useState 初值按 editing 还原（避免 setState-in-effect）。 */
-export function RecordSheet({ visible, onClose, onDismiss, familyId, recorderId, editing, onSaved }: RecordSheetProps) {
+export function RecordSheet({
+  visible,
+  onClose,
+  onDismiss,
+  familyId,
+  recorderId,
+  editing,
+  onSaved,
+  personal,
+  destinationLabel,
+}: RecordSheetProps) {
   const updateToastPending = useRef(false);
 
   return (
@@ -139,6 +159,8 @@ export function RecordSheet({ visible, onClose, onDismiss, familyId, recorderId,
       }}
     >
       <RecordForm
+        personal={personal}
+        destinationLabel={destinationLabel}
         familyId={familyId}
         recorderId={recorderId}
         editing={editing}
@@ -156,6 +178,8 @@ function RecordForm({
   familyId,
   recorderId,
   editing,
+  personal,
+  destinationLabel,
   onClose,
   onSaved,
   onUpdated,
@@ -167,12 +191,12 @@ function RecordForm({
   const { fontScale } = useWindowDimensions();
   const catColors = useCategoryColors();
 
-  const categoriesQ = useAllCategories();
-  const layoutQ = useCategoryLayout();
-  const hiddenQ = useHiddenCategoryIds();
-  const membersQ = useMemberships();
-  const familyQ = useMyFamily();
-  const profileQ = useMyProfile();
+  const categoriesQ = useAllCategories(!personal);
+  const layoutQ = useCategoryLayout(!personal);
+  const hiddenQ = useHiddenCategoryIds(!personal);
+  const membersQ = useMemberships(!personal);
+  const familyQ = useMyFamily(!personal);
+  const profileQ = useMyProfile(!personal);
   const createM = useCreateTransaction();
   const updateM = useUpdateTransaction();
   const hasTransactionsQ = useHasTransactions(familyId);
@@ -192,7 +216,9 @@ function RecordForm({
   }, []);
 
   // 记账偏好（记账设置 §18.3.1）：默认记账类型 + 记一笔后行为。
-  const prefs = useAccountingPrefs().data;
+  const familyPrefs = useAccountingPrefs(!personal).data;
+  const prefs = personal?.preferences ?? familyPrefs;
+  const personalDraftId = useRef<string | null>(null);
   const afterBehavior = prefs?.after_record_behavior ?? 'close';
 
   // 初值按 editing 还原（表单随每次打开重新挂载，初值即生效）；新建时用「默认记账类型」偏好。
@@ -238,24 +264,27 @@ function RecordForm({
   const [catAreaW, setCatAreaW] = useState(0);
 
   // 同家庭成员；仅户主可查看并切换「记账人」，普通成员默认记到自己名下。
-  const members = membersQ.data ?? [];
+  const members = personal ? [] : (membersQ.data ?? []);
   const showRecorder = members.length > 1 && members.some((m) => m.userId === recorderId && m.role === 'owner');
 
   // 可手动选择的分类：当前类型 + 排除储蓄类系统分类（储蓄走专门入口，PRD 口径）+ 排除本家庭隐藏的系统分类。
   // 仅显示当前 Tab 类型——支出 Tab 不混入收入分类，反之亦然。
   // 编辑时保留原分类；已有二级分类的一级不作为可选项。
+  const categoryRows = personal ? personalCategories : categoriesQ.data;
+  const categoryLayout = personal ? undefined : layoutQ.data;
   const hierarchy = useMemo(
-    () => buildCategoryHierarchy(categoriesQ.data ?? [], layoutQ.data ?? []),
-    [categoriesQ.data, layoutQ.data],
+    () => buildCategoryHierarchy(categoryRows ?? [], categoryLayout ?? []),
+    [categoryRows, categoryLayout],
   );
+  const hiddenCategories = personal ? undefined : hiddenQ.data;
   const categories = useMemo<Category[]>(
     () =>
       sortCategoriesByUsage(
-        selectableRecordCategories(hierarchy, type, hiddenQ.data ?? new Set<string>(), editing?.category_id),
+        selectableRecordCategories(hierarchy, type, hiddenCategories ?? new Set<string>(), editing?.category_id),
         usage,
         type,
       ),
-    [hierarchy, hiddenQ.data, type, editing?.category_id, usage],
+    [hierarchy, hiddenCategories, type, editing?.category_id, usage],
   );
 
   useEffect(() => {
@@ -312,7 +341,8 @@ function RecordForm({
 
   const calculation = calculatorDisplay(expression, attemptedExit);
   const cents = calculatorMode ? (calculation.cents ?? 0) : rawToCents(raw);
-  const categoriesReady = categoriesQ.data !== undefined && layoutQ.data !== undefined && hiddenQ.data !== undefined;
+  const categoriesReady =
+    !!personal || (categoriesQ.data !== undefined && layoutQ.data !== undefined && hiddenQ.data !== undefined);
   const categoriesTimedOut = useCategoryLoadTimeout(
     categoriesReady,
     categoriesQ.isError || layoutQ.isError || hiddenQ.isError,
@@ -320,11 +350,11 @@ function RecordForm({
   const canSave =
     cents > 0 &&
     !!effectiveCategoryId &&
-    !!familyId &&
+    (personal ? personal.writable : !!familyId) &&
     !!currencyDraft.draftCode &&
     !saving &&
     categoriesReady &&
-    (!!editing || recentLoaded);
+    (!!personal || !!editing || recentLoaded);
   const amountColor = type === 'expense' ? palette.amountExpense : palette.amountIncome;
   const sign = type === 'expense' ? '-' : '+';
   const shownAmount = calculatorMode ? calculation.raw : raw;
@@ -368,6 +398,38 @@ function RecordForm({
     const startedAt = Date.now();
     let writeStarted = false;
     try {
+      if (personal) {
+        personalDraftId.current ??= randomUUID();
+        await personal.save(
+          {
+            type,
+            amount: cents,
+            category_id: effectiveCategoryId,
+            note: note.trim() || null,
+            occurred_at: occurredAt.toISOString(),
+          },
+          editing?.id ?? personalDraftId.current,
+        );
+        personalDraftId.current = null;
+        if (!mountedRef.current) return;
+        if (editing) onUpdated();
+        if (!editing && afterBehavior === 'continue') {
+          setRaw('');
+          setNote('');
+          setCategoryId(null);
+          playToastHaptic('success');
+          setContinueToast({
+            id: ++continueToastSeq.current,
+            kind: 'success',
+            text: t('record.savedContinue'),
+            duration: 3000,
+          });
+        } else {
+          onSaved?.({ firstRecord: false, updated: !!editing });
+          onClose();
+        }
+        return;
+      }
       if (!onlineManager.isOnline()) {
         Alert.alert(t('record.networkRetry'), undefined, alertOk());
         return;
@@ -484,6 +546,20 @@ function RecordForm({
       }
     } catch (e) {
       if (!mountedRef.current) return;
+      if (personal) {
+        Alert.alert(
+          t('record.saveFailed'),
+          t(
+            e instanceof PersonalEntryConflict
+              ? 'personal.savedDraftConflict'
+              : personal.offline
+                ? 'personal.localWriteError'
+                : 'personal.writeError',
+          ),
+          alertOk(),
+        );
+        return;
+      }
       if (await currencyDraft.handleConflict(e)) return;
       if (writeStarted && (isSaveAttemptTimeout(e) || isLikelyNetworkError(e))) {
         Alert.alert(t('record.saveUncertain'), undefined, alertOk());
@@ -599,7 +675,7 @@ function RecordForm({
   const CategoryList = largeType ? View : ScrollView;
   const categoryPanel = (
     <View style={styles.catArea} onLayout={(e) => setCatAreaW(e.nativeEvent.layout.width)}>
-      {categoriesReady ? (
+      {categoriesReady && !personal ? (
         <CacheInlineNotice
           failed={hasSettledRefreshFailure([familyQ, profileQ, categoriesQ, layoutQ, hiddenQ])}
           updatedAt={Math.min(categoriesQ.dataUpdatedAt, layoutQ.dataUpdatedAt, hiddenQ.dataUpdatedAt)}
@@ -821,8 +897,9 @@ function RecordForm({
         {/* 标题行：标题居中（删除入口走列表左滑，DESIGN §9.9：非保存动作不放标题两侧） */}
         <View style={styles.topBar}>
           <View style={styles.topActionSpacer} />
-          <Text maxFontSizeMultiplier={1.8} style={[styles.topTitle, { color: palette.textPrimary }]}>
+          <Text maxFontSizeMultiplier={1.8} numberOfLines={1} style={[styles.topTitle, { color: palette.textPrimary }]}>
             {editing ? t('record.editTitle') : t('record.title')}
+            {destinationLabel ? ` · ${destinationLabel}` : ''}
           </Text>
           <View style={styles.topActionSpacer} />
         </View>

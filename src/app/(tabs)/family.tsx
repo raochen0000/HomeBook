@@ -1,3 +1,4 @@
+import { useSession } from '@/lib/auth';
 /**
  * 家庭（Tab 3）：有家庭·户主 → 身份仪表盘（hero + 成员 + 快捷功能带实时角标 + 家庭管理）；
  * 无家庭 → 创建/加入兜底；非户主成员 → 仪表盘 + 退出家庭。
@@ -21,6 +22,7 @@ import {
   useSavingsGoals,
   useTransaction,
   useUnreadNotifications,
+  type FamilyLedgerImport,
   type SavingsGoal,
   type Transaction,
 } from '@/api';
@@ -44,6 +46,7 @@ import { InviteSheet } from '@/features/family/invite-sheet';
 import { ScanSheet } from '@/features/family/scan-sheet';
 import { TransactionDetailSheet } from '@/features/home/transaction-detail-sheet';
 import { NotificationCenterSheet } from '@/features/notifications/center-sheet';
+import { usePersonalLedger } from '@/features/personal-ledger/provider';
 import { RecordSheet } from '@/features/record/record-sheet';
 import { TAB_HEADER_ESTIMATED_HEIGHT, useCollapsibleHeader } from '@/features/shared/use-collapsible-header';
 import { alertOk, displayCategoryName, t, useLocalePreference } from '@/i18n';
@@ -52,6 +55,7 @@ import { currentPeriodInTimeZone } from '@/lib/format';
 import { memberDisplayName } from '@/lib/member-name';
 import { isNetworkAvailable } from '@/lib/query-network';
 import { BlurView } from 'expo-blur';
+import { randomUUID } from 'expo-crypto';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -66,6 +70,64 @@ function formatCompactAmount(cents: number, symbol: string): string {
 }
 
 export default function FamilyScreen() {
+  const { session } = useSession();
+  return session ? <SignedInFamily /> : <FamilyIntro />;
+}
+
+function FamilyIntro() {
+  const palette = usePalette();
+  const router = useRouter();
+  useLocalePreference();
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.root, { backgroundColor: palette.base }]}>
+      <View style={[styles.header, { paddingTop: insets.top + Space[2] }]}>
+        <ThemedText accessibilityRole="header" style={[styles.title, { color: palette.textPrimary }]}>
+          {t('family.title')}
+        </ThemedText>
+      </View>
+      <View style={styles.center}>
+        <SymbolView name="person.2" tintColor={palette.iconMuted} size={48} />
+        <ThemedText style={{ color: palette.textSecondary, textAlign: 'center' }}>
+          {t('personal.familyIntro')}
+        </ThemedText>
+        <View style={styles.emptyActions}>
+          <FamilyPrimaryAction label={t('personal.goToMine')} onPress={() => router.navigate('/mine')} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function FamilyPrimaryAction({
+  label,
+  onPress,
+  disabled = false,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  const palette = usePalette();
+  const colors = disabled ? palette.disabledButton : palette.primaryButton;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.primary,
+        { backgroundColor: pressed ? palette.primaryButton.pressed : colors.bg },
+      ]}
+    >
+      <ThemedText style={[styles.primaryText, { color: colors.fg }]}>{label}</ThemedText>
+    </Pressable>
+  );
+}
+
+function SignedInFamily() {
+  const ledger = usePersonalLedger();
+  const { session } = useSession();
   const { symbol } = useFamilyCurrency();
   const palette = usePalette();
   const router = useRouter();
@@ -186,6 +248,70 @@ export default function FamilyScreen() {
   // 单人家庭：隐藏成员列表与「家庭当下」，聚焦邀请转化（PRD F1 关键态）。
   const singlePerson = (family?.member_count ?? members.length) <= 1;
 
+  async function submitCreate(name: string, ledgerImport?: FamilyLedgerImport) {
+    try {
+      await createFamilyM.mutateAsync({ name, ledgerImport });
+    } catch (error) {
+      if (!ledgerImport) {
+        Alert.alert(t('family.createFailed'), error instanceof Error ? error.message : undefined, alertOk());
+        return;
+      }
+      const message =
+        error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
+          ? error.message
+          : '';
+      if (
+        message.includes('PERSONAL_IMPORT_SOURCE_CHANGED') ||
+        message.includes('PERSONAL_IMPORT_ROWS_CHANGED_OR_INVALID')
+      ) {
+        void ledger.refresh();
+        Alert.alert(t('family.createFailed'), t('family.createImportSourceChanged'), alertOk());
+        return;
+      }
+      Alert.alert(t('family.createImportUnconfirmed'), t('family.createImportRetry'), [
+        { text: t('common.cancel'), style: 'cancel', onPress: () => void familyQ.refetch() },
+        { text: t('common.retry'), onPress: () => void submitCreate(name, ledgerImport) },
+      ]);
+    }
+  }
+
+  function confirmCreate(name: string) {
+    const userId = session?.user.id;
+    const book = ledger.book;
+    if (!userId) return;
+    const sourceUnavailable =
+      ledger.loading || ledger.syncing || !book || (!ledger.cloudEnabled && !!ledger.deviceBook?.pending);
+    if (sourceUnavailable) {
+      Alert.alert(t('family.create'), t('family.createImportUnavailable'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('family.createWithoutImport'), onPress: () => void submitCreate(name) },
+      ]);
+      return;
+    }
+    if (!book.entries.length) {
+      void submitCreate(name);
+      return;
+    }
+
+    Alert.alert(
+      t('family.createImportTitle'),
+      t('family.createImportBody', {
+        count: book.entries.length,
+        currency: book.currency_code,
+        timezone: book.timezone,
+      }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('family.createWithoutImport'), onPress: () => void submitCreate(name) },
+        {
+          text: t('family.createWithImport'),
+          onPress: () =>
+            void submitCreate(name, { userId, requestId: randomUUID(), fromCloud: ledger.cloudEnabled, book }),
+        },
+      ],
+    );
+  }
+
   const onCreate = () => {
     Alert.prompt(
       t('family.create'),
@@ -194,13 +320,7 @@ export default function FamilyScreen() {
         { text: t('common.cancel'), style: 'cancel' },
         {
           text: t('common.create'),
-          onPress: async (name?: string) => {
-            try {
-              await createFamilyM.mutateAsync({ name: name?.trim() || t('home.myHome') });
-            } catch (e) {
-              Alert.alert(t('family.createFailed'), (e as Error).message ?? String(e), alertOk());
-            }
-          },
+          onPress: (name?: string) => confirmCreate(name?.trim() || t('home.myHome')),
         },
       ],
       'plain-text',
@@ -242,7 +362,6 @@ export default function FamilyScreen() {
 
   const loading = profileQ.isLoading || familyQ.isLoading;
   const busy = createFamilyM.isPending || leaveM.isPending || dissolveM.isPending;
-  const createColors = busy ? palette.disabledButton : palette.primaryButton;
 
   const createdLabel = family?.created_at
     ? (() => {
@@ -283,18 +402,7 @@ export default function FamilyScreen() {
             <SymbolView name="person.2" tintColor={palette.iconMuted} size={48} />
             <ThemedText style={{ color: palette.textSecondary }}>{t('family.notJoined')}</ThemedText>
             <View style={styles.emptyActions}>
-              <Pressable
-                disabled={busy}
-                onPress={onCreate}
-                style={({ pressed }) => [
-                  styles.primary,
-                  {
-                    backgroundColor: pressed ? palette.primaryButton.pressed : createColors.bg,
-                  },
-                ]}
-              >
-                <ThemedText style={[styles.primaryText, { color: createColors.fg }]}>{t('family.create')}</ThemedText>
-              </Pressable>
+              <FamilyPrimaryAction label={t('family.create')} onPress={onCreate} disabled={busy} />
               <Pressable
                 onPress={() => setScanOpen(true)}
                 style={({ pressed }) => [
@@ -538,19 +646,24 @@ export default function FamilyScreen() {
             onLayout={onHeaderLayout}
           >
             <ThemedText style={[styles.title, { color: palette.textPrimary }]}>{t('family.title')}</ThemedText>
-            <HeaderGlassButton
-              icon="bell.fill"
-              tintColor={palette.textPrimary}
-              onPress={() => setNotifyOpen(true)}
-              label={t('family.notifications')}
-              hint={unreadCount > 0 ? t('common.unreadCount', { count: unreadCount }) : undefined}
-            >
-              {unreadCount > 0 ? (
-                <View
-                  style={[styles.notificationDot, { backgroundColor: palette.unreadBadge, borderColor: palette.base }]}
-                />
-              ) : null}
-            </HeaderGlassButton>
+            {family ? (
+              <HeaderGlassButton
+                icon="bell.fill"
+                tintColor={palette.textPrimary}
+                onPress={() => setNotifyOpen(true)}
+                label={t('family.notifications')}
+                hint={unreadCount > 0 ? t('common.unreadCount', { count: unreadCount }) : undefined}
+              >
+                {unreadCount > 0 ? (
+                  <View
+                    style={[
+                      styles.notificationDot,
+                      { backgroundColor: palette.unreadBadge, borderColor: palette.base },
+                    ]}
+                  />
+                ) : null}
+              </HeaderGlassButton>
+            ) : null}
           </Animated.View>
         </View>
       </View>

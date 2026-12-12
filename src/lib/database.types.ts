@@ -706,6 +706,51 @@ export type Database = {
           },
         ];
       };
+      personal_ledgers: {
+        Row: { user_id: string; currency_code: string; timezone: string };
+        Insert: { user_id: string; currency_code: string; timezone: string };
+        Update: never;
+        Relationships: [];
+      };
+      personal_transactions: {
+        Row: {
+          user_id: string;
+          id: string;
+          type: string;
+          amount: number;
+          category_id: string;
+          note: string | null;
+          occurred_at: string;
+          created_at: string;
+          updated_at: string;
+          is_deleted: boolean;
+        };
+        Insert: {
+          user_id: string;
+          id: string;
+          type: string;
+          amount: number;
+          category_id: string;
+          note?: string | null;
+          occurred_at: string;
+          created_at?: string;
+        };
+        Update: {
+          type?: string;
+          amount?: number;
+          category_id?: string;
+          note?: string | null;
+          occurred_at?: string;
+          is_deleted?: boolean;
+        };
+        Relationships: [];
+      };
+      personal_ledger_imports: {
+        Row: { user_id: string; id: string };
+        Insert: { user_id: string; id: string };
+        Update: never;
+        Relationships: [];
+      };
       profiles: {
         Row: {
           avatar_url: string | null;
@@ -1257,6 +1302,18 @@ export type Database = {
         Args: { p_name: string; p_timezone: string; p_currency_code: string };
         Returns: Database['public']['Tables']['families']['Row'];
       };
+      create_family_with_personal_ledger: {
+        Args: {
+          p_name: string;
+          p_expected_user: string;
+          p_request_id: string;
+          p_currency_code: string;
+          p_timezone: string;
+          p_from_cloud: boolean;
+          p_rows: Json;
+        };
+        Returns: Database['public']['Tables']['families']['Row'];
+      };
       create_invitation: {
         Args: { p_force_new?: boolean };
         Returns: {
@@ -1287,6 +1344,17 @@ export type Database = {
           p_outcome: string;
         };
         Returns: number;
+      };
+      import_personal_ledger: {
+        Args: {
+          p_expected_user: string;
+          p_import_id: string;
+          p_currency_code: string;
+          p_timezone: string;
+          p_merge_existing: boolean;
+          p_rows: Json;
+        };
+        Returns: undefined;
       };
       generate_due_recurring_transactions: { Args: never; Returns: number };
       get_home_dashboard: {

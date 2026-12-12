@@ -62,6 +62,7 @@ export function ReportFilterSheet({
   visible,
   filters,
   members,
+  showMembers = true,
   categories,
   hierarchy,
   categoryUnavailable,
@@ -76,6 +77,7 @@ export function ReportFilterSheet({
   visible: boolean;
   filters: ReportFilters;
   members: Member[];
+  showMembers?: boolean;
   categories: Category[];
   hierarchy: CategoryHierarchy;
   categoryUnavailable?: boolean;
@@ -325,64 +327,72 @@ export function ReportFilterSheet({
               {search ? (
                 search.before
               ) : (
-                <Text style={[styles.hint, { color: palette.textSecondary }]}>{t('report.filterUnifyHint')}</Text>
+                <Text style={[styles.hint, { color: palette.textSecondary }]}>
+                  {t(showMembers ? 'report.filterUnifyHint' : 'report.personalFilterUnifyHint')}
+                </Text>
               )}
-              {section(
-                t('report.filterMembers'),
-                open.members,
-                () => setOpen({ ...open, members: !open.members }),
-                selectedMembers.length ? (
-                  <View style={styles.stack}>
-                    {selectedMembers.slice(0, 5).map((m, i) => (
-                      <View key={m.id} style={[styles.stacked, { marginLeft: i ? -10 : 0, borderColor: palette.card }]}>
-                        <FilterAvatar member={m} size={28} />
-                      </View>
-                    ))}
-                    {selectedMembers.length > 5 ? (
-                      <Text style={{ color: palette.textSecondary }}>+{selectedMembers.length - 5}</Text>
-                    ) : null}
-                  </View>
-                ) : (
-                  <Text style={{ color: palette.textSecondary }}>{t('report.filterAllItems')}</Text>
-                ),
-                <View style={styles.members}>
-                  {shownMembers.map((m) => {
-                    const selected = filters.memberIds.includes(m.id);
-                    return (
+              {showMembers &&
+                section(
+                  t('report.filterMembers'),
+                  open.members,
+                  () => setOpen({ ...open, members: !open.members }),
+                  selectedMembers.length ? (
+                    <View style={styles.stack}>
+                      {selectedMembers.slice(0, 5).map((m, i) => (
+                        <View
+                          key={m.id}
+                          style={[styles.stacked, { marginLeft: i ? -10 : 0, borderColor: palette.card }]}
+                        >
+                          <FilterAvatar member={m} size={28} />
+                        </View>
+                      ))}
+                      {selectedMembers.length > 5 ? (
+                        <Text style={{ color: palette.textSecondary }}>+{selectedMembers.length - 5}</Text>
+                      ) : null}
+                    </View>
+                  ) : (
+                    <Text style={{ color: palette.textSecondary }}>{t('report.filterAllItems')}</Text>
+                  ),
+                  <View style={styles.members}>
+                    {shownMembers.map((m) => {
+                      const selected = filters.memberIds.includes(m.id);
+                      return (
+                        <Pressable
+                          key={m.id}
+                          disabled={!!pending}
+                          onPress={() => onChange({ ...filters, memberIds: toggle(filters.memberIds, m.id) })}
+                          accessibilityRole="checkbox"
+                          accessibilityLabel={m.accessibilityLabel ?? m.nickname}
+                          accessibilityState={{ checked: selected, disabled: !!pending }}
+                          style={[styles.avatar, { borderColor: selected ? palette.accent : 'transparent' }]}
+                        >
+                          <FilterAvatar member={m} size={40} />
+                          {selected ? (
+                            <View style={[styles.check, { backgroundColor: palette.accent }]}>
+                              <SymbolView name="checkmark" size={10} tintColor={palette.onAccent} />
+                            </View>
+                          ) : null}
+                        </Pressable>
+                      );
+                    })}
+                    {members.length > maxMembers ? (
                       <Pressable
-                        key={m.id}
-                        disabled={!!pending}
-                        onPress={() => onChange({ ...filters, memberIds: toggle(filters.memberIds, m.id) })}
-                        accessibilityRole="checkbox"
-                        accessibilityLabel={m.accessibilityLabel ?? m.nickname}
-                        accessibilityState={{ checked: selected, disabled: !!pending }}
-                        style={[styles.avatar, { borderColor: selected ? palette.accent : 'transparent' }]}
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          page === 0
+                            ? t('report.filterMoreMembers', { count: remaining })
+                            : t('report.filterMemberNext')
+                        }
+                        onPress={() => setMemberPage((page + 1) % Math.ceil(members.length / maxMembers))}
+                        style={[styles.more, { backgroundColor: palette.cardPill }]}
                       >
-                        <FilterAvatar member={m} size={40} />
-                        {selected ? (
-                          <View style={[styles.check, { backgroundColor: palette.accent }]}>
-                            <SymbolView name="checkmark" size={10} tintColor={palette.onAccent} />
-                          </View>
-                        ) : null}
+                        <Text style={{ color: palette.textPrimary }}>
+                          {page === 0 ? `+${remaining}` : t('report.filterMemberNext')}
+                        </Text>
                       </Pressable>
-                    );
-                  })}
-                  {members.length > maxMembers ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        page === 0 ? t('report.filterMoreMembers', { count: remaining }) : t('report.filterMemberNext')
-                      }
-                      onPress={() => setMemberPage((page + 1) % Math.ceil(members.length / maxMembers))}
-                      style={[styles.more, { backgroundColor: palette.cardPill }]}
-                    >
-                      <Text style={{ color: palette.textPrimary }}>
-                        {page === 0 ? `+${remaining}` : t('report.filterMemberNext')}
-                      </Text>
-                    </Pressable>
-                  ) : null}
-                </View>,
-              )}
+                    ) : null}
+                  </View>,
+                )}
               {categoryUnavailable && onRetryCategories ? <CategoryLoadError onRetry={onRetryCategories} /> : null}
               {!categoryUnavailable &&
                 (!search || search.showExpense) &&

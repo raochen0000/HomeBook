@@ -1,7 +1,8 @@
+import { personalCategories } from '@/features/personal-ledger/model';
 import { BottomSheet, Group, Host, RNHostView } from '@expo/ui/swift-ui';
 import { presentationBackground, presentationDragIndicator } from '@expo/ui/swift-ui/modifiers';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { useAllCategories, useCategoryLayout, useFamilyMembers, useMyProfile, type Transaction } from '@/api';
@@ -16,10 +17,10 @@ import { categorySwatchColor, categorySymbol } from '@/lib/category-style';
 import { clockTime, maskAmount, signForType } from '@/lib/format';
 import { memberDisplayName } from '@/lib/member-name';
 
-function fullDate(iso: string): string {
+function fullDate(iso: string, timeZone?: string): string {
   const d = new Date(iso);
   const loc = INTL_LOCALE[fromI18nLanguage(i18n.language)];
-  return `${d.toLocaleDateString(loc, { year: 'numeric', month: 'long', day: 'numeric' })} ${clockTime(iso)}`;
+  return `${d.toLocaleDateString(loc, { year: 'numeric', month: 'long', day: 'numeric', timeZone })} ${clockTime(iso, timeZone)}`;
 }
 
 function MemberRow({
@@ -57,6 +58,10 @@ export function TransactionDetailSheet({
   failure,
   onRetry,
   hidden = false,
+  personal = false,
+  timeZone,
+  actions,
+  onDismiss,
 }: {
   visible: boolean;
   transaction: Transaction | null;
@@ -64,6 +69,10 @@ export function TransactionDetailSheet({
   failure?: string;
   onRetry?: () => void;
   hidden?: boolean;
+  personal?: boolean;
+  timeZone?: string;
+  actions?: ReactNode;
+  onDismiss?: () => void;
 }) {
   const palette = usePalette();
   const { height } = useWindowDimensions();
@@ -83,14 +92,20 @@ export function TransactionDetailSheet({
         onIsPresentedChange={(presented) => {
           if (!presented && visible) dismiss();
         }}
-        onDismiss={() => setDismissingTransaction(null)}
+        onDismiss={() => {
+          setDismissingTransaction(null);
+          onDismiss?.();
+        }}
       >
         <Group modifiers={[presentationDragIndicator('visible'), presentationBackground(palette.sheet)]}>
           <RNHostView matchContents={{ vertical: true }}>
             <View style={styles.sheet} onAccessibilityEscape={dismiss}>
               <ScrollView style={{ maxHeight: height * 0.7 }} contentContainerStyle={styles.content}>
                 {displayedTransaction ? (
-                  <Body transaction={displayedTransaction} hidden={hidden} />
+                  <>
+                    <Body transaction={displayedTransaction} hidden={hidden} personal={personal} timeZone={timeZone} />
+                    {actions}
+                  </>
                 ) : failure ? (
                   <View style={styles.failure}>
                     <Text style={{ color: palette.textSecondary }}>{failure}</Text>
@@ -112,19 +127,30 @@ export function TransactionDetailSheet({
   );
 }
 
-function Body({ transaction: txn, hidden }: { transaction: Transaction; hidden: boolean }) {
+function Body({
+  transaction: txn,
+  hidden,
+  personal,
+  timeZone,
+}: {
+  transaction: Transaction;
+  hidden: boolean;
+  personal: boolean;
+  timeZone?: string;
+}) {
   const { formatAmount } = useFamilyCurrency();
   const palette = usePalette();
   useLocalePreference();
   const catColors = useCategoryColors();
-  const categoriesQ = useAllCategories();
-  const layoutQ = useCategoryLayout();
-  const membersQ = useFamilyMembers();
-  const profileQ = useMyProfile();
+  const categoriesQ = useAllCategories(!personal);
+  const layoutQ = useCategoryLayout(!personal);
+  const membersQ = useFamilyMembers(!personal);
+  const profileQ = useMyProfile(!personal);
 
   const ttype = (txn.type === 'income' ? 'income' : 'expense') as 'income' | 'expense';
-  const cat = (categoriesQ.data ?? []).find((c) => c.id === txn.category_id) ?? null;
-  const hierarchy = buildCategoryHierarchy(categoriesQ.data ?? [], layoutQ.data ?? []);
+  const categories = personal ? personalCategories : (categoriesQ.data ?? []);
+  const cat = categories.find((c) => c.id === txn.category_id) ?? null;
+  const hierarchy = buildCategoryHierarchy(categories, personal ? [] : (layoutQ.data ?? []));
   const path = categoryPath(
     txn.category_id,
     hierarchy,
@@ -196,7 +222,7 @@ function Body({ transaction: txn, hidden }: { transaction: Transaction; hidden: 
       {/* 字段 */}
       <View style={styles.field}>
         <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>{t('record.time')}</Text>
-        <Text style={[styles.fieldValue, { color: palette.textPrimary }]}>{fullDate(txn.occurred_at)}</Text>
+        <Text style={[styles.fieldValue, { color: palette.textPrimary }]}>{fullDate(txn.occurred_at, timeZone)}</Text>
       </View>
       {txn.note ? (
         <View style={styles.field}>
@@ -204,19 +230,21 @@ function Body({ transaction: txn, hidden }: { transaction: Transaction; hidden: 
           <Text style={[styles.fieldValue, { color: palette.textPrimary }]}>{txn.note}</Text>
         </View>
       ) : null}
-      <MemberRow
-        label={t('record.recorder')}
-        nickname={nameOf(txn.recorder_user_id)}
-        avatarNickname={avatarNameOf(txn.recorder_user_id)}
-        avatarUrl={avatarOf(txn.recorder_user_id)}
-      />
+      {!personal ? (
+        <MemberRow
+          label={t('record.recorder')}
+          nickname={nameOf(txn.recorder_user_id)}
+          avatarNickname={avatarNameOf(txn.recorder_user_id)}
+          avatarUrl={avatarOf(txn.recorder_user_id)}
+        />
+      ) : null}
       {editorId ? (
         <MemberRow
           label={t('record.modifier')}
           nickname={nameOf(editorId)}
           avatarNickname={avatarNameOf(editorId)}
           avatarUrl={avatarOf(editorId)}
-          sub={t('record.modifiedAt', { time: fullDate(txn.updated_at) })}
+          sub={t('record.modifiedAt', { time: fullDate(txn.updated_at, timeZone) })}
         />
       ) : null}
       {txn.is_recurring ? (

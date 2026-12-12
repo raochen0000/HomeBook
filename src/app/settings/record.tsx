@@ -1,3 +1,4 @@
+import { usePersonalLedger } from '@/features/personal-ledger/provider';
 /**
  * G10 记账设置（PRD §18.3.1 / DESIGN §10.5）。原生 SwiftUI List/Section 实现。
  *
@@ -7,7 +8,7 @@
  */
 import { Section } from '@expo/ui/swift-ui';
 import { Stack, useRouter, type Href } from 'expo-router';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 
 import {
   DEFAULT_ACCOUNTING_PREFS,
@@ -16,18 +17,23 @@ import {
   type AfterRecordBehavior,
   type DefaultTxnType,
 } from '@/api';
-import { t } from '@/i18n';
+import { alertOk, t } from '@/i18n';
 import { usePalette } from '@/constants/design';
 import { InfoCaption, MenuRow, Row, SettingsList, ToggleRow } from '@/features/settings/native-list';
 
 export default function RecordSettingsScreen() {
   const palette = usePalette();
   const router = useRouter();
-  const { data } = useAccountingPrefs();
+  const ledger = usePersonalLedger();
+  const { data } = useAccountingPrefs(ledger.isFamilyBook);
   const save = useSaveAccountingPrefs();
 
   // 加载中 / 行不存在时回落默认；乐观更新让控件即时响应。
-  const prefs = data ?? DEFAULT_ACCOUNTING_PREFS;
+  const prefs = ledger.isFamilyBook ? (data ?? DEFAULT_ACCOUNTING_PREFS) : ledger.preferences;
+  const change = (next: typeof prefs) => {
+    if (ledger.isFamilyBook) save.mutate(next);
+    else void ledger.savePreferences(next).catch(() => Alert.alert(t('personal.localError'), undefined, alertOk()));
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: palette.base }}>
@@ -39,7 +45,7 @@ export default function RecordSettingsScreen() {
             label={t('settings.defaultType')}
             selection={prefs.default_txn_type}
             tintColor={palette.textSecondary}
-            onSelectionChange={(v) => save.mutate({ ...prefs, default_txn_type: v })}
+            onSelectionChange={(v) => change({ ...prefs, default_txn_type: v })}
             options={[
               { value: 'expense', label: t('record.expense') },
               { value: 'income', label: t('record.income') },
@@ -50,7 +56,7 @@ export default function RecordSettingsScreen() {
             label={t('settings.afterRecord')}
             selection={prefs.after_record_behavior}
             tintColor={palette.textSecondary}
-            onSelectionChange={(v) => save.mutate({ ...prefs, after_record_behavior: v })}
+            onSelectionChange={(v) => change({ ...prefs, after_record_behavior: v })}
             options={[
               { value: 'close', label: t('settings.afterClose') },
               { value: 'continue', label: t('settings.afterContinue') },
@@ -60,20 +66,29 @@ export default function RecordSettingsScreen() {
             icon="eye.slash.fill"
             label={t('settings.amountPrivacy')}
             value={prefs.amount_privacy}
-            onValueChange={(v) => save.mutate({ ...prefs, amount_privacy: v })}
+            onValueChange={(v) => change({ ...prefs, amount_privacy: v })}
           />
         </Section>
 
-        <Section title={t('settings.homeSection')} footer={<InfoCaption text={t('settings.summaryBannerHint')} />}>
-          <ToggleRow
-            icon="doc.text.fill"
-            label={t('settings.summaryBanner')}
-            value={prefs.show_monthly_summary_entry}
-            onValueChange={(v) => save.mutate({ ...prefs, show_monthly_summary_entry: v })}
-          />
-        </Section>
+        {ledger.isFamilyBook ? (
+          <Section title={t('settings.homeSection')} footer={<InfoCaption text={t('settings.summaryBannerHint')} />}>
+            <ToggleRow
+              icon="doc.text.fill"
+              label={t('settings.summaryBanner')}
+              value={prefs.show_monthly_summary_entry}
+              onValueChange={(v) => change({ ...prefs, show_monthly_summary_entry: v })}
+            />
+          </Section>
+        ) : null}
 
-        <Section title={t('settings.reportsSection')} footer={<InfoCaption text={t('settings.reportCardsHint')} />}>
+        <Section
+          title={t('settings.reportsSection')}
+          footer={
+            <InfoCaption
+              text={t(ledger.isFamilyBook ? 'settings.reportCardsHint' : 'settings.personalReportCardsHint')}
+            />
+          }
+        >
           <Row
             icon="rectangle.grid.1x2.fill"
             label={t('settings.reportCards')}

@@ -119,12 +119,14 @@ export function ReportFilterButton({
   members,
   filterCount,
   description,
+  hint = t('report.filterHint'),
   disabled,
   onPress,
 }: {
   members: readonly { id: string; nickname: string; avatarUrl: string | null }[];
   filterCount: number;
   description: string;
+  hint?: string;
   disabled: boolean;
   onPress: () => void;
 }) {
@@ -150,7 +152,7 @@ export function ReportFilterButton({
         icon="line.3.horizontal.decrease"
         tintColor={filterCount > 0 ? palette.accent : palette.textPrimary}
         label={description}
-        hint={t('report.filterHint')}
+        hint={hint}
         disabled={disabled}
         onPress={onPress}
       >
@@ -163,7 +165,7 @@ export function ReportFilterButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={description}
-      accessibilityHint={t('report.filterHint')}
+      accessibilityHint={hint}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}

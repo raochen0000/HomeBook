@@ -7,7 +7,7 @@ const ZH: Record<LegalKind, LegalSection[]> = {
   terms: [
     {
       h: '协议说明',
-      p: '欢迎使用 HomeBook。本应用由个人开发者运营，提供家庭记账、账本协作、预算、储蓄目标和统计报表等服务。隐私及客服邮箱：homebook-feedback@outlook.com。点击同意、注册、登录或实际使用本应用，即表示你已阅读、理解并同意本协议及《隐私政策》。',
+      p: '欢迎使用 HomeBook。本应用由个人开发者运营，提供个人与家庭记账、账本协作、预算、储蓄目标和统计报表等服务。隐私及客服邮箱：homebook-feedback@outlook.com。点击同意、注册、登录或实际使用本应用，即表示你已阅读、理解并同意本协议及《隐私政策》。',
     },
     {
       h: '一、服务范围',
@@ -45,7 +45,7 @@ const ZH: Record<LegalKind, LegalSection[]> = {
     },
     {
       h: '一、我们收集的信息',
-      p: '为提供账号和家庭记账服务，我们可能处理邮箱、登录凭据、昵称、头像、家庭名称和封面、家庭成员关系、邀请码、收入和支出金额、分类、备注、发生时间、预算、储蓄目标、定期记账规则、报表统计、通知记录，以及你主动提交的反馈内容和图片。',
+      p: '个人记账无需账号。本机账本的金额、分类、备注和日期存于设备。登录后，选择开启云同步时会上传到账号私有云账本；创建家庭时主动确认导入，会复制到新家庭账本，让该家庭的成员按权限查看。加入已有家庭会保留原个人账目。为提供账号和家庭记账服务，我们可能处理邮箱、登录凭据、昵称、头像、家庭名称和封面、家庭成员关系、邀请码、收入和支出金额、分类、备注、发生时间、预算、储蓄目标、定期记账规则、报表统计、通知记录，以及你主动提交的反馈内容和图片。',
     },
     {
       h: '二、设备与权限信息',
@@ -53,7 +53,7 @@ const ZH: Record<LegalKind, LegalSection[]> = {
     },
     {
       h: '三、信息的使用',
-      p: '我们使用上述信息用于账号登录和安全、家庭账本协作、数据同步、预算和储蓄统计、通知提醒、处理意见反馈、定位故障、防止滥用和履行法律义务。我们不会出售个人信息，不会将家庭账本数据用于广告画像或与本应用无关的商业用途。',
+      p: '我们使用上述信息用于账号登录和安全、家庭账本协作、账目同步、预算和储蓄统计、通知提醒、处理意见反馈、定位故障、防止滥用和履行法律义务。我们不会出售个人信息，不会将账本数据用于广告画像或与本应用无关的商业用途。',
     },
     {
       h: '四、信息共享与第三方服务',
@@ -69,7 +69,7 @@ const ZH: Record<LegalKind, LegalSection[]> = {
     },
     {
       h: '七、账号注销与数据删除',
-      p: '你可以在应用内发起账号注销。注销后，邮箱、密码、Apple 等第三方登录身份和设备推送令牌将被解绑或删除，个人头像等资料将被删除。你在家庭中的历史流水可能继续保留在原家庭中；与个人身份有关的信息将被匿名化为非个人化标识。注销操作可能无法恢复。',
+      p: '你可以在应用内发起账号注销。注销后，邮箱、密码、Apple 等第三方登录身份和设备推送令牌将被解绑或删除，个人头像及个人云账本将被删除。未上传的本机账目仍存于此设备。你在家庭中的历史流水可能继续保留在原家庭中；与个人身份有关的信息将被匿名化为非个人化标识。注销操作可能无法恢复。',
     },
     {
       h: '八、你的权利',
@@ -86,7 +86,7 @@ const EN: Record<LegalKind, LegalSection[]> = {
   terms: [
     {
       h: 'About these terms',
-      p: 'Welcome to HomeBook. This app is operated by an independent developer and provides household bookkeeping, shared ledgers, budgets, savings goals, and reports. Privacy and support: homebook-feedback@outlook.com. By agreeing, signing up, signing in, or using the app, you confirm that you have read and agree to these Terms and the Privacy Policy.',
+      p: 'Welcome to HomeBook. This app is operated by an independent developer and provides personal and household bookkeeping, shared ledgers, budgets, savings goals, and reports. Privacy and support: homebook-feedback@outlook.com. By agreeing, signing up, signing in, or using the app, you confirm that you have read and agree to these Terms and the Privacy Policy.',
     },
     {
       h: '1. Scope of service',
@@ -98,7 +98,7 @@ const EN: Record<LegalKind, LegalSection[]> = {
     },
     {
       h: '3. Shared household ledgers',
-      p: 'Ledger data belongs to the household. Members may view and use it within their permissions. You must have the right to submit names, photos, notes, and other content. After a member leaves or deletes their account, historical entries may remain so the household ledger stays complete.',
+      p: 'Household ledger data belongs to the household. Your personal ledger remains private to you. Members may view and use it within their permissions. You must have the right to submit names, photos, notes, and other content. After a member leaves or deletes their account, historical entries may remain so the household ledger stays complete.',
     },
     {
       h: '4. Acceptable use',
@@ -124,7 +124,7 @@ const EN: Record<LegalKind, LegalSection[]> = {
     },
     {
       h: '1. Information we collect',
-      p: 'To provide accounts and household bookkeeping we may process email, sign-in credentials, nickname, avatar, household name and cover, membership, invite codes, amounts, categories, notes, times, budgets, savings goals, recurring rules, reports, notifications, and feedback you submit (including images).',
+      p: 'You can keep a personal ledger without an account. Amounts, categories, notes and dates stay on this device. After signing in, you can upload them to a private cloud ledger by enabling sync. If you confirm an import when creating a household, copies are shared with that household according to its permissions. Joining an existing household keeps your personal entries private. To provide accounts and household bookkeeping we may process email, sign-in credentials, nickname, avatar, household name and cover, membership, invite codes, amounts, categories, notes, times, budgets, savings goals, recurring rules, reports, notifications, and feedback you submit (including images).',
     },
     {
       h: '2. Device and permissions',
@@ -132,7 +132,7 @@ const EN: Record<LegalKind, LegalSection[]> = {
     },
     {
       h: '3. How we use information',
-      p: 'We use this information for sign-in and security, shared ledgers, sync, budgets and savings, notifications, feedback, diagnostics, abuse prevention, and legal duties. We do not sell personal information or use household ledger data for ads or unrelated marketing.',
+      p: 'We use this information for sign-in and security, shared ledgers, sync, budgets and savings, notifications, feedback, diagnostics, abuse prevention, and legal duties. We do not sell personal information or use ledger data for ads or unrelated marketing.',
     },
     {
       h: '4. Sharing and processors',
@@ -148,7 +148,7 @@ const EN: Record<LegalKind, LegalSection[]> = {
     },
     {
       h: '7. Account deletion',
-      p: 'You can delete your account in the app. We then unlink or delete email, password, third-party sign-in such as Apple, and device push tokens, and remove personal profile photos. Your historical household entries may remain for other members; identity-related fields are anonymized. Deletion may be irreversible.',
+      p: 'You can delete your account in the app. We then unlink or delete email, password, third-party sign-in such as Apple, and device push tokens, and remove personal profile photos and the personal cloud ledger. Entries that have not been uploaded remain on this device. Your historical household entries may remain for other members; identity-related fields are anonymized. Deletion may be irreversible.',
     },
     {
       h: '8. Your rights',

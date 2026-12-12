@@ -4,6 +4,18 @@ import { describe, expect, it } from 'vitest';
 import { createQueryCacheSnapshot, parseQueryCacheSnapshot, restoreQueryCacheSnapshot } from './query-cache-snapshot';
 
 describe('persisted query cache', () => {
+  it('restores confirmed absence of a family only for its account and without family rows', () => {
+    const marker = { version: 1, userId: 'owner', familyId: null, queries: [] };
+    const snapshot = parseQueryCacheSnapshot(JSON.stringify(marker), 'owner');
+    if (!snapshot) throw new Error('No-family marker was discarded');
+    const client = new QueryClient();
+    restoreQueryCacheSnapshot(client, snapshot);
+    expect(client.getQueryData(['family'])).toBeNull();
+    expect(parseQueryCacheSnapshot(JSON.stringify(marker), 'other')).toBeNull();
+    const rows = [{ key: ['transactions', 'home-feed'], data: [{}], updatedAt: 1 }];
+    expect(parseQueryCacheSnapshot(JSON.stringify({ ...marker, queries: rows }), 'owner')).toBeNull();
+  });
+
   it('retains only the first feed page, excludes critical notifications, and restores budget maps', () => {
     const client = new QueryClient();
     client.setQueryData(['profile'], { id: 'user-1', current_family_id: 'family-1' });

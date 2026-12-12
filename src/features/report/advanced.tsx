@@ -101,11 +101,13 @@ export function IncomeExpenseCard({
   palette,
   hidden,
   currentPeriod,
+  title = t('report.familyFlowTrend'),
 }: {
   series: PeriodFlow[];
   palette: Palette;
   hidden?: boolean;
   currentPeriod?: boolean;
+  title?: string;
 }) {
   const { formatAmount } = useFamilyCurrency();
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
@@ -133,7 +135,7 @@ export function IncomeExpenseCard({
     <View style={[styles.card, { backgroundColor: palette.card }]}>
       <View style={styles.flowHeader}>
         <Text accessibilityRole="header" style={[styles.flowTitle, { color: palette.textPrimary }]}>
-          {t('report.familyFlowTrend')}
+          {title}
         </Text>
         <View style={styles.flowLegend}>
           <LegendDot color={palette.income} label={t('record.income')} palette={palette} />

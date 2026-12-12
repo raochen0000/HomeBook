@@ -25,6 +25,8 @@ export function CustomRangeSheet({
   onChangeEnd,
   onApply,
   onClose,
+  presets,
+  onSelectPreset,
 }: {
   visible: boolean;
   start: Date;
@@ -33,6 +35,8 @@ export function CustomRangeSheet({
   onChangeEnd: (date: Date) => void;
   onApply: () => void;
   onClose: () => void;
+  presets?: readonly { label: string; start: Date; end: Date }[];
+  onSelectPreset?: (preset: { start: Date; end: Date }) => void;
 }) {
   const palette = useSheetPalette();
   const { locale } = useLocalePreference();
@@ -47,6 +51,24 @@ export function CustomRangeSheet({
             <Text accessibilityRole="header" style={[styles.customModalTitle, { color: palette.textPrimary }]}>
               {t('report.customPeriod')}
             </Text>
+            {presets && onSelectPreset ? (
+              <View style={styles.presets}>
+                {presets.map((preset) => {
+                  const selected = +start === +preset.start && +end === +preset.end;
+                  return (
+                    <Pressable
+                      key={preset.label}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      onPress={() => onSelectPreset(preset)}
+                      style={[styles.preset, { backgroundColor: selected ? palette.accentTint : palette.cardPill }]}
+                    >
+                      <Text style={{ color: selected ? palette.accent : palette.textPrimary }}>{preset.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
             <View style={[styles.customDateCard, { backgroundColor: palette.card }]}>
               <View style={styles.customDateRow}>
                 <Text style={[styles.customModalDateLabel, { color: palette.textPrimary }]}>
@@ -176,6 +198,8 @@ const styles = StyleSheet.create({
   customModalContent: { padding: Space[4], gap: Space[3] },
   customModalTitle: { fontSize: 18, fontWeight: '700', textAlign: 'center' },
   customModalDateLabel: { flex: 1, fontSize: 16 },
+  presets: { flexDirection: 'row', flexWrap: 'wrap', gap: Space[2] },
+  preset: { minHeight: 44, paddingHorizontal: Space[3], justifyContent: 'center', borderRadius: Radius.full },
   customModalActions: { flexDirection: 'row', gap: Space[2] },
   customModalAction: {
     flex: 1,

@@ -56,8 +56,8 @@ export async function fetchAccountingPrefs(): Promise<AccountingPrefs> {
   return { ...DEFAULT_ACCOUNTING_PREFS, ...data } as AccountingPrefs;
 }
 
-export function useAccountingPrefs() {
-  return useQuery({ queryKey: queryKeys.accountingPrefs, queryFn: fetchAccountingPrefs });
+export function useAccountingPrefs(enabled = true) {
+  return useQuery({ queryKey: queryKeys.accountingPrefs, queryFn: fetchAccountingPrefs, enabled });
 }
 
 /** upsert 整行偏好（客户端持有全部字段，整行写避免动态列 SQL）。 */

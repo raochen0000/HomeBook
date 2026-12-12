@@ -40,8 +40,9 @@ export function useCategories(type?: 'expense' | 'income') {
 }
 
 /** Historical records must retain their category names after archiving. */
-export function useAllCategories() {
+export function useAllCategories(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ['categories', 'including-archived'],
     queryFn: async (): Promise<Category[]> => {
       const { data, error } = await supabase
@@ -55,8 +56,9 @@ export function useAllCategories() {
   });
 }
 
-export function useCategoryLayout() {
+export function useCategoryLayout(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.categoryLayout,
     queryFn: async (): Promise<CategoryLayout[]> => {
       const { data, error } = await supabase.from('family_category_layout').select('*');
@@ -78,8 +80,9 @@ export async function fetchHiddenCategoryIds(): Promise<string[]> {
   return data.map((r) => r.category_id);
 }
 
-export function useHiddenCategoryIds() {
+export function useHiddenCategoryIds(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.hiddenCategories,
     queryFn: fetchHiddenCategoryIds,
     select: (ids) => new Set(ids),

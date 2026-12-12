@@ -26,9 +26,8 @@ export type ToastItem = { id: number; kind: ToastKind; text: string; duration: n
 type ToastOptions = { duration?: number };
 
 // ── 单例事件通道 ──────────────────────────────────────────────────────────────
-// 模块级 listener 由挂载的 <ToastHost/> 注册，故 toast.* 可在 React 组件外（如 mutation
-// 的 onError 回调）直接调用。未挂载 Host 时为 no-op（不会崩，只是不显示）。
-let listener: ((item: ToastItem) => void) | null = null;
+// 页面级 Host 在原生导航栏下显示提示。离开页面后仍可用根级 Host 接收提示。
+const listeners: Partial<Record<'app' | 'screen', (item: ToastItem) => void>> = {};
 let seq = 0;
 
 // 触觉反馈（DESIGN §9.10：成功 / 达成给 success haptic）。info 不震（纯说明性，避免噪扰）。
@@ -45,6 +44,7 @@ export function playToastHaptic(kind: ToastKind) {
 }
 
 function emit(kind: ToastKind, text: string, opts?: ToastOptions) {
+  const listener = listeners.screen ?? listeners.app;
   if (!text || !listener) return;
   playToastHaptic(kind);
   listener({ id: ++seq, kind, text, duration: opts?.duration ?? 3000 });
@@ -70,19 +70,20 @@ const KIND: Record<ToastKind, { symbol: SymbolViewProps['name']; tone: keyof Ret
  * 根级挂载点：订阅单例通道并渲染当前提示（顶部安全区下方）。
  * 原生 pageSheet 会盖住这一层；面板不关闭时的提示改用 ToastNotice 画在 Modal 内。
  */
-export function ToastHost() {
+export function ToastHost({ top }: { top?: number } = {}) {
   const [item, setItem] = useState<ToastItem | null>(null);
+  const scope = top === undefined ? 'app' : 'screen';
 
   useEffect(() => {
-    listener = (next) => setItem(next);
+    listeners[scope] = setItem;
     return () => {
-      listener = null;
+      if (listeners[scope] === setItem) delete listeners[scope];
     };
-  }, []);
+  }, [scope]);
 
   if (!item) return null;
   // key=id：同类提示连发时也重挂组件，重放入场动画 + 重置自动消失计时。
-  return <ToastView key={item.id} item={item} onHide={() => setItem(null)} />;
+  return <ToastView key={item.id} item={item} onHide={() => setItem(null)} top={top} />;
 }
 
 export function ToastNotice({ item, onHide, top }: { item: ToastItem; onHide: () => void; top?: number }) {

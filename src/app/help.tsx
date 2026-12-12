@@ -1,3 +1,4 @@
+import { useSession } from '@/lib/auth';
 /**
  * G15 帮助中心（PRD §18.3.6）：原生 SwiftUI List + DisclosureGroup 折叠 FAQ；底部挂「去意见反馈」。
  * 内容为本地静态数据（免部署、可离线）。
@@ -22,6 +23,7 @@ import { t } from '@/i18n';
 export default function HelpScreen() {
   const palette = usePalette();
   const router = useRouter();
+  const { session } = useSession();
   const faq = [
     {
       group: t('help.groups.record'),
@@ -67,18 +69,20 @@ export default function HelpScreen() {
             ))}
           </Section>
         ))}
-        <Section modifiers={[listRowBackground(palette.base), listRowSeparator('hidden')]}>
-          <HStack
-            alignment="center"
-            spacing={Space[2]}
-            modifiers={[contentShape(shapes.rectangle()), onTapGesture(() => router.push('/feedback' as Href))]}
-          >
-            <Spacer />
-            <Text modifiers={[font({ size: 15 }), foregroundColor(palette.link)]}>{t('help.goFeedback')}</Text>
-            <Image systemName="chevron.right" size={12} color={palette.accent} />
-            <Spacer />
-          </HStack>
-        </Section>
+        {session ? (
+          <Section modifiers={[listRowBackground(palette.base), listRowSeparator('hidden')]}>
+            <HStack
+              alignment="center"
+              spacing={Space[2]}
+              modifiers={[contentShape(shapes.rectangle()), onTapGesture(() => router.push('/feedback' as Href))]}
+            >
+              <Spacer />
+              <Text modifiers={[font({ size: 15 }), foregroundColor(palette.link)]}>{t('help.goFeedback')}</Text>
+              <Image systemName="chevron.right" size={12} color={palette.accent} />
+              <Spacer />
+            </HStack>
+          </Section>
+        ) : null}
       </SettingsList>
     </View>
   );

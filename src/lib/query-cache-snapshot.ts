@@ -6,7 +6,7 @@ type DerivedCategoryQuery = { key: QueryKey; updatedAt: number };
 export type QueryCacheSnapshot = {
   version: 1;
   userId: string;
-  familyId: string;
+  familyId: string | null;
   queries: CachedQuery[];
   derivedCategories?: DerivedCategoryQuery[];
 };
@@ -159,13 +159,16 @@ export function parseQueryCacheSnapshot(raw: string, userId: string): QueryCache
       !isRecord(parsed) ||
       parsed.version !== 1 ||
       parsed.userId !== userId ||
-      typeof parsed.familyId !== 'string' ||
-      !parsed.familyId ||
+      (parsed.familyId !== null && (typeof parsed.familyId !== 'string' || !parsed.familyId)) ||
       !Array.isArray(parsed.queries) ||
       parsed.queries.length > MAX_QUERIES ||
       raw.length > MAX_CHARS + 100_000
     )
       return null;
+    if (parsed.familyId === null) {
+      if (parsed.queries.length || parsed.derivedCategories !== undefined) return null;
+      return { version: 1, userId, familyId: null, queries: [] };
+    }
     const queries: CachedQuery[] = [];
     for (const item of parsed.queries) {
       if (
@@ -210,6 +213,10 @@ export function parseQueryCacheSnapshot(raw: string, userId: string): QueryCache
 }
 
 export function restoreQueryCacheSnapshot(client: QueryClient, snapshot: QueryCacheSnapshot): void {
+  if (snapshot.familyId === null) {
+    client.setQueryData(['family'], null, { updatedAt: 1 });
+    return;
+  }
   for (const query of snapshot.queries) {
     const data = restoreData(query.key, query.data);
     if (data !== undefined) client.setQueryData(query.key, data, { updatedAt: query.updatedAt });

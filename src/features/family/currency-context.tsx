@@ -28,6 +28,10 @@ export function FamilyCurrencyProvider({ children }: { children: ReactNode }) {
   const familyQ = useMyFamily(!!session);
   const candidate = familyQ.data?.currency_code;
   const code = isCurrencyCode(candidate) ? candidate : null;
+  return <LedgerCurrencyProvider code={code}>{children}</LedgerCurrencyProvider>;
+}
+
+export function LedgerCurrencyProvider({ code, children }: { code: CurrencyCode | null; children: ReactNode }) {
   const value = useMemo<CurrencyContextValue>(() => {
     if (!code) return unavailable;
     return {

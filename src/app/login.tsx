@@ -1,19 +1,22 @@
-/**
- * 未登录时的锚点路由。账号注销 / 退出后 Stack.Protected 把已登录页从栈里摘掉，落到本页。
- * ToastHost 挂在登录页内，避免原生栈把根布局的提示盖住。
- */
 import { Stack } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { View } from 'react-native';
 
 import { ToastHost } from '@/components/toast';
+import { Space } from '@/constants/design';
 import { LoginScreen } from '@/features/auth/login-screen';
+import { t } from '@/i18n';
+import { usesNativeGlassHeader } from '@/lib/native-header';
 
 export default function LoginRoute() {
+  const headerHeight = useHeaderHeight();
+  const toastTop = (usesNativeGlassHeader ? headerHeight : 0) + Space[2];
+
   return (
     <View style={{ flex: 1 }}>
-      <Stack.Screen options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
+      <Stack.Screen options={{ headerShown: true, title: t('personal.signIn'), animation: 'slide_from_right' }} />
       <LoginScreen />
-      <ToastHost />
+      <ToastHost top={toastTop} />
     </View>
   );
 }

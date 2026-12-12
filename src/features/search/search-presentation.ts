@@ -36,6 +36,10 @@ export function getSearchPageState({
   return hasResults ? 'results' : 'empty';
 }
 
+export function shouldShowSearchHistory(keyword: string, historyCount: number): boolean {
+  return !keyword.trim() && historyCount > 0;
+}
+
 export function shouldLockFilterControls(filterInteractionId: number, deferredFilterInteractionId: number): boolean {
   return filterInteractionId !== deferredFilterInteractionId;
 }

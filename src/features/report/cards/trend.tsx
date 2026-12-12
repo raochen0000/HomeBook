@@ -122,15 +122,17 @@ function AmountTrendCard({
   const hasData = series.some((item) => item[metric] > 0);
   return (
     <View style={[styles.card, { backgroundColor: palette.card, opacity: navigationPressed ? 0.65 : 1 }]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={title}
-        accessibilityHint={t('report.viewDetails')}
-        onPress={onOpen}
-        onPressIn={() => setNavigationPressed(true)}
-        onPressOut={() => setNavigationPressed(false)}
-        style={StyleSheet.absoluteFill}
-      />
+      {onOpen ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={title}
+          accessibilityHint={t('report.viewDetails')}
+          onPress={onOpen}
+          onPressIn={() => setNavigationPressed(true)}
+          onPressOut={() => setNavigationPressed(false)}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
       <View pointerEvents="none">
         <ReportCardHeader title={title} />
       </View>
@@ -138,13 +140,15 @@ function AmountTrendCard({
         <View onLayout={(event) => setContentWidth(event.nativeEvent.layout.width)}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <View style={{ width: W }}>
-              <Pressable
-                accessible={false}
-                onPress={onOpen}
-                onPressIn={() => setNavigationPressed(true)}
-                onPressOut={() => setNavigationPressed(false)}
-                style={StyleSheet.absoluteFill}
-              />
+              {onOpen ? (
+                <Pressable
+                  accessible={false}
+                  onPress={onOpen}
+                  onPressIn={() => setNavigationPressed(true)}
+                  onPressOut={() => setNavigationPressed(false)}
+                  style={StyleSheet.absoluteFill}
+                />
+              ) : null}
               <Svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} accessible={false} pointerEvents="none">
                 <Defs>
                   <Pattern id={patternId} width={7} height={7} patternUnits="userSpaceOnUse">

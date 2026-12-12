@@ -1,3 +1,6 @@
+import { usePersonalLedger } from '@/features/personal-ledger/provider';
+import { PersonalReport } from '@/features/personal-ledger/screens';
+import { ReportPeriodControls, ReportScopePicker } from '@/features/report/period-controls';
 /**
  * 报表（Tab 2，流程 9）：支出 / 收入 / 结余三页 + 周/月/年/自定义周期 + 成员与分类筛选。
  * 各页卡片可显隐排序（见 PRD §11.5.1 / §18.3.1.1）；趋势为发生额柱图 + 均线，
@@ -65,14 +68,7 @@ import { ReportFilterSheet } from '@/features/report/filter-sheet';
 import { useReportInsights } from '@/features/report/insights-context';
 import { MoreStatsEntryCard } from '@/features/report/more-stats-ui';
 import { isOfflinePeriodUnavailable } from '@/features/report/period-availability';
-import {
-  compactToolbarDateLabel,
-  customRange,
-  fullDateLabel,
-  intlLocale,
-  previousEqualRange,
-  rangeLabel,
-} from '@/features/report/period-range';
+import { customRange, intlLocale, previousEqualRange, rangeLabel } from '@/features/report/period-range';
 import {
   ReportCardHeader,
   ReportDetailText,
@@ -108,8 +104,6 @@ import {
 } from '@/lib/report';
 import { resolveScopeCardLayout, type ReportCardId, type ReportScope } from '@/lib/report-cards';
 import { compactReportCards, reportComparisonRangeLabel } from '@/lib/report-presentation';
-import { Host, Picker, Text as UIText } from '@expo/ui/swift-ui';
-import { pickerStyle, tag } from '@expo/ui/swift-ui/modifiers';
 import { onlineManager, useQueryClient } from '@tanstack/react-query';
 import { useRouter, type Href } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -119,19 +113,6 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type ReportFilters = { memberIds: string[]; categoryIds: string[] };
-
-const REPORT_SCOPES: { key: ReportScope; labelKey: string }[] = [
-  { key: 'expense', labelKey: 'record.expense' },
-  { key: 'income', labelKey: 'record.income' },
-  { key: 'balance', labelKey: 'report.balance' },
-];
-
-const DIMENSIONS: { key: Dimension; labelKey: string }[] = [
-  { key: 'week', labelKey: 'dates.dimWeek' },
-  { key: 'month', labelKey: 'dates.dimMonth' },
-  { key: 'year', labelKey: 'dates.dimYear' },
-  { key: 'custom', labelKey: 'dates.dimCustom' },
-];
 
 function reportPeriodName(dimension: Dimension): string {
   return t(
@@ -162,6 +143,11 @@ function activeFilterCount(filters: ReportFilters): number {
 }
 
 export default function ReportScreen() {
+  const ledger = usePersonalLedger();
+  return ledger.isFamilyBook ? <FamilyReport /> : <PersonalReport />;
+}
+
+function FamilyReport() {
   const { formatAmount } = useFamilyCurrency();
   const { setInsights } = useReportInsights();
   const router = useRouter();
@@ -821,7 +807,6 @@ export default function ReportScreen() {
       : null;
   const incomeTarget = targetRecord?.amount ?? 0;
   const periodText = isCurrent ? periodName(dimension) : range.label;
-  const customToolbarEnd = dimension === 'custom' ? addDays(range.end, -1) : range.start;
   const openAnalysis = (
     view: ReportAnalysisView,
     input: ReportAnalyticsInput,
@@ -1388,81 +1373,18 @@ export default function ReportScreen() {
             contentContainerStyle={[styles.content, { paddingTop: headerHeight + Space[2] }]}
             scrollIndicatorInsets={{ top: headerHeight, bottom: TabBarInset }}
           >
-            {/* 报表主视角：先把信息架构固定为支出 / 收入 / 结余。 */}
-            <View pointerEvents={switching || loading ? 'none' : 'auto'}>
-              <Host key={locale} ignoreSafeArea="all" style={styles.segmentHost}>
-                <Picker
-                  modifiers={[pickerStyle('segmented')]}
-                  selection={scope}
-                  onSelectionChange={(value) => setScope(value as ReportScope)}
-                >
-                  {REPORT_SCOPES.map((item) => (
-                    <UIText key={item.key} modifiers={[tag(item.key)]}>
-                      {t(item.labelKey)}
-                    </UIText>
-                  ))}
-                </Picker>
-              </Host>
-            </View>
-            {/* 周期 + 维度切换：压成一行，减少报表顶部控件高度。 */}
-            <View style={styles.periodControlRow}>
-              <View style={styles.periodBar}>
-                <Pressable hitSlop={10} disabled={switching || loading} onPress={() => shiftPeriod(-1)}>
-                  <SymbolView name="chevron.left" tintColor={palette.textSecondary} size={18} />
-                </Pressable>
-                <Pressable
-                  disabled={dimension !== 'custom' || switching || loading}
-                  onPress={openCustomRange}
-                  style={styles.periodLabelButton}
-                >
-                  {dimension === 'custom' ? (
-                    <ThemedText
-                      style={[styles.customPeriodText, { color: palette.textPrimary }]}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.85}
-                      accessibilityLabel={`${fullDateLabel(range.start)} – ${fullDateLabel(customToolbarEnd)}`}
-                    >
-                      {`${compactToolbarDateLabel(range.start)}–${range.start.getFullYear() === customToolbarEnd.getFullYear() ? `${customToolbarEnd.getMonth() + 1}/${customToolbarEnd.getDate()}` : compactToolbarDateLabel(customToolbarEnd)}`}
-                    </ThemedText>
-                  ) : (
-                    <ThemedText
-                      style={[styles.periodLabel, { color: palette.textPrimary }]}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.82}
-                    >
-                      {range.label}
-                    </ThemedText>
-                  )}
-                </Pressable>
-                <Pressable hitSlop={10} onPress={() => shiftPeriod(1)} disabled={isCurrent || switching || loading}>
-                  <SymbolView
-                    name="chevron.right"
-                    tintColor={isCurrent ? palette.iconMuted : palette.textSecondary}
-                    size={18}
-                  />
-                </Pressable>
-              </View>
-              <View style={styles.dimensionSegmentFrame} pointerEvents={loading ? 'none' : 'auto'}>
-                <Host key={locale} ignoreSafeArea="all" style={styles.dimensionSegmentHost}>
-                  <Picker
-                    modifiers={[pickerStyle('segmented')]}
-                    selection={switching ? (pendingDimension ?? dimension) : dimension}
-                    onSelectionChange={(value) => {
-                      const next = value as Dimension;
-                      void switchDimension(next);
-                    }}
-                  >
-                    {DIMENSIONS.map((d) => (
-                      <UIText key={d.key} modifiers={[tag(d.key)]}>
-                        {t(d.labelKey)}
-                      </UIText>
-                    ))}
-                  </Picker>
-                </Host>
-              </View>
-            </View>
+            <ReportScopePicker scope={scope} onChange={setScope} disabled={switching || loading} />
+            <ReportPeriodControls
+              dimension={dimension}
+              pendingDimension={switching ? pendingDimension : null}
+              range={range}
+              isCurrent={isCurrent}
+              busy={switching || loading}
+              disableDimension={loading}
+              shiftPeriod={shiftPeriod}
+              openCustomRange={openCustomRange}
+              onDimensionChange={(next) => void switchDimension(next)}
+            />
 
             {failedDimension && switchFamilyId === familyQ.data?.id ? (
               <View
@@ -1580,7 +1502,9 @@ export default function ReportScreen() {
             ]}
             onLayout={onHeaderLayout}
           >
-            <ThemedText style={[styles.title, { color: palette.textPrimary }]}>{t('tabs.report')}</ThemedText>
+            <ThemedText accessibilityRole="header" style={[styles.title, { color: palette.textPrimary }]}>
+              {t('tabs.report')}
+            </ThemedText>
             <ReportFilterButton
               members={selectedFilterMembers}
               filterCount={activeFilters}
@@ -1651,28 +1575,6 @@ const styles = StyleSheet.create({
     paddingBottom: Space[3],
   },
   title: { fontSize: 34, lineHeight: 44, fontWeight: '700' },
-  segmentHost: { height: 44, justifyContent: 'center' },
-  dimensionSegmentFrame: { flex: 1, height: 44, justifyContent: 'center', minWidth: 0 },
-  dimensionSegmentHost: { height: 34, justifyContent: 'center', minWidth: 0 },
-  periodControlRow: { height: 44, flexDirection: 'row', alignItems: 'center', gap: Space[3] },
-  periodBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    gap: Space[1],
-    width: 144,
-    height: 44,
-  },
-  periodLabel: { fontSize: 16, fontWeight: '600', maxWidth: 92, textAlign: 'center' },
-  periodLabelButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Space[1] },
-  customPeriodText: {
-    flex: 1,
-    minWidth: 0,
-    textAlign: 'center',
-    fontSize: 12,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
   content: { paddingHorizontal: Space[4], paddingBottom: TabBarInset, gap: Space[4] },
   card: { borderRadius: Radius.lg, padding: Space[4] },
   compactStats: {

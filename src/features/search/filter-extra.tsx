@@ -160,13 +160,15 @@ function DateField({ label, value, onChange }: { label: string; value: Date | nu
 export function DateFilterCard({
   filters,
   onChange,
+  now,
 }: {
   filters: SearchFilters;
   onChange: (filters: SearchFilters) => void;
+  now?: Date;
 }) {
   const palette = useSheetPalette();
   const invalid = validateFilters(filters).date;
-  const { from, to } = displayedDateRange(filters);
+  const { from, to } = displayedDateRange(filters, now);
   return (
     <Card
       title={t('dates.date')}
@@ -351,11 +353,13 @@ function AmountSlider({
 export function AmountFilterCard({
   filters,
   familyId,
+  maximumCents = 0,
   onChange,
   onSlidingChange,
 }: {
   filters: SearchFilters;
   familyId: string | undefined;
+  maximumCents?: number;
   onChange: (filters: SearchFilters) => void;
   onSlidingChange: (sliding: boolean) => void;
 }) {
@@ -383,7 +387,7 @@ export function AmountFilterCard({
   });
   const maxValue = Math.max(
     1000,
-    Math.ceil((maxQuery.data ?? 0) / 100),
+    Math.ceil((maxQuery.data ?? maximumCents) / 100),
     isValidAmountInput(filters.amountMinYuan) ? Number(filters.amountMinYuan) || 0 : 0,
     isValidAmountInput(filters.amountMaxYuan) ? Number(filters.amountMaxYuan) || 0 : 0,
   );

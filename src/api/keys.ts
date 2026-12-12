@@ -2,6 +2,11 @@
 export const queryKeys = {
   profile: ['profile'] as const,
   family: ['family'] as const,
+  personalLedger: ['personal-ledger'] as const,
+  personalDeviceLedger: ['personal-ledger', 'device'] as const,
+  personalCloudCache: (account: string | null) => ['personal-ledger', 'cache', account] as const,
+  personalCloudSettings: (userId?: string) => ['personal-ledger', 'settings', userId] as const,
+  personalCloudLedger: (account: string | null) => ['personal-ledger', 'cloud', account] as const,
   familyMembers: ['family_members'] as const,
   memberships: ['memberships'] as const,
   notifications: ['notifications'] as const,
@@ -43,3 +48,10 @@ export const queryKeys = {
       input.categoryIds,
     ] as const,
 };
+
+export function shouldCancelForFamilyVerification(queryKey: readonly unknown[]): boolean {
+  const namespace = queryKey[0];
+  return (
+    namespace !== queryKeys.profile[0] && namespace !== queryKeys.family[0] && namespace !== queryKeys.personalLedger[0]
+  );
+}

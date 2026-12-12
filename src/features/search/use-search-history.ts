@@ -5,51 +5,63 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 
+import { readPersonalSearchHistory, updatePersonalSearchHistory } from '@/features/personal-ledger/storage';
+
 const KEY = 'search.history.v1';
 const MAX = 10;
 
-export function useSearchHistory() {
+export function useSearchHistory(personalAccount?: string | null) {
   const [items, setItems] = useState<string[]>([]);
 
   useEffect(() => {
-    AsyncStorage.getItem(KEY).then((raw) => {
-      if (!raw) return;
-      try {
-        const arr = JSON.parse(raw);
-        if (Array.isArray(arr)) {
-          setItems(arr.filter((x): x is string => typeof x === 'string').slice(0, MAX));
-        }
-      } catch {
-        // 损坏数据忽略
+    let active = true;
+    const read =
+      personalAccount === undefined
+        ? AsyncStorage.getItem(KEY).then((raw) => {
+            const value: unknown = raw ? JSON.parse(raw) : [];
+            return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+          })
+        : readPersonalSearchHistory(personalAccount);
+    void read
+      .then((saved) => {
+        if (active) setItems(saved.slice(0, MAX));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [personalAccount]);
+
+  const edit = useCallback(
+    (update: (previous: string[]) => string[]) => {
+      if (personalAccount !== undefined) {
+        void updatePersonalSearchHistory(personalAccount, update)
+          .then(setItems)
+          .catch(() => {});
+        return;
       }
-    });
-  }, []);
+      setItems((previous) => {
+        const next = update(previous);
+        void AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => {});
+        return next;
+      });
+    },
+    [personalAccount],
+  );
 
-  const save = useCallback((next: string[]) => {
-    setItems(next);
-    AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => {});
-  }, []);
+  const push = useCallback(
+    (keyword: string) => {
+      const value = keyword.trim();
+      if (value) edit((previous) => [value, ...previous.filter((item) => item !== value)].slice(0, MAX));
+    },
+    [edit],
+  );
 
-  /** 记录一条关键词：去重后置顶，超出上限截断。 */
-  const push = useCallback((kw: string) => {
-    const k = kw.trim();
-    if (k === '') return;
-    setItems((prev) => {
-      const next = [k, ...prev.filter((x) => x !== k)].slice(0, MAX);
-      AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => {});
-      return next;
-    });
-  }, []);
-
-  const remove = useCallback((kw: string) => {
-    setItems((prev) => {
-      const next = prev.filter((x) => x !== kw);
-      AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => {});
-      return next;
-    });
-  }, []);
-
-  const clear = useCallback(() => save([]), [save]);
+  const remove = useCallback(
+    (keyword: string) => edit((previous) => previous.filter((item) => item !== keyword)),
+    [edit],
+  );
+  const clear = useCallback(() => edit(() => []), [edit]);
 
   return { items, push, remove, clear };
 }

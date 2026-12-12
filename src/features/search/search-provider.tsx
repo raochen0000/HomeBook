@@ -25,14 +25,20 @@ export function SearchProvider({ children }: { children: ReactNode }) {
 }
 
 /** 顶栏右上角 🔍（流程 14 入口）。 */
-export function HeaderSearchButton({ style }: { style?: StyleProp<ViewStyle> }) {
+export function HeaderSearchButton({
+  style,
+  label = t('search.placeholder'),
+}: {
+  style?: StyleProp<ViewStyle>;
+  label?: string;
+}) {
   const palette = usePalette();
   const { openSearch } = useSearch();
   return (
     <HeaderGlassButton
       icon="magnifyingglass"
       tintColor={palette.textPrimary}
-      label={t('search.placeholder')}
+      label={label}
       onPress={openSearch}
       style={style}
     />

@@ -14,6 +14,7 @@ import { SearchProvider } from '@/features/search/search-provider';
 import { ReportInsightsProvider } from '@/features/report/insights-context';
 import { ThemePreferenceProvider, useThemePreference } from '@/features/settings/theme-preference';
 import { FamilyLiveSyncHost } from '@/features/sync/use-family-live-sync';
+import { PersonalLedgerProvider, usePersonalLedger } from '@/features/personal-ledger/provider';
 import { QueryCacheProvider } from '@/features/sync/query-cache-provider';
 import { CacheStatusNotice } from '@/features/sync/cache-status';
 import { localePathRef, LocalePreferenceProvider, pendingLocaleRestoreRef, useLocalePreference } from '@/i18n';
@@ -28,7 +29,9 @@ export default function RootLayout() {
           <SessionProvider>
             <QueryCacheProvider>
               <FamilyCurrencyProvider>
-                <AppShell />
+                <PersonalLedgerProvider>
+                  <AppShell />
+                </PersonalLedgerProvider>
               </FamilyCurrencyProvider>
             </QueryCacheProvider>
           </SessionProvider>
@@ -67,12 +70,14 @@ function AppShell() {
     localePathRef.current = pathname;
   }, [pathname]);
   const { session, loading, offline } = useSession();
+  const ledger = usePersonalLedger();
+  const hasFamily = !!ledger.familyId;
   const signedIn = !loading && !!session;
   const signedOut = !loading && !session;
   const showLaunchScreen = loading || !themePreferenceRestored;
 
   // 推送设备令牌注册（层级二骨架）：PUSH_DELIVERY_ENABLED 关时 no-op；APNs 配好翻开即通。
-  usePushRegistration();
+  usePushRegistration(hasFamily);
   // 前台、后台点按与冷启动的系统推送统一跳转到通知对应的安全 App 内页面。
   useNotificationObserver(signedIn);
 
@@ -84,11 +89,6 @@ function AppShell() {
       {/* 搜索入口上下文：各 Tab 顶栏 🔍 共用跳转逻辑（流程 14）。 */}
       <SearchProvider>
         <ReportInsightsProvider key={session?.user.id ?? 'signed-out'}>
-          {/*
-           * 根导航栈：已登录页用 Stack.Protected 守住。注销后账号与安全等原生页会从栈里摘掉，
-           * 落到 login（覆盖层无法盖住 Native Stack，这是停留在账号页的根因）。
-           * 目前仍有全局 t() 调用的原生页面；key=locale 让整棵已挂载原生树同步更新。
-           */}
           <Stack
             key={locale}
             screenOptions={{
@@ -103,24 +103,35 @@ function AppShell() {
                 : {}),
             }}
           >
-            <Stack.Protected guard={signedIn}>
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="search" />
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="search" />
+            <Stack.Screen name="about" />
+            <Stack.Screen name="help" />
+            <Stack.Screen name="settings/record" />
+            <Stack.Screen name="settings/report-cards" />
+            <Stack.Protected guard={signedIn && hasFamily}>
               <Stack.Screen name="family-members" />
               <Stack.Screen name="family-settings" />
               <Stack.Screen name="categories" />
               <Stack.Screen name="budget" />
               <Stack.Screen name="income-targets" />
               <Stack.Screen name="savings" />
+
+              <Stack.Screen name="settings/notifications" />
+              <Stack.Screen name="settings/recurring" />
+            </Stack.Protected>
+            <Stack.Protected guard={ledger.isFamilyBook}>
               <Stack.Screen name="summary" />
               <Stack.Screen name="report/[view]" />
-              <Stack.Screen name="about" />
+            </Stack.Protected>
+            <Stack.Protected guard={!ledger.isFamilyBook}>
+              <Stack.Screen name="report/personal-category" />
+            </Stack.Protected>
+            <Stack.Protected guard={signedIn}>
               <Stack.Screen name="feedback" />
-              <Stack.Screen name="help" />
-              <Stack.Screen name="settings/notifications" />
-              <Stack.Screen name="settings/record" />
-              <Stack.Screen name="settings/recurring" />
-              <Stack.Screen name="settings/report-cards" />
+            </Stack.Protected>
+            <Stack.Protected guard={signedIn && ledger.canManagePersonalCloud}>
+              <Stack.Screen name="settings/cloud-sync" />
             </Stack.Protected>
             <Stack.Protected guard={signedIn && !offline}>
               <Stack.Screen name="account/index" />
@@ -139,8 +150,7 @@ function AppShell() {
       {session && !offline ? <FamilyLiveSyncHost /> : null}
       {session ? <NotificationGate /> : null}
       {session ? <CacheStatusNotice key={pathname} /> : null}
-      {/* 已登录时的全局轻提示；未登录由 login 路由自己挂 ToastHost。 */}
-      {session ? <ToastHost /> : null}
+      <ToastHost />
       {showLaunchScreen ? <LaunchScreenOverlay /> : null}
     </ThemeProvider>
   );

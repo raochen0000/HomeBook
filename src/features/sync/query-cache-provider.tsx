@@ -1,11 +1,10 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
 
 import { LaunchScreenOverlay } from '@/components/launch-screen';
-import { usePalette } from '@/constants/design';
+import { shouldCancelForFamilyVerification } from '@/api/keys';
 import { isLikelyNetworkError } from '@/features/record/save-attempt';
-import { t, useLocalePreference } from '@/i18n';
+import { activateCloudLedgerCache, clearCloudLedgerCache } from '@/features/personal-ledger/storage';
 import { useSession } from '@/lib/auth';
 import { createQueryClient } from '@/lib/query-client';
 import {
@@ -23,7 +22,7 @@ import {
   removeQueryCache,
   writeQueryCache,
 } from '@/lib/query-cache-storage';
-import { supabase } from '@/lib/supabase';
+import { supabase, supabaseAuthStorageKey } from '@/lib/supabase';
 
 type ClientState = { client: QueryClient; familyId: string | null; ready: boolean; generation: number };
 const WRITE_DELAY_MS = 1_500;
@@ -46,9 +45,7 @@ function familyFromQuery(key: readonly unknown[], data: unknown): string | null 
 
 /** Wait for the current identity before restoring its encrypted data. */
 export function QueryCacheProvider({ children }: { children: ReactNode }) {
-  const { session, loading, unavailable, retry } = useSession();
-  const palette = usePalette();
-  useLocalePreference();
+  const { session, loading } = useSession();
   const userId = session?.user.id ?? null;
   const lastUser = useRef<string | null>(null);
 
@@ -57,6 +54,7 @@ export function QueryCacheProvider({ children }: { children: ReactNode }) {
       const previous = lastUser.current;
       if (previous && (event === 'SIGNED_OUT' || (next?.user.id && next.user.id !== previous))) {
         void removeQueryCache(previous).catch(() => {});
+        void clearCloudLedgerCache(`${supabaseAuthStorageKey}.${previous}`).catch(() => {});
       }
       if (event === 'SIGNED_OUT') lastUser.current = null;
       else if (next?.user.id) {
@@ -72,16 +70,6 @@ export function QueryCacheProvider({ children }: { children: ReactNode }) {
   }, [userId]);
 
   if (loading) return <LaunchScreenOverlay />;
-  if (unavailable && !session) {
-    return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.base, gap: 12 }}>
-        <Text style={{ color: palette.textSecondary }}>{t('common.noCachedData')}</Text>
-        <Pressable accessibilityRole="button" onPress={retry}>
-          <Text style={{ color: palette.link }}>{t('common.retry')}</Text>
-        </Pressable>
-      </View>
-    );
-  }
   return (
     <QuerySession key={userId ?? 'signed-out'} userId={userId}>
       {children}
@@ -100,6 +88,7 @@ function QuerySession({ userId, children }: { userId: string | null; children: R
   useEffect(() => {
     if (!userId) return;
     activateQueryCache(userId);
+    activateCloudLedgerCache(`${supabaseAuthStorageKey}.${userId}`);
     let active = true;
     void readQueryCache(userId)
       .then((snapshot) => {
@@ -138,7 +127,7 @@ function QuerySession({ userId, children }: { userId: string | null; children: R
       familyVerified = false;
       gateOpen = false;
       void client.cancelQueries({
-        predicate: (query) => query.queryKey[0] !== 'profile' && query.queryKey[0] !== 'family',
+        predicate: ({ queryKey }) => shouldCancelForFamilyVerification(queryKey),
       });
       if (online) {
         void client.invalidateQueries({ queryKey: ['profile'] });
@@ -194,7 +183,12 @@ function QuerySession({ userId, children }: { userId: string | null; children: R
         }));
         return;
       }
-      if (nextFamily && !familyId) familyId = nextFamily;
+      if (nextFamily && !familyId) {
+        familyId = nextFamily;
+        // Retire the no-family marker immediately, even if the app exits before the next snapshot.
+        void removeQueryCache(userId).catch(() => {});
+        activateQueryCache(userId);
+      }
       if (!event.action.manual && event.query.queryKey[0] === 'profile') profileVerified = true;
       if (!event.action.manual && event.query.queryKey[0] === 'family') familyVerified = true;
       if (
@@ -204,6 +198,9 @@ function QuerySession({ userId, children }: { userId: string | null; children: R
         familyFromQuery(['profile'], client.getQueryData(['profile'])) ===
           familyFromQuery(['family'], client.getQueryData(['family']))
       ) {
+        if (client.getQueryData(['family']) === null) {
+          void writeQueryCache({ version: 1, userId, familyId: null, queries: [] }).catch(() => {});
+        }
         gateOpen = true;
         resumeFamilyQueries();
         if (isNetworkAvailable()) {

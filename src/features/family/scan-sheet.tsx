@@ -20,6 +20,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, Text
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { type FamilyPreview, type JoinImpact, useJoinFamily, usePreviewFamily } from '@/api';
+import { usePersonalLedger } from '@/features/personal-ledger/provider';
 import { PageSheet } from '@/components/page-sheet';
 import { SHEET_CONTENT_TOP_PADDING, SheetHeader } from '@/components/sheet-header';
 import { FixedColors, Radius, Space, useAvatarTints, useSheetPalette } from '@/constants/design';
@@ -52,6 +53,7 @@ export function ScanSheet({ visible, onClose }: { visible: boolean; onClose: () 
 
 function ScanBody({ onClose }: { onClose: () => void }) {
   const palette = useSheetPalette();
+  const ledger = usePersonalLedger();
   useLocalePreference();
   const [permission, requestPermission] = useCameraPermissions();
   const previewM = usePreviewFamily();
@@ -142,6 +144,7 @@ function ScanBody({ onClose }: { onClose: () => void }) {
             preview={preview}
             joining={joinM.isPending}
             error={error}
+            hasPersonalLedger={!ledger.isFamilyBook && !!ledger.book?.entries.length}
             onJoin={() => confirmJoin(preview.impact)}
           />
         ) : manual ? (
@@ -245,11 +248,13 @@ function PreviewCard({
   preview,
   joining,
   error,
+  hasPersonalLedger,
   onJoin,
 }: {
   preview: FamilyPreview;
   joining: boolean;
   error: string | null;
+  hasPersonalLedger: boolean;
   onJoin: () => void;
 }) {
   const palette = useSheetPalette();
@@ -327,6 +332,12 @@ function PreviewCard({
       {banner ? (
         <View style={[styles.banner, { backgroundColor: bannerColors.surface }]}>
           <Text style={[styles.bannerText, { color: bannerColors.body }]}>{banner.text}</Text>
+        </View>
+      ) : null}
+
+      {!blocked && hasPersonalLedger ? (
+        <View style={[styles.banner, { backgroundColor: palette.card }]}>
+          <Text style={[styles.bannerText, { color: palette.textSecondary }]}>{t('family.joinKeepsPersonal')}</Text>
         </View>
       ) : null}
 

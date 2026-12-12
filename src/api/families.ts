@@ -10,8 +10,10 @@ import {
   type PickedFamilyCover,
 } from '@/adapters/storage';
 import { t } from '@/i18n';
+import { withCloudDeadline } from '@/features/personal-ledger/cloud';
+import type { PersonalBook } from '@/features/personal-ledger/model';
 import type { Tables } from '@/lib/database.types';
-import { initialCurrencyForDevice, type CurrencyCode } from '@/lib/currency';
+import { CURRENCY_HEADER, initialCurrencyForDevice, type CurrencyCode } from '@/lib/currency';
 import { buildLedgerMembers, type LedgerMember } from '@/lib/member-name';
 import { validateNickname } from '@/lib/profile';
 import { supabase } from '@/lib/supabase';
@@ -36,8 +38,8 @@ export async function fetchMyProfile(): Promise<Profile | null> {
   return data;
 }
 
-export function useMyProfile() {
-  return useQuery({ queryKey: queryKeys.profile, queryFn: fetchMyProfile, networkMode: 'always' });
+export function useMyProfile(enabled = true) {
+  return useQuery({ queryKey: queryKeys.profile, queryFn: fetchMyProfile, enabled, networkMode: 'always' });
 }
 
 export type FamilyMember = LedgerMember;
@@ -74,8 +76,9 @@ export async function fetchFamilyMembers(): Promise<FamilyMember[]> {
   );
 }
 
-export function useFamilyMembers() {
+export function useFamilyMembers(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.familyMembers,
     queryFn: fetchFamilyMembers,
   });
@@ -113,8 +116,8 @@ export async function fetchMemberships(): Promise<FamilyMembership[]> {
     }));
 }
 
-export function useMemberships() {
-  return useQuery({ queryKey: queryKeys.memberships, queryFn: fetchMemberships });
+export function useMemberships(enabled = true) {
+  return useQuery({ queryKey: queryKeys.memberships, queryFn: fetchMemberships, enabled });
 }
 
 /** 当前用户所属家庭；无则返回 null（RLS 只返回本人家庭）。 */
@@ -131,7 +134,46 @@ export function useMyFamily(enabled = true) {
   return useQuery({ queryKey: queryKeys.family, queryFn: fetchMyFamily, networkMode: 'always', enabled });
 }
 
-export async function createFamily(name: string, timezone?: string): Promise<Family> {
+export type FamilyLedgerImport = {
+  userId: string;
+  requestId: string;
+  fromCloud: boolean;
+  book: PersonalBook;
+};
+
+export async function createFamily(
+  name: string,
+  timezone?: string,
+  ledgerImport?: FamilyLedgerImport,
+): Promise<Family> {
+  if (ledgerImport) {
+    const { userId, requestId, fromCloud, book } = ledgerImport;
+    const { data, error } = await withCloudDeadline(35_000, (signal) =>
+      supabase
+        .rpc('create_family_with_personal_ledger', {
+          p_name: name,
+          p_expected_user: userId,
+          p_request_id: requestId,
+          p_currency_code: book.currency_code,
+          p_timezone: book.timezone,
+          p_from_cloud: fromCloud,
+          p_rows: fromCloud
+            ? book.entries.map(({ id, updated_at }) => ({ id, updated_at }))
+            : book.entries.map(({ id, type, amount, category_id, note, occurred_at }) => ({
+                id,
+                type,
+                amount,
+                category_id,
+                note,
+                occurred_at,
+              })),
+        })
+        .setHeader(CURRENCY_HEADER, book.currency_code)
+        .abortSignal(signal),
+    );
+    if (error) throw error;
+    return data;
+  }
   const familyTimezone = timezone ?? getCalendars()[0]?.timeZone;
   if (!familyTimezone) throw new Error(t('family.timezoneUnavailable'));
   const { data, error } = await supabase.rpc('create_family_with_currency', {
@@ -211,7 +253,10 @@ function useFamilyMutation<TArgs>(fn: (args: TArgs) => Promise<Family>) {
 }
 
 export function useCreateFamily() {
-  return useFamilyMutation(({ name, timezone }: { name: string; timezone?: string }) => createFamily(name, timezone));
+  return useFamilyMutation(
+    ({ name, timezone, ledgerImport }: { name: string; timezone?: string; ledgerImport?: FamilyLedgerImport }) =>
+      createFamily(name, timezone, ledgerImport),
+  );
 }
 
 export function useJoinFamily() {

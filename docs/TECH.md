@@ -25,22 +25,22 @@
 
 ## 2. 技术选型总览
 
-| 层              | 选型                                                           | 说明                                                                                                                                                                                                                                      |
-| --------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 框架            | **Expo（React Native）+ TypeScript**                           | 对 React + TS 背景最友好，工具链成熟                                                                                                                                                                                                      |
-| 路由 / 导航     | **expo-router** + **NativeTabs**（`expo-router/native-tabs`） | 文件式路由；原生 Tab Bar，对齐 IA §2 / DESIGN §5.2：iOS 26 标准四 Tab（首页 / 报表 / 家庭 / 我的）+「➕ 记一笔」悬浮圆钮（首页 Tab Bar 上方，默认靠右，可拖至左侧并在本机记忆）+ 顶栏右上搜索图标（系统 chrome 顺应 iOS 26 Liquid Glass） |
-| 状态管理        | **Zustand**（本地 UI 态）+ **TanStack Query**（服务端态/缓存） | 轻量，契合中小型应用                                                                                                                                                                                                                      |
-| 本地缓存        | **加密的 React Query 快照**                                 | 服务端是数据源。iOS 用 Expo Crypto AES-GCM 加密已成功加载的查询，密钥放 SecureStore，密文存 AsyncStorage。不提供离线写队列（见 §6）                                                                                                      |
-| 网络            | **fetch + TanStack Query** + **Supabase JS SDK**               | 客户端用 publishable key 直连 Supabase Cloud，API 暴露与行级权限分别由 Data API grants 和 RLS 控制                                                                                                                                        |
-| 二维码          | 扫码 **expo-camera**；生成 **react-native-qrcode-svg**         | 流程 3 / 4                                                                                                                                                                                                                                |
-| 动画 / 手势     | **react-native-reanimated** + **react-native-gesture-handler** | 滑动确认控件、庆祝动效                                                                                                                                                                                                                    |
-| 图表            | **react-native-svg 自绘**（见 §3）                             | 报表环形 / 条形 / 折线 / 双柱 / 瀑布 / 热力图，全部手绘覆盖                                                                                                                                                                               |
-| 安全存储        | **expo-secure-store**                                          | Token / 登录态                                                                                                                                                                                                                            |
-| 推送            | **Expo Push → APNs**                                           | iOS。客户端登记令牌，Cloud `push-dispatch` 按个人偏好投递                                                                                                                                                                                |
-| 界面语言        | **expo-localization + i18next + react-i18next**                | 简体中文 / English；本机偏好对齐深色模式；缺 key 回落中文。`expo-localization` plugin 需新二进制                                                                                                                                          |
-| OTA 热更新      | **EAS Update（expo-updates）**                                 | JS 层 bug 免审核直推                                                                                                                                                                                                                      |
-| 后端基座        | **Supabase Cloud Free**                                        | Postgres + Auth + Data API + Realtime + Storage + Edge Functions + Cron；达到容量、备份、日志或可用性门槛后升级 Pro/Team（见 §7）                                                                                                         |
-| 外部服务        | **自定义 SMTP + Expo Push/APNs**                               | 认证邮件费用由 SMTP 服务商承担。1.0.0 不提供短信验证码                                                                                                                                                                                    |
+| 层          | 选型                                                           | 说明                                                                                                                                                                                                                                      |
+| ----------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 框架        | **Expo（React Native）+ TypeScript**                           | 对 React + TS 背景最友好，工具链成熟                                                                                                                                                                                                      |
+| 路由 / 导航 | **expo-router** + **NativeTabs**（`expo-router/native-tabs`）  | 文件式路由；原生 Tab Bar，对齐 IA §2 / DESIGN §5.2：iOS 26 标准四 Tab（首页 / 报表 / 家庭 / 我的）+「➕ 记一笔」悬浮圆钮（首页 Tab Bar 上方，默认靠右，可拖至左侧并在本机记忆）+ 顶栏右上搜索图标（系统 chrome 顺应 iOS 26 Liquid Glass） |
+| 状态管理    | **Zustand**（本地 UI 态）+ **TanStack Query**（服务端态/缓存） | 轻量，契合中小型应用                                                                                                                                                                                                                      |
+| 本地缓存    | **加密的 React Query 快照**                                    | 服务端是数据源。iOS 用 Expo Crypto AES-GCM 加密已成功加载的查询，密钥放 SecureStore，密文存 AsyncStorage。不提供离线写队列（见 §6）                                                                                                       |
+| 网络        | **fetch + TanStack Query** + **Supabase JS SDK**               | 客户端用 publishable key 直连 Supabase Cloud，API 暴露与行级权限分别由 Data API grants 和 RLS 控制                                                                                                                                        |
+| 二维码      | 扫码 **expo-camera**；生成 **react-native-qrcode-svg**         | 流程 3 / 4                                                                                                                                                                                                                                |
+| 动画 / 手势 | **react-native-reanimated** + **react-native-gesture-handler** | 滑动确认控件、庆祝动效                                                                                                                                                                                                                    |
+| 图表        | **react-native-svg 自绘**（见 §3）                             | 报表环形 / 条形 / 折线 / 双柱 / 瀑布 / 热力图，全部手绘覆盖                                                                                                                                                                               |
+| 安全存储    | **expo-secure-store**                                          | Token / 登录态                                                                                                                                                                                                                            |
+| 推送        | **Expo Push → APNs**                                           | iOS。客户端登记令牌，Cloud `push-dispatch` 按个人偏好投递                                                                                                                                                                                 |
+| 界面语言    | **expo-localization + i18next + react-i18next**                | 简体中文 / English；本机偏好对齐深色模式；缺 key 回落中文。`expo-localization` plugin 需新二进制                                                                                                                                          |
+| OTA 热更新  | **EAS Update（expo-updates）**                                 | JS 层 bug 免审核直推                                                                                                                                                                                                                      |
+| 后端基座    | **Supabase Cloud Free**                                        | Postgres + Auth + Data API + Realtime + Storage + Edge Functions + Cron；达到容量、备份、日志或可用性门槛后升级 Pro/Team（见 §7）                                                                                                         |
+| 外部服务    | **自定义 SMTP + Expo Push/APNs**                               | 认证邮件费用由 SMTP 服务商承担。1.0.0 不提供短信验证码                                                                                                                                                                                    |
 
 > 备注：内容层不主动施加 `glassEffect`（保持实心，保金额清晰）；系统 chrome（导航 / Tab / 原生 Sheet）顺应 iOS 26 系统材质（含 Liquid Glass），由 NativeTabs 和原生件提供（见 DESIGN.md §3）。
 
@@ -174,20 +174,20 @@ eas update                 # 只热更新 JS 层
 
 ### 7.2 能力映射
 
-| 能力        | 首版实现                                       | 迁移说明                                                                                |
-| ----------- | ---------------------------------------------- | --------------------------------------------------------------------------------------- |
-| 数据库      | Supabase Cloud Postgres                        | 以 `supabase/migrations/` 中的版本化 migration 从空项目重放 |
-| 鉴权        | Supabase Auth：邮箱密码 + Apple                | 生产邮件走自定义 SMTP；phone provider 关闭                                              |
-| 行级安全    | RLS + grants                                   | Data API 暴露与 RLS 分别验收，不能只验证其中一个                                        |
-| 服务端逻辑  | Postgres RPC + Edge Functions                  | 事务不变式留在 RPC；外部网络调用放 Edge Function                                        |
-| 定时任务    | Supabase Cron → Edge Function                  | `push-dispatch` 由 Cron 每 2 分钟调用                                           |
-| 实时        | Supabase Realtime                              | 已发布 `family_data_revisions` + `notifications`；客户端作缓存门铃                      |
-| 对象存储    | Supabase Storage                               | 三个公开媒体桶 + 一个私有反馈桶                                                         |
-| 认证邮件    | 第三方 SMTP                                    | 发信费用、额度与投递由 SMTP 服务商承担                                                  |
-| 短信验证码  | 不提供                                         | 登录方式是邮箱密码和 Apple                                                      |
-| 推送        | `notifications` + Expo Push → APNs             | App 内通知始终兜底；系统推送可关闭                                                      |
-| 备份 / 恢复 | 自维护加密逻辑备份；达到恢复目标要求后升级套餐 | Free 不依赖 Dashboard 可下载备份                                                        |
-| 日志 / 监控 | Cloud 日志 + 客户端/外部错误监控               | Free 日志保留短，关键错误需另行留存                                                     |
+| 能力        | 首版实现                                       | 迁移说明                                                           |
+| ----------- | ---------------------------------------------- | ------------------------------------------------------------------ |
+| 数据库      | Supabase Cloud Postgres                        | 以 `supabase/migrations/` 中的版本化 migration 从空项目重放        |
+| 鉴权        | Supabase Auth：邮箱密码 + Apple                | 生产邮件走自定义 SMTP；phone provider 关闭                         |
+| 行级安全    | RLS + grants                                   | Data API 暴露与 RLS 分别验收，不能只验证其中一个                   |
+| 服务端逻辑  | Postgres RPC + Edge Functions                  | 事务不变式留在 RPC；外部网络调用放 Edge Function                   |
+| 定时任务    | Supabase Cron → Edge Function                  | `push-dispatch` 由 Cron 每 2 分钟调用                              |
+| 实时        | Supabase Realtime                              | 已发布 `family_data_revisions` + `notifications`；客户端作缓存门铃 |
+| 对象存储    | Supabase Storage                               | 三个公开媒体桶 + 一个私有反馈桶                                    |
+| 认证邮件    | 第三方 SMTP                                    | 发信费用、额度与投递由 SMTP 服务商承担                             |
+| 短信验证码  | 不提供                                         | 登录方式是邮箱密码和 Apple                                         |
+| 推送        | `notifications` + Expo Push → APNs             | App 内通知始终兜底；系统推送可关闭                                 |
+| 备份 / 恢复 | 自维护加密逻辑备份；达到恢复目标要求后升级套餐 | Free 不依赖 Dashboard 可下载备份                                   |
+| 日志 / 监控 | Cloud 日志 + 客户端/外部错误监控               | Free 日志保留短，关键错误需另行留存                                |
 
 ### 7.3 鉴权与认证邮件
 
@@ -308,3 +308,7 @@ supabase/functions/       # Edge Functions，含 push-dispatch
 8. **OTA 边界**：EAS Update 只能热更新 JS 层；改动原生模块需要重新提交二进制。
 9. **原生配置**：`app.json` 的 plugins、权限和原生配置只在 `npx expo prebuild` 时写入 `ios/`。`npm run ios:sim` 是纯 `xcodebuild`，不会重跑 config plugin。改原生配置后要先 prebuild，再 `npm run ios:sim`。
 10. **SwiftUI ScrollView 安全区**：SwiftUI `ScrollView` 会按安全区自动内缩。不要再手动叠加同一套顶部或底部 inset，否则会出现双倍留白。首页的折叠头部把 `contentOffsetY` 加上顶部 inset 后再计算。React Native 的 `ScrollView` 不会自动避开悬浮 Tab Bar，报表和家庭页仍要自己留底部间距。
+
+## 个人账本的存储边界
+
+个人账本模块位于 `src/features/personal-ledger/`。本机操作将加密账本文档持久化到 Expo SQLite，私有云端使用账号所有权和独立的 React Query 键。首次上传由 `import_personal_ledger` 在一个数据库事务完成。本机保留原始账目和待确认回执，成功后才收起已导入的本机副本。个人云账本的日常写入走在线 API，离线显示按项目及账号隔离的加密缓存。已有家庭链路继续使用家庭上下文和原有 RLS。

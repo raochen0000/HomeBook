@@ -130,8 +130,8 @@ export type RowData = {
   note: string | null;
   /** 24h 时刻（记账时间；被他人修改后为最新修改时间）。 */
   timeLabel: string;
-  /** 记录人头像。 */
-  recorder: AvatarInfo;
+  /** 记录人头像。个人账本无成员。 */
+  recorder: AvatarInfo | null;
   /** 修改者头像（仅当被「他人」修改时存在）。 */
   editor: AvatarInfo | null;
 };
@@ -189,7 +189,7 @@ function TransactionRow({
           </HStack>
           {/* 第二行：记录人/修改者头像 + 时间（左）｜备注（最右，溢出省略隐藏） */}
           <HStack spacing={Space[2]} alignment="center" modifiers={[frame({ maxWidth: 9999 })]}>
-            <AvatarStack recorder={row.recorder} editor={row.editor} />
+            {row.recorder ? <AvatarStack recorder={row.recorder} editor={row.editor} /> : null}
             <Text modifiers={[font({ size: 12 }), foregroundColor(palette.textSecondary)]}>{row.timeLabel}</Text>
             {row.note ? (
               <Text
@@ -289,20 +289,22 @@ export function DayGroup({
           {/* allowsFullSwipe=false：滑到底也不自动触发首个动作（否则误触「编辑」）。
               删除按钮不用 role="destructive"（那会让 SwiftUI 在点击时直接把行收起，取消后不复原）；
               改用红色 tint，真正的二次确认与危险色交给 RN Alert。 */}
-          <SwipeActions.Actions edge="trailing" allowsFullSwipe={false}>
-            <Button
-              systemImage="square.and.pencil"
-              label={t('common.edit')}
-              onPress={() => onEdit?.(row.id)}
-              modifiers={[tint(palette.accent), labelStyle('iconOnly')]}
-            />
-            <Button
-              systemImage="trash"
-              label={t('common.delete')}
-              onPress={() => onDelete?.(row.id)}
-              modifiers={[tint(dangerActionColor), labelStyle('iconOnly')]}
-            />
-          </SwipeActions.Actions>
+          {onEdit && onDelete ? (
+            <SwipeActions.Actions edge="trailing" allowsFullSwipe={false}>
+              <Button
+                systemImage="square.and.pencil"
+                label={t('common.edit')}
+                onPress={() => onEdit?.(row.id)}
+                modifiers={[tint(palette.accent), labelStyle('iconOnly')]}
+              />
+              <Button
+                systemImage="trash"
+                label={t('common.delete')}
+                onPress={() => onDelete?.(row.id)}
+                modifiers={[tint(dangerActionColor), labelStyle('iconOnly')]}
+              />
+            </SwipeActions.Actions>
+          ) : null}
         </SwipeActions>
       ))}
     </Section>
@@ -494,8 +496,8 @@ export function PulseCard({
   isOwner: boolean;
   hidden: boolean;
   onToggleHidden: () => void;
-  onPress: () => void;
-  onSetBudget: () => void;
+  onPress?: () => void;
+  onSetBudget?: () => void;
   /** 本月还没有记账时先不引导设置预算。 */
   showBudgetPrompt?: boolean;
   /** Hero 内容相对卡片边缘的内边距。 */
@@ -520,14 +522,16 @@ export function PulseCard({
         ]}
       />
       <Spacer />
-      <HStack
-        alignment="center"
-        spacing={Space[1]}
-        modifiers={[padding({ vertical: Space[1] }), contentShape(shapes.rectangle()), onTapGesture(() => onPress())]}
-      >
-        <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textHint)]}>{t('home.summary')}</Text>
-        <Image systemName="chevron.right" size={11} color={palette.iconMuted} />
-      </HStack>
+      {onPress ? (
+        <HStack
+          alignment="center"
+          spacing={Space[1]}
+          modifiers={[padding({ vertical: Space[1] }), contentShape(shapes.rectangle()), onTapGesture(onPress)]}
+        >
+          <Text modifiers={[font({ size: 13 }), foregroundColor(palette.textHint)]}>{t('home.summary')}</Text>
+          <Image systemName="chevron.right" size={11} color={palette.iconMuted} />
+        </HStack>
+      ) : null}
     </HStack>
   );
 
@@ -579,7 +583,7 @@ export function PulseCard({
             spacing={Space[1]}
             modifiers={[
               padding({ top: Space[2] }),
-              ...(isOwner ? [contentShape(shapes.rectangle()), onTapGesture(() => onSetBudget())] : []),
+              ...(isOwner && onSetBudget ? [contentShape(shapes.rectangle()), onTapGesture(onSetBudget)] : []),
             ]}
           >
             <Image systemName={isOwner ? 'plus.circle' : 'lock'} size={13} color={palette.iconMuted} />

@@ -1,3 +1,4 @@
+import { usePersonalLedger } from '@/features/personal-ledger/provider';
 /**
  * 我的（Tab 4，G1）：账号信息 + 设置入口（PRD §18 / IA §6 G1 / DESIGN §10.5）。
  * 原生 SwiftUI List(insetGrouped) + Section 实现（2026-07-02 按用户要求由 RN 卡片改原生 Form/List）。
@@ -10,8 +11,10 @@
  * 头部只作背景与安全区让位（不渲染标题 / 搜索）。
  * 头像用 SwiftUI 固定尺寸（ListUserAvatar），不经 RNHostView，避免 List 提议高度把这一行拉满。
  */
-import { HStack, Image, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui';
+import { Button, HStack, Image, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui';
 import {
+  accessibilityHidden,
+  buttonStyle,
   contentShape,
   font,
   foregroundColor,
@@ -58,7 +61,8 @@ export default function MineScreen() {
     insets.top,
   );
   const { session, offline } = useSession();
-  const { data: profile } = useMyProfile();
+  const { data: profile } = useMyProfile(!!session);
+  const ledger = usePersonalLedger();
   const { preference: themePreference, setPreference: setThemePreference } = useThemePreference();
   const { locale, setLocale } = useLocalePreference();
   const [signingOut, setSigningOut] = useState(false);
@@ -111,36 +115,57 @@ export default function MineScreen() {
       <SettingsList extraModifiers={scrollGeometry ? [scrollGeometry] : []}>
         {/* 用户信息块：iOS「设置」应用顶部账户卡观感——独立白卡、大头像、整块点击 → 账号页（G2）。 */}
         <Section>
-          <HStack
-            alignment="center"
-            spacing={Space[4]}
+          <Button
+            onPress={() => {
+              if (!session) router.push('/login');
+              else if (offline) Alert.alert(t('record.networkRetry'), undefined, alertOk());
+              else router.push('/account' as Href);
+            }}
             modifiers={[
+              buttonStyle('plain'),
               listRowInsets({ top: Space[3], bottom: Space[3], leading: Space[4], trailing: Space[4] }),
-              contentShape(shapes.rectangle()),
-              onTapGesture(() => {
-                if (offline) Alert.alert(t('record.networkRetry'), undefined, alertOk());
-                else router.push('/account' as Href);
-              }),
             ]}
           >
-            <ListUserAvatar uri={avatarUri} nickname={profile?.nickname ?? t('common.user')} size={60} />
-            <VStack
-              alignment="leading"
-              spacing={Space[1]}
-              modifiers={[frame({ maxWidth: 9999, alignment: 'leading' })]}
-            >
-              <Text
-                modifiers={[font({ size: 22, weight: 'semibold' }), foregroundColor(palette.textPrimary), lineLimit(1)]}
+            <HStack alignment="center" spacing={Space[4]} modifiers={[contentShape(shapes.rectangle())]}>
+              {session ? (
+                <ListUserAvatar uri={avatarUri} nickname={profile?.nickname ?? t('common.user')} size={60} />
+              ) : (
+                <Image
+                  systemName="person.crop.circle.fill"
+                  size={60}
+                  color={palette.iconMuted}
+                  modifiers={[frame({ width: 60, height: 60 }), accessibilityHidden(true)]}
+                />
+              )}
+              <VStack
+                alignment="leading"
+                spacing={Space[1]}
+                modifiers={[frame({ maxWidth: 9999, alignment: 'leading' })]}
               >
-                {profile?.nickname ?? t('common.user')}
-              </Text>
-              <Text modifiers={[font({ size: 14 }), foregroundColor(palette.textSecondary)]}>
-                {t('settings.emailLine', { email: maskEmail(session?.user.email) })}
-              </Text>
-            </VStack>
-            <Spacer />
-            <Image systemName="chevron.right" size={14} color={palette.iconMuted} />
-          </HStack>
+                <Text
+                  modifiers={[
+                    font({ size: 22, weight: 'semibold' }),
+                    foregroundColor(palette.textPrimary),
+                    lineLimit(1),
+                  ]}
+                >
+                  {session ? (profile?.nickname ?? t('common.user')) : t('personal.signIn')}
+                </Text>
+                {session ? (
+                  <Text modifiers={[font({ size: 14 }), foregroundColor(palette.textSecondary)]}>
+                    {t('settings.emailLine', { email: maskEmail(session.user.email) })}
+                  </Text>
+                ) : null}
+              </VStack>
+              <Spacer />
+              <Image
+                systemName="chevron.right"
+                size={14}
+                color={palette.iconMuted}
+                modifiers={[accessibilityHidden(true)]}
+              />
+            </HStack>
+          </Button>
         </Section>
 
         {/* 卡一 记账与数据 */}
@@ -150,15 +175,25 @@ export default function MineScreen() {
             label={t('settings.recordSettings')}
             onPress={() => router.push('/settings/record' as Href)}
           />
+          {ledger.canManagePersonalCloud ? (
+            <Row
+              icon="icloud"
+              label={t('personal.sync')}
+              value={t(ledger.cloudEnabled ? 'personal.syncOn' : 'personal.syncOff')}
+              onPress={() => router.push('/settings/cloud-sync' as Href)}
+            />
+          ) : null}
         </Section>
 
         {/* 卡二 通用 */}
         <Section>
-          <Row
-            icon="bell.fill"
-            label={t('settings.notifications')}
-            onPress={() => router.push('/settings/notifications' as Href)}
-          />
+          {ledger.familyId ? (
+            <Row
+              icon="bell.fill"
+              label={t('settings.notifications')}
+              onPress={() => router.push('/settings/notifications' as Href)}
+            />
+          ) : null}
           <MenuRow
             icon="moon.fill"
             label={t('settings.appearance')}
@@ -191,11 +226,13 @@ export default function MineScreen() {
         {/* 卡三 帮助与关于 */}
         <Section>
           <Row icon="questionmark.circle.fill" label={t('help.title')} onPress={() => router.push('/help' as Href)} />
-          <Row
-            icon="text.bubble.fill"
-            label={t('settings.feedback')}
-            onPress={() => router.push('/feedback' as Href)}
-          />
+          {session ? (
+            <Row
+              icon="text.bubble.fill"
+              label={t('settings.feedback')}
+              onPress={() => router.push('/feedback' as Href)}
+            />
+          ) : null}
           <Row
             icon="info.circle.fill"
             label={t('settings.about')}

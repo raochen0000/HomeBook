@@ -9,6 +9,7 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import { createContext, createElement, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 
+import { releaseRetiredAccountImport } from '@/features/personal-ledger/storage';
 import { unregisterCurrentDevice } from '@/api/device-tokens';
 import { t } from '@/i18n/instance';
 
@@ -562,6 +563,9 @@ export async function signOut(): Promise<void> {
  * 多人家庭户主会被服务端拦下（须先转让/解散）；调用方负责按产品文案呈现失败。
  */
 export async function deleteAccount(): Promise<void> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
   // 软注销保留 profiles 墓碑，device_tokens 不会随 FK 级联，故须在删会话前显式注销本设备令牌。
   // 推送令牌注销只是清理动作，不能因网络延迟一直阻塞不可逆操作的反馈。
   await unregisterCurrentDeviceWithinGracePeriod();
@@ -575,6 +579,9 @@ export async function deleteAccount(): Promise<void> {
     clearTimeout(timeout);
   }
 
+  if (session) {
+    await releaseRetiredAccountImport(`${supabaseAuthStorageKey}.${session.user.id}`).catch(() => {});
+  }
   // 服务端已删会话并封禁账号，只能清本地；global signOut 可能失败且不触发 SIGNED_OUT。
   await clearLocalSession();
 }

@@ -180,10 +180,10 @@ export function dayKey(iso: string): string {
 }
 
 /** 人性化日期头：今天 / 昨天 / 更早则用具体日期（M月D日）。 */
-export function humanDay(iso: string): string {
+export function humanDay(iso: string, now = new Date()): string {
   const d = new Date(iso);
-  const today = new Date();
-  const yesterday = new Date();
+  const today = now;
+  const yesterday = new Date(now);
   yesterday.setDate(today.getDate() - 1);
   const sameDay = (a: Date, b: Date) =>
     a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -193,7 +193,17 @@ export function humanDay(iso: string): string {
 }
 
 /** 24 小时制时刻（HH:mm），用于流水行的记录/修改时间。 */
-export function clockTime(iso: string): string {
+const timeFormatters = new Map<string, Intl.DateTimeFormat>();
+
+export function clockTime(iso: string, timeZone?: string): string {
   const d = new Date(iso);
+  if (timeZone) {
+    let formatter = timeFormatters.get(timeZone);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      timeFormatters.set(timeZone, formatter);
+    }
+    return formatter.format(d);
+  }
   return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
 }

@@ -147,7 +147,7 @@ export function MonthlyBalanceOverviewCard({
   );
 }
 
-function ScopeOverviewCard({
+export function ScopeOverviewCard({
   scope,
   income,
   expense,
@@ -161,6 +161,8 @@ function ScopeOverviewCard({
   palette,
   hidden,
   onOpenComparison,
+  title = t('report.familySummary'),
+  showComparison = true,
 }: {
   scope: ReportScope;
   income: number;
@@ -175,6 +177,8 @@ function ScopeOverviewCard({
   palette: ReturnType<typeof usePalette>;
   hidden: boolean;
   onOpenComparison?: () => void;
+  title?: string;
+  showComparison?: boolean;
 }) {
   const { formatAmount } = useFamilyCurrency();
   const { width, fontScale } = useWindowDimensions();
@@ -187,7 +191,7 @@ function ScopeOverviewCard({
         accessible
       >
         <ThemedText style={[styles.overviewTitle, { color: palette.textPrimary }]}>
-          {t('report.familySummary')} · {t('report.futurePeriod')}
+          {title} · {t('report.futurePeriod')}
         </ThemedText>
         <ThemedText style={[styles.chartSelection, { color: palette.textSecondary }]}>
           {t('report.futureReportHint')}
@@ -266,7 +270,7 @@ function ScopeOverviewCard({
     >
       <View style={styles.overviewHeader}>
         <Text accessibilityRole="header" style={[styles.overviewTitle, { color: palette.textPrimary }]}>
-          {t('report.familySummary')}
+          {title}
         </Text>
         <Text style={[styles.overviewStatusText, { color: palette.state.info.foreground }]}>
           {currentPeriod ? t('report.asOf', { date: todayLabel }) : t('dates.settled')}
@@ -300,19 +304,21 @@ function ScopeOverviewCard({
           ))}
         </View>
       </View>
-      <View style={[styles.overviewComparison, { borderTopColor: palette.separator }]}>
-        <Text style={[styles.overviewComparisonLabel, { color: palette.textSecondary }]}>
-          {comparison
-            ? `${t('report.samePeriodMetric', { metric: t(scope === 'balance' ? 'report.balance' : `record.${scope}`) })} · ${comparison.shortLabel}`
-            : t('report.noComparableData')}
-        </Text>
-        {comparison ? (
-          <Text style={{ color: palette.textPrimary, fontWeight: '600' }}>
-            {comparisonChangeText(scope, comparison, hidden, formatAmount)}
+      {showComparison ? (
+        <View style={[styles.overviewComparison, { borderTopColor: palette.separator }]}>
+          <Text style={[styles.overviewComparisonLabel, { color: palette.textSecondary }]}>
+            {comparison
+              ? `${t('report.samePeriodMetric', { metric: t(scope === 'balance' ? 'report.balance' : `record.${scope}`) })} · ${comparison.shortLabel}`
+              : t('report.noComparableData')}
           </Text>
-        ) : null}
-        {onOpenComparison ? <SymbolView name="chevron.right" size={13} tintColor={palette.textSecondary} /> : null}
-      </View>
+          {comparison ? (
+            <Text style={{ color: palette.textPrimary, fontWeight: '600' }}>
+              {comparisonChangeText(scope, comparison, hidden, formatAmount)}
+            </Text>
+          ) : null}
+          {onOpenComparison ? <SymbolView name="chevron.right" size={13} tintColor={palette.textSecondary} /> : null}
+        </View>
+      ) : null}
     </ReportPreviewCard>
   );
 }

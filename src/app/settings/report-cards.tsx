@@ -1,3 +1,4 @@
+import { usePersonalLedger } from '@/features/personal-ledger/provider';
 /**
  * 报表卡片管理（PRD §18.3.1.1）。
  *
@@ -10,13 +11,13 @@ import { contentShape, font, foregroundColor, onTapGesture, shapes, tag } from '
 import { Stack } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 
 import { DEFAULT_ACCOUNTING_PREFS, useAccountingPrefs, useMyFamily, useMyProfile, useSaveAccountingPrefs } from '@/api';
 import { dangerActionColor } from '@/constants/action-colors';
 import { Space, usePalette } from '@/constants/design';
-import { SettingsList } from '@/features/settings/native-list';
-import { t } from '@/i18n';
+import { SettingsList, ToggleRow } from '@/features/settings/native-list';
+import { alertOk, t } from '@/i18n';
 import { useNetworkAvailable } from '@/lib/query-network';
 import {
   buildScopeCardLayout,
@@ -51,6 +52,44 @@ function moveItems<T>(arr: T[], sources: number[], destination: number): T[] {
 }
 
 export default function ReportCardsScreen() {
+  const ledger = usePersonalLedger();
+  return ledger.isFamilyBook ? <FamilyReportCards /> : <PersonalReportCards />;
+}
+
+function PersonalReportCards() {
+  const palette = usePalette();
+  const ledger = usePersonalLedger();
+  const cards = [
+    { id: 'personal:trend', label: t('personal.trend'), icon: 'chart.bar' },
+    { id: 'personal:categories', label: t('personal.breakdown'), icon: 'chart.pie' },
+  ] as const;
+  return (
+    <View style={{ flex: 1, backgroundColor: palette.base }}>
+      <Stack.Screen options={{ headerShown: true, title: t('settings.reportCards') }} />
+      <SettingsList>
+        <Section>
+          {cards.map(({ id, label, icon }) => (
+            <ToggleRow
+              key={id}
+              icon={icon}
+              label={label}
+              value={!ledger.preferences.report_card_hidden.includes(id)}
+              onValueChange={(shown) => {
+                const report_card_hidden = ledger.preferences.report_card_hidden.filter((card) => card !== id);
+                if (!shown) report_card_hidden.push(id);
+                void ledger
+                  .savePreferences({ ...ledger.preferences, report_card_hidden })
+                  .catch(() => Alert.alert(t('personal.localError'), undefined, alertOk()));
+              }}
+            />
+          ))}
+        </Section>
+      </SettingsList>
+    </View>
+  );
+}
+
+function FamilyReportCards() {
   const palette = usePalette();
   const { data } = useAccountingPrefs();
   const save = useSaveAccountingPrefs();
